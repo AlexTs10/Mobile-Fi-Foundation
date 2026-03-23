@@ -215,6 +215,7 @@ router.get(
   requireRole("pm", "ops", "owner"),
   async (req, res) => {
     const jobId = parseInt(req.params.jobId);
+    if (isNaN(jobId)) { res.status(400).json({ error: "Invalid job id" }); return; }
     const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, jobId)).limit(1);
     if (!job) {
       res.status(404).json({ error: "Job not found" });

@@ -336,6 +336,7 @@ router.patch(
   requireRole("pm", "ops", "owner"),
   async (req, res) => {
     const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid draw request id" }); return; }
     const user = req.user!;
 
     const [dr] = await db
@@ -354,17 +355,19 @@ router.patch(
       return;
     }
 
-    const [updated] = await db
-      .update(drawRequestsTable)
-      .set({ status: "approved" })
-      .where(eq(drawRequestsTable.id, id))
-      .returning();
-
-    await db.insert(auditLogTable).values({
-      userId: user.id,
-      action: "draw_request_approved",
-      recordType: "draw_request",
-      recordId: id,
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(drawRequestsTable)
+        .set({ status: "approved" })
+        .where(eq(drawRequestsTable.id, id))
+        .returning();
+      await tx.insert(auditLogTable).values({
+        userId: user.id,
+        action: "draw_request_approved",
+        recordType: "draw_request",
+        recordId: id,
+      });
+      return row;
     });
 
     res.json(updated);
@@ -378,6 +381,7 @@ router.patch(
   requireRole("pm", "ops", "owner"),
   async (req, res) => {
     const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid draw request id" }); return; }
     const user = req.user!;
     const body: RejectBody = req.body;
     const reason = body.reason?.trim() || null;
@@ -398,17 +402,19 @@ router.patch(
       return;
     }
 
-    const [updated] = await db
-      .update(drawRequestsTable)
-      .set({ status: "rejected" })
-      .where(eq(drawRequestsTable.id, id))
-      .returning();
-
-    await db.insert(auditLogTable).values({
-      userId: user.id,
-      action: reason ? `draw_request_rejected: ${reason}` : "draw_request_rejected",
-      recordType: "draw_request",
-      recordId: id,
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(drawRequestsTable)
+        .set({ status: "rejected" })
+        .where(eq(drawRequestsTable.id, id))
+        .returning();
+      await tx.insert(auditLogTable).values({
+        userId: user.id,
+        action: reason ? `draw_request_rejected: ${reason}` : "draw_request_rejected",
+        recordType: "draw_request",
+        recordId: id,
+      });
+      return row;
     });
 
     res.json({ ...updated, reason });
@@ -422,6 +428,7 @@ router.patch(
   requireRole("owner"),
   async (req, res) => {
     const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid draw request id" }); return; }
     const user = req.user!;
 
     const [dr] = await db
@@ -440,31 +447,34 @@ router.patch(
       return;
     }
 
-    const [updated] = await db
-      .update(drawRequestsTable)
-      .set({ status: "paid" })
-      .where(eq(drawRequestsTable.id, id))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(drawRequestsTable)
+        .set({ status: "paid" })
+        .where(eq(drawRequestsTable.id, id))
+        .returning();
 
-    // If the contractor still has firstPaymentPending set, clear it now
-    const [contractor] = await db
-      .select({ firstPaymentPending: usersTable.firstPaymentPending })
-      .from(usersTable)
-      .where(eq(usersTable.id, dr.submittedByUserId))
-      .limit(1);
+      const [contractor] = await tx
+        .select({ firstPaymentPending: usersTable.firstPaymentPending })
+        .from(usersTable)
+        .where(eq(usersTable.id, dr.submittedByUserId))
+        .limit(1);
 
-    if (contractor?.firstPaymentPending) {
-      await db
-        .update(usersTable)
-        .set({ firstPaymentPending: false })
-        .where(eq(usersTable.id, dr.submittedByUserId));
-    }
+      if (contractor?.firstPaymentPending) {
+        await tx
+          .update(usersTable)
+          .set({ firstPaymentPending: false })
+          .where(eq(usersTable.id, dr.submittedByUserId));
+      }
 
-    await db.insert(auditLogTable).values({
-      userId: user.id,
-      action: "draw_request_paid",
-      recordType: "draw_request",
-      recordId: id,
+      await tx.insert(auditLogTable).values({
+        userId: user.id,
+        action: "draw_request_paid",
+        recordType: "draw_request",
+        recordId: id,
+      });
+
+      return row;
     });
 
     res.json(updated);
@@ -501,33 +511,37 @@ router.patch(
       return;
     }
 
-    const [updated] = await db
-      .update(drawRequestsTable)
-      .set({ status: body.status })
-      .where(eq(drawRequestsTable.id, id))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(drawRequestsTable)
+        .set({ status: body.status })
+        .where(eq(drawRequestsTable.id, id))
+        .returning();
 
-    // If overriding to paid, also clear the contractor's firstPaymentPending
-    if (body.status === "paid") {
-      const [contractor] = await db
-        .select({ firstPaymentPending: usersTable.firstPaymentPending })
-        .from(usersTable)
-        .where(eq(usersTable.id, dr.submittedByUserId))
-        .limit(1);
+      // If overriding to paid, also clear the contractor's firstPaymentPending
+      if (body.status === "paid") {
+        const [contractor] = await tx
+          .select({ firstPaymentPending: usersTable.firstPaymentPending })
+          .from(usersTable)
+          .where(eq(usersTable.id, dr.submittedByUserId))
+          .limit(1);
 
-      if (contractor?.firstPaymentPending) {
-        await db
-          .update(usersTable)
-          .set({ firstPaymentPending: false })
-          .where(eq(usersTable.id, dr.submittedByUserId));
+        if (contractor?.firstPaymentPending) {
+          await tx
+            .update(usersTable)
+            .set({ firstPaymentPending: false })
+            .where(eq(usersTable.id, dr.submittedByUserId));
+        }
       }
-    }
 
-    await db.insert(auditLogTable).values({
-      userId: user.id,
-      action: "draw_request_overridden",
-      recordType: "draw_request",
-      recordId: id,
+      await tx.insert(auditLogTable).values({
+        userId: user.id,
+        action: `draw_request_overridden: ${dr.status} -> ${body.status}`,
+        recordType: "draw_request",
+        recordId: id,
+      });
+
+      return row;
     });
 
     res.json(updated);
