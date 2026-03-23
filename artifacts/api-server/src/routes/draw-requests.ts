@@ -478,10 +478,14 @@ router.patch(
   requireRole("owner"),
   async (req, res) => {
     const id = parseInt(req.params.id);
+    if (isNaN(id)) {
+      res.status(400).json({ error: "Invalid draw request id" });
+      return;
+    }
     const user = req.user!;
     const body: OverrideBody = req.body;
 
-    if (!["pending", "approved", "rejected", "paid"].includes(body.status)) {
+    if (!body.status || !["pending", "approved", "rejected", "paid"].includes(body.status)) {
       res.status(400).json({ error: "status must be pending, approved, rejected, or paid" });
       return;
     }
@@ -502,6 +506,22 @@ router.patch(
       .set({ status: body.status })
       .where(eq(drawRequestsTable.id, id))
       .returning();
+
+    // If overriding to paid, also clear the contractor's firstPaymentPending
+    if (body.status === "paid") {
+      const [contractor] = await db
+        .select({ firstPaymentPending: usersTable.firstPaymentPending })
+        .from(usersTable)
+        .where(eq(usersTable.id, dr.submittedByUserId))
+        .limit(1);
+
+      if (contractor?.firstPaymentPending) {
+        await db
+          .update(usersTable)
+          .set({ firstPaymentPending: false })
+          .where(eq(usersTable.id, dr.submittedByUserId));
+      }
+    }
 
     await db.insert(auditLogTable).values({
       userId: user.id,
