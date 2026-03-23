@@ -16,6 +16,7 @@ const router: IRouter = Router();
 type LineItemRow = {
   id: number;
   jobId: number;
+  parentLineItemId: number | null;
   trade: string;
   description: string;
   totalBudgeted: string;
@@ -25,9 +26,10 @@ type LineItemRow = {
   contractorCompany: string | null;
 };
 
-type LineItemResult = {
+type BudgetLineItem = {
   id: number;
   jobId: number;
+  parentLineItemId: number | null;
   trade: string;
   description: string;
   contractorName: string | null;
@@ -39,6 +41,8 @@ type LineItemResult = {
   totalDrawn: number;
   remaining: number;
   percentDrawn: number;
+  isParent: boolean;
+  children: BudgetLineItem[];
 };
 
 type Totals = {
@@ -50,7 +54,7 @@ type Totals = {
   percentDrawn: number;
 };
 
-function computeTotals(items: LineItemResult[]): Totals {
+function computeTotals(items: BudgetLineItem[]): Totals {
   const totalBudgeted = items.reduce((s, i) => s + i.totalBudgeted, 0);
   const approvedChangeOrderTotal = items.reduce((s, i) => s + i.approvedChangeOrderTotal, 0);
   const totalAuthorized = items.reduce((s, i) => s + i.totalAuthorized, 0);
@@ -63,11 +67,12 @@ function computeTotals(items: LineItemResult[]): Totals {
 async function buildBudgetData(jobIds: number[]) {
   if (jobIds.length === 0) return { jobs: [], portfolioTotals: computeTotals([]) };
 
-  // Fetch all line items with contractor info
+  // Fetch all line items with contractor info and parentLineItemId
   const rawLineItems: LineItemRow[] = await db
     .select({
       id: lineItemsTable.id,
       jobId: lineItemsTable.jobId,
+      parentLineItemId: lineItemsTable.parentLineItemId,
       trade: lineItemsTable.trade,
       description: lineItemsTable.description,
       totalBudgeted: lineItemsTable.totalBudgeted,
@@ -81,9 +86,7 @@ async function buildBudgetData(jobIds: number[]) {
     .where(inArray(lineItemsTable.jobId, jobIds))
     .orderBy(lineItemsTable.jobId, lineItemsTable.id);
 
-  const lineItemIds = rawLineItems.map((li) => li.id);
-
-  if (lineItemIds.length === 0) {
+  if (rawLineItems.length === 0) {
     const jobs = await db.select().from(jobsTable).where(inArray(jobsTable.id, jobIds));
     return {
       jobs: jobs.map((j) => ({
@@ -97,74 +100,145 @@ async function buildBudgetData(jobIds: number[]) {
     };
   }
 
-  // Batch: approved CO totals per line item
-  const coRows = await db
-    .select({
-      lineItemId: changeOrdersTable.lineItemId,
-      total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)`,
-    })
-    .from(changeOrdersTable)
-    .where(
-      and(
-        inArray(changeOrdersTable.lineItemId, lineItemIds),
-        eq(changeOrdersTable.status, "approved")
-      )
-    )
-    .groupBy(changeOrdersTable.lineItemId);
+  // Determine which line items are parents (have children)
+  const parentIdSet = new Set(
+    rawLineItems
+      .filter((li) => li.parentLineItemId !== null)
+      .map((li) => li.parentLineItemId as number)
+  );
 
-  const coTotalByLI: Record<number, number> = {};
-  for (const row of coRows) {
-    if (row.lineItemId !== null) coTotalByLI[row.lineItemId] = parseFloat(row.total);
+  // Only leaf items need financial data from the DB
+  const leafItems = rawLineItems.filter((li) => !parentIdSet.has(li.id));
+  const leafItemIds = leafItems.map((li) => li.id);
+
+  let coTotalByLI: Record<number, number> = {};
+  let drawnByLI: Record<number, number> = {};
+
+  if (leafItemIds.length > 0) {
+    // Batch: approved CO totals per leaf line item
+    const coRows = await db
+      .select({
+        lineItemId: changeOrdersTable.lineItemId,
+        total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)`,
+      })
+      .from(changeOrdersTable)
+      .where(
+        and(
+          inArray(changeOrdersTable.lineItemId, leafItemIds),
+          eq(changeOrdersTable.status, "approved")
+        )
+      )
+      .groupBy(changeOrdersTable.lineItemId);
+
+    for (const row of coRows) {
+      if (row.lineItemId !== null) coTotalByLI[row.lineItemId] = parseFloat(row.total);
+    }
+
+    // Batch: drawn totals per leaf line item (approved + paid draw requests)
+    const drawnRows = await db
+      .select({
+        lineItemId: drawRequestLineItemsTable.lineItemId,
+        total: sql<string>`coalesce(sum(${drawRequestLineItemsTable.dollarAmount}::numeric), 0)`,
+      })
+      .from(drawRequestLineItemsTable)
+      .innerJoin(drawRequestsTable, eq(drawRequestsTable.id, drawRequestLineItemsTable.drawRequestId))
+      .where(
+        and(
+          inArray(drawRequestLineItemsTable.lineItemId, leafItemIds),
+          inArray(drawRequestsTable.status, ["approved", "paid"])
+        )
+      )
+      .groupBy(drawRequestLineItemsTable.lineItemId);
+
+    for (const row of drawnRows) {
+      drawnByLI[row.lineItemId] = parseFloat(row.total);
+    }
   }
 
-  // Batch: drawn totals per line item (approved + paid draw requests)
-  const drawnRows = await db
-    .select({
-      lineItemId: drawRequestLineItemsTable.lineItemId,
-      total: sql<string>`coalesce(sum(${drawRequestLineItemsTable.dollarAmount}::numeric), 0)`,
-    })
-    .from(drawRequestLineItemsTable)
-    .innerJoin(drawRequestsTable, eq(drawRequestsTable.id, drawRequestLineItemsTable.drawRequestId))
-    .where(
-      and(
-        inArray(drawRequestLineItemsTable.lineItemId, lineItemIds),
-        inArray(drawRequestsTable.status, ["approved", "paid"])
-      )
-    )
-    .groupBy(drawRequestLineItemsTable.lineItemId);
+  // Build enriched line items map (keyed by id)
+  const enrichedMap = new Map<number, BudgetLineItem>();
 
-  const drawnByLI: Record<number, number> = {};
-  for (const row of drawnRows) {
-    drawnByLI[row.lineItemId] = parseFloat(row.total);
+  for (const li of rawLineItems) {
+    const isParent = parentIdSet.has(li.id);
+
+    if (isParent) {
+      // Parent items: financial totals will be filled from children later
+      enrichedMap.set(li.id, {
+        id: li.id,
+        jobId: li.jobId,
+        parentLineItemId: li.parentLineItemId,
+        trade: li.trade,
+        description: li.description,
+        contractorName: li.contractorName,
+        contractorCompany: li.contractorCompany,
+        placeholderName: li.placeholderName,
+        totalBudgeted: 0,
+        approvedChangeOrderTotal: 0,
+        totalAuthorized: 0,
+        totalDrawn: 0,
+        remaining: 0,
+        percentDrawn: 0,
+        isParent: true,
+        children: [],
+      });
+    } else {
+      const totalBudgeted = parseFloat(li.totalBudgeted);
+      const approvedChangeOrderTotal = coTotalByLI[li.id] ?? 0;
+      const totalAuthorized = totalBudgeted + approvedChangeOrderTotal;
+      const totalDrawn = drawnByLI[li.id] ?? 0;
+      const remaining = totalAuthorized - totalDrawn;
+      const percentDrawn = totalAuthorized > 0
+        ? parseFloat(((totalDrawn / totalAuthorized) * 100).toFixed(1))
+        : 0;
+
+      enrichedMap.set(li.id, {
+        id: li.id,
+        jobId: li.jobId,
+        parentLineItemId: li.parentLineItemId,
+        trade: li.trade,
+        description: li.description,
+        contractorName: li.contractorName,
+        contractorCompany: li.contractorCompany,
+        placeholderName: li.placeholderName,
+        totalBudgeted,
+        approvedChangeOrderTotal,
+        totalAuthorized,
+        totalDrawn,
+        remaining,
+        percentDrawn,
+        isParent: false,
+        children: [],
+      });
+    }
   }
 
-  // Build enriched line items
-  const enriched: LineItemResult[] = rawLineItems.map((li) => {
-    const totalBudgeted = parseFloat(li.totalBudgeted);
-    const approvedChangeOrderTotal = coTotalByLI[li.id] ?? 0;
-    const totalAuthorized = totalBudgeted + approvedChangeOrderTotal;
-    const totalDrawn = drawnByLI[li.id] ?? 0;
-    const remaining = totalAuthorized - totalDrawn;
-    const percentDrawn = totalAuthorized > 0
-      ? parseFloat(((totalDrawn / totalAuthorized) * 100).toFixed(1))
-      : 0;
+  // Attach children to parents and roll up totals
+  const rootItems: BudgetLineItem[] = [];
 
-    return {
-      id: li.id,
-      jobId: li.jobId,
-      trade: li.trade,
-      description: li.description,
-      contractorName: li.contractorName,
-      contractorCompany: li.contractorCompany,
-      placeholderName: li.placeholderName,
-      totalBudgeted,
-      approvedChangeOrderTotal,
-      totalAuthorized,
-      totalDrawn,
-      remaining,
-      percentDrawn,
-    };
-  });
+  for (const li of rawLineItems) {
+    const enriched = enrichedMap.get(li.id)!;
+    if (li.parentLineItemId !== null && enrichedMap.has(li.parentLineItemId)) {
+      enrichedMap.get(li.parentLineItemId)!.children.push(enriched);
+    } else if (li.parentLineItemId === null) {
+      rootItems.push(enriched);
+    }
+  }
+
+  // Roll up parent totals from children
+  for (const item of rootItems) {
+    if (item.isParent && item.children.length > 0) {
+      const childTotals = computeTotals(item.children);
+      item.totalBudgeted = childTotals.totalBudgeted;
+      item.approvedChangeOrderTotal = childTotals.approvedChangeOrderTotal;
+      item.totalAuthorized = childTotals.totalAuthorized;
+      item.totalDrawn = childTotals.totalDrawn;
+      item.remaining = childTotals.remaining;
+      item.percentDrawn = childTotals.percentDrawn;
+    }
+  }
+
+  // Portfolio totals: sum only leaf items (not parent containers)
+  const allLeafEnriched = Array.from(enrichedMap.values()).filter((li) => !li.isParent);
 
   // Fetch jobs
   const jobs = await db
@@ -173,24 +247,26 @@ async function buildBudgetData(jobIds: number[]) {
     .where(inArray(jobsTable.id, jobIds))
     .orderBy(jobsTable.id);
 
-  const byJob: Record<number, LineItemResult[]> = {};
-  for (const li of enriched) {
+  const byJob: Record<number, BudgetLineItem[]> = {};
+  for (const li of rootItems) {
     if (!byJob[li.jobId]) byJob[li.jobId] = [];
     byJob[li.jobId].push(li);
   }
 
   const jobResults = jobs.map((j) => {
     const items = byJob[j.id] ?? [];
+    // Job totals come from leaf items only
+    const leafForJob = allLeafEnriched.filter((li) => li.jobId === j.id);
     return {
       id: j.id,
       address: j.address,
       status: j.status,
       lineItems: items,
-      jobTotals: computeTotals(items),
+      jobTotals: computeTotals(leafForJob),
     };
   });
 
-  const portfolioTotals = computeTotals(enriched);
+  const portfolioTotals = computeTotals(allLeafEnriched);
 
   return { jobs: jobResults, portfolioTotals };
 }

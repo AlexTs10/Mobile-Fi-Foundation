@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCreateLineItem } from "@/hooks/use-line-items";
 import { useContractors } from "@/hooks/use-contractors";
-import { ArrowLeft, Loader2, Calculator } from "lucide-react";
+import { ArrowLeft, Loader2, Calculator, GitBranch } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function AddLineItem() {
@@ -16,7 +16,18 @@ export default function AddLineItem() {
   const jobId = parseInt(params?.id || "0");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  
+
+  // Read optional parentLineItemId and parentTrade from query string
+  const searchParams = new URLSearchParams(window.location.search);
+  const parentLineItemId = searchParams.get("parentLineItemId")
+    ? parseInt(searchParams.get("parentLineItemId")!)
+    : null;
+  const parentTrade = searchParams.get("parentTrade")
+    ? decodeURIComponent(searchParams.get("parentTrade")!)
+    : null;
+
+  const isSubItem = parentLineItemId !== null;
+
   const createLineItem = useCreateLineItem();
   const { data: contractors } = useContractors();
 
@@ -25,7 +36,7 @@ export default function AddLineItem() {
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState("lot");
   const [pricePerUnit, setPricePerUnit] = useState("");
-  
+
   const [assignMode, setAssignMode] = useState<"contractor" | "placeholder">("placeholder");
   const [assignedToUserId, setAssignedToUserId] = useState<string>("");
   const [placeholderName, setPlaceholderName] = useState("TBD");
@@ -45,11 +56,12 @@ export default function AddLineItem() {
         unit,
         pricePerUnit: parseFloat(pricePerUnit),
         assignedToUserId: assignMode === "contractor" && assignedToUserId ? parseInt(assignedToUserId) : null,
-        placeholderName: assignMode === "placeholder" ? placeholderName : null
+        placeholderName: assignMode === "placeholder" ? placeholderName : null,
+        ...(parentLineItemId !== null ? { parentLineItemId } : {}),
       }
     }, {
       onSuccess: () => {
-        toast({ title: "Line Item Added" });
+        toast({ title: isSubItem ? "Sub-item Added" : "Line Item Added" });
         setLocation(`/jobs/${jobId}`);
       },
       onError: (err) => {
@@ -68,21 +80,40 @@ export default function AddLineItem() {
           Back to Job
         </Link>
 
+        {/* Parent context banner */}
+        {isSubItem && parentTrade && (
+          <div className="mb-6 flex items-center gap-3 px-4 py-3 bg-primary/5 border border-primary/20 rounded-xl">
+            <GitBranch className="w-5 h-5 text-primary flex-shrink-0" />
+            <div>
+              <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-0.5">Adding sub-item under</div>
+              <div className="font-bold text-slate-900">{parentTrade}</div>
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            
+
             {/* Form Fields */}
             <div className="lg:col-span-2 space-y-6">
               <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
                 <CardHeader className="bg-slate-50/50 border-b">
-                  <CardTitle className="text-xl font-display">Line Item Details</CardTitle>
+                  <CardTitle className="text-xl font-display">
+                    {isSubItem ? "Sub-item Details" : "Line Item Details"}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-6 space-y-6">
                   <div className="space-y-3">
                     <Label htmlFor="trade">Trade / Category</Label>
-                    <Input id="trade" placeholder="e.g. Framing, Electrical, Plumbing" value={trade} onChange={e => setTrade(e.target.value)} required />
+                    <Input
+                      id="trade"
+                      placeholder={isSubItem ? "e.g. Hardwood Flooring, Carpet" : "e.g. Framing, Electrical, Plumbing"}
+                      value={trade}
+                      onChange={e => setTrade(e.target.value)}
+                      required
+                    />
                   </div>
-                  
+
                   <div className="space-y-3">
                     <Label htmlFor="description">Scope Description</Label>
                     <Input id="description" placeholder="Brief description of work" value={description} onChange={e => setDescription(e.target.value)} required />
@@ -111,14 +142,14 @@ export default function AddLineItem() {
                 </CardHeader>
                 <CardContent className="pt-6 space-y-6">
                   <div className="flex p-1 bg-slate-100 rounded-lg">
-                    <button 
+                    <button
                       type="button"
                       className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'placeholder' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
                       onClick={() => setAssignMode('placeholder')}
                     >
                       Placeholder
                     </button>
-                    <button 
+                    <button
                       type="button"
                       className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'contractor' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
                       onClick={() => setAssignMode('contractor')}
@@ -144,8 +175,8 @@ export default function AddLineItem() {
                   ) : (
                     <div className="space-y-3">
                       <Label>Placeholder Name</Label>
-                      <Input 
-                        placeholder="e.g., TBD Plumber" 
+                      <Input
+                        placeholder="e.g., TBD Plumber"
                         value={placeholderName}
                         onChange={e => setPlaceholderName(e.target.value)}
                       />
@@ -180,16 +211,16 @@ export default function AddLineItem() {
                   </div>
 
                   <div className="mt-8 space-y-3">
-                    <Button 
-                      type="submit" 
+                    <Button
+                      type="submit"
                       className="w-full h-12 text-base shadow-lg"
                       disabled={createLineItem.isPending}
                     >
-                      {createLineItem.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Save Line Item"}
+                      {createLineItem.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : isSubItem ? "Save Sub-item" : "Save Line Item"}
                     </Button>
-                    <Button 
-                      type="button" 
-                      variant="outline" 
+                    <Button
+                      type="button"
+                      variant="outline"
                       className="w-full h-12 bg-white"
                       onClick={() => setLocation(`/jobs/${jobId}`)}
                     >

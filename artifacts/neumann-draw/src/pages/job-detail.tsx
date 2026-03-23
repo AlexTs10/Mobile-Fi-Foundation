@@ -9,12 +9,34 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Plus, UserPlus, HardHat, FileSpreadsheet, Building, Loader2, TrendingUp } from "lucide-react";
+import { ArrowLeft, Plus, UserPlus, HardHat, FileSpreadsheet, Building, Loader2, TrendingUp, ChevronDown, ChevronRight, GitBranch } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { AnimatePresence, motion } from "framer-motion";
+
+// A line item (possibly with children)
+interface LineItemWithChildren {
+  id: number;
+  jobId: number;
+  parentLineItemId: number | null;
+  trade: string;
+  description: string;
+  quantity: string;
+  unit: string;
+  pricePerUnit: string;
+  totalBudgeted: string;
+  assignedToUserId: number | null;
+  assignedToUserName: string | null;
+  placeholderName: string | null;
+  createdAt: string;
+  children: LineItemWithChildren[];
+}
+
+const formatMoney = (amount: string | number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(amount));
 
 export default function JobDetail() {
   const [, params] = useRoute("/jobs/:id");
@@ -29,12 +51,24 @@ export default function JobDetail() {
   const isContractor = user?.role === "contractor";
   const { data: budgets } = useLineItemBudgets(isContractor ? jobId : 0);
 
-  const [assignDialogItem, setAssignDialogItem] = useState<any>(null);
+  const [assignDialogItem, setAssignDialogItem] = useState<LineItemWithChildren | null>(null);
   const [assignMode, setAssignMode] = useState<"contractor" | "placeholder">("contractor");
   const [selectedContractor, setSelectedContractor] = useState<string>("");
   const [placeholderName, setPlaceholderName] = useState("");
 
+  // Track which parent items are expanded
+  const [expandedParents, setExpandedParents] = useState<Set<number>>(new Set());
+
   const isPrivileged = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
+
+  const toggleParent = (id: number) => {
+    setExpandedParents((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const handleAssignSubmit = () => {
     if (!assignDialogItem) return;
@@ -67,9 +101,6 @@ export default function JobDetail() {
     }
   };
 
-  const formatMoney = (amount: string | number) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(amount));
-
   if (isLoading)
     return (
       <div className="min-h-screen flex flex-col bg-slate-50">
@@ -88,14 +119,174 @@ export default function JobDetail() {
       </div>
     );
 
-  const totalBudgeted = job.lineItems.reduce(
-    (sum, item) => sum + Number(item.totalBudgeted),
-    0
-  );
+  const lineItems = (job.lineItems || []) as LineItemWithChildren[];
+
+  // Total budgeted: sum leaf items only (items with no children, or children themselves)
+  const getTotalBudgeted = (items: LineItemWithChildren[]): number => {
+    let total = 0;
+    for (const item of items) {
+      if (item.children && item.children.length > 0) {
+        total += getTotalBudgeted(item.children);
+      } else {
+        total += Number(item.totalBudgeted);
+      }
+    }
+    return total;
+  };
+  const totalBudgeted = getTotalBudgeted(lineItems);
 
   const budgetByItemId = Object.fromEntries(
     (budgets || []).map((b) => [b.lineItemId, b])
   );
+
+  // Count total line items (all levels)
+  const countAllItems = (items: LineItemWithChildren[]): number => {
+    return items.reduce((sum, item) => sum + 1 + countAllItems(item.children || []), 0);
+  };
+
+  // Assignee cell for a leaf item
+  function AssigneeCell({ item }: { item: LineItemWithChildren }) {
+    const hasAssignee = !!item.assignedToUserId;
+    const hasPlaceholder = !!item.placeholderName;
+
+    if (hasAssignee) {
+      return (
+        <div
+          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-medium border border-blue-100 ${
+            isPrivileged ? "cursor-pointer hover:bg-blue-100" : ""
+          }`}
+          onClick={() => isPrivileged && setAssignDialogItem(item)}
+        >
+          <HardHat className="w-4 h-4 text-blue-500" />
+          {item.assignedToUserName}
+        </div>
+      );
+    }
+
+    if (hasPlaceholder) {
+      return (
+        <div className="flex flex-col items-start gap-2">
+          <div
+            className={`text-slate-500 italic flex items-center gap-2 ${
+              isPrivileged ? "cursor-pointer hover:text-slate-700" : ""
+            }`}
+            onClick={() => isPrivileged && setAssignDialogItem(item)}
+          >
+            <span>{item.placeholderName} (TBD)</span>
+          </div>
+          {isPrivileged && (
+            <Link href={`/jobs/${job.id}/invite?lineItemId=${item.id}`}>
+              <Button size="sm" variant="outline" className="h-7 text-xs bg-white">
+                <UserPlus className="w-3 h-3 mr-1.5" /> Send Invite
+              </Button>
+            </Link>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <span className="text-red-500 font-medium text-xs uppercase tracking-wider bg-red-50 px-2 py-0.5 rounded border border-red-100">
+          Unassigned
+        </span>
+        {isPrivileged && (
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={() => setAssignDialogItem(item)}>
+              Assign
+            </Button>
+            <Link href={`/jobs/${job.id}/invite?lineItemId=${item.id}`}>
+              <Button size="sm" variant="default" className="h-7 text-xs">Invite</Button>
+            </Link>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Render a leaf line item row (solo or child)
+  function LeafRow({ item, isChild = false }: { item: LineItemWithChildren; isChild?: boolean }) {
+    return (
+      <tr className="hover:bg-slate-50/80 transition-colors group">
+        <td className={`py-4 align-top ${isChild ? "pl-10 pr-6" : "px-6"}`}>
+          {isChild && (
+            <span className="inline-block w-3 h-3 mr-2 border-l-2 border-b-2 border-slate-300 rounded-bl mb-1" />
+          )}
+          <div className={`font-semibold text-slate-900 ${isChild ? "text-sm" : "text-base font-bold"}`}>{item.trade}</div>
+          <div className="text-slate-500 mt-1 line-clamp-2 max-w-md text-sm">{item.description}</div>
+        </td>
+        <td className="px-6 py-4 align-top hidden sm:table-cell text-slate-600">
+          {item.quantity} {item.unit}{" "}
+          <span className="text-slate-400">×</span>{" "}
+          {formatMoney(item.pricePerUnit)}
+        </td>
+        <td className="px-6 py-4 align-top text-right font-semibold text-slate-900">
+          {formatMoney(item.totalBudgeted)}
+        </td>
+        <td className="px-6 py-4 align-top">
+          <AssigneeCell item={item} />
+        </td>
+      </tr>
+    );
+  }
+
+  // Render a parent (category) row with collapsible children
+  function ParentRow({ item }: { item: LineItemWithChildren }) {
+    const isExpanded = expandedParents.has(item.id);
+    const childTotal = item.children.reduce((sum, c) => sum + Number(c.totalBudgeted), 0);
+
+    return (
+      <>
+        <tr
+          className="bg-slate-50 border-b border-slate-200 cursor-pointer hover:bg-slate-100/80 transition-colors"
+          onClick={() => toggleParent(item.id)}
+        >
+          <td className="px-6 py-3.5 align-middle" colSpan={1}>
+            <div className="flex items-center gap-2">
+              {isExpanded ? (
+                <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+              )}
+              <GitBranch className="w-4 h-4 text-primary/60 flex-shrink-0" />
+              <span className="font-bold text-slate-900 text-base">{item.trade}</span>
+              <span className="text-xs text-slate-400 bg-slate-200 px-2 py-0.5 rounded-full">
+                {item.children.length} sub-item{item.children.length !== 1 ? "s" : ""}
+              </span>
+            </div>
+            <div className="text-slate-500 text-sm mt-0.5 ml-10">{item.description}</div>
+          </td>
+          <td className="px-6 py-3.5 align-middle hidden sm:table-cell text-slate-400 text-sm italic">
+            — sub-items
+          </td>
+          <td className="px-6 py-3.5 align-middle text-right font-semibold text-slate-700">
+            {formatMoney(childTotal)}
+          </td>
+          <td className="px-6 py-3.5 align-middle">
+            {isPrivileged && (
+              <Link
+                href={`/jobs/${job.id}/line-items/new?parentLineItemId=${item.id}&parentTrade=${encodeURIComponent(item.trade)}`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Button size="sm" variant="outline" className="h-7 text-xs bg-white border-primary/30 text-primary hover:bg-primary/5">
+                  <Plus className="w-3 h-3 mr-1" /> Add Sub-item
+                </Button>
+              </Link>
+            )}
+          </td>
+        </tr>
+        <AnimatePresence>
+          {isExpanded && (
+            <>
+              {item.children.map((child) => (
+                <LeafRow key={child.id} item={child} isChild />
+              ))}
+            </>
+          )}
+        </AnimatePresence>
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 pb-20">
@@ -157,10 +348,10 @@ export default function JobDetail() {
 
         {/* Line Items */}
         <h2 className="text-xl font-display font-bold text-slate-900 mb-4 px-1">
-          Statement of Work ({job.lineItems.length})
+          Statement of Work ({countAllItems(lineItems)})
         </h2>
 
-        {job.lineItems.length === 0 ? (
+        {lineItems.length === 0 ? (
           <div className="bg-white border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center flex flex-col items-center">
             <FileSpreadsheet className="w-12 h-12 text-slate-300 mb-4" />
             <h3 className="text-lg font-bold text-slate-800">No line items yet</h3>
@@ -179,9 +370,9 @@ export default function JobDetail() {
             )}
           </div>
         ) : isContractor ? (
-          /* Contractor view — budget cards */
+          /* Contractor view — budget cards (only leaf items, no parent containers) */
           <div className="space-y-4">
-            {job.lineItems.map((item) => {
+            {lineItems.map((item) => {
               const b = budgetByItemId[item.id];
               return (
                 <Card key={item.id} className="border-slate-200 shadow-sm">
@@ -246,7 +437,7 @@ export default function JobDetail() {
             </div>
           </div>
         ) : (
-          /* Privileged view — table */
+          /* Privileged view — hierarchical table */
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
@@ -259,89 +450,12 @@ export default function JobDetail() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {job.lineItems.map((item) => {
-                    const hasAssignee = !!item.assignedToUserId;
-                    const hasPlaceholder = !!item.placeholderName;
-
-                    return (
-                      <tr
-                        key={item.id}
-                        className="hover:bg-slate-50/80 transition-colors group"
-                      >
-                        <td className="px-6 py-4 align-top">
-                          <div className="font-bold text-slate-900 text-base">{item.trade}</div>
-                          <div className="text-slate-500 mt-1 line-clamp-2 max-w-md">
-                            {item.description}
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 align-top hidden sm:table-cell text-slate-600">
-                          {item.quantity} {item.unit}{" "}
-                          <span className="text-slate-400">×</span>{" "}
-                          {formatMoney(item.pricePerUnit)}
-                        </td>
-                        <td className="px-6 py-4 align-top text-right font-semibold text-slate-900">
-                          {formatMoney(item.totalBudgeted)}
-                        </td>
-                        <td className="px-6 py-4 align-top">
-                          {hasAssignee ? (
-                            <div
-                              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-medium border border-blue-100 ${
-                                isPrivileged ? "cursor-pointer hover:bg-blue-100" : ""
-                              }`}
-                              onClick={() => isPrivileged && setAssignDialogItem(item)}
-                            >
-                              <HardHat className="w-4 h-4 text-blue-500" />
-                              {item.assignedToUserName}
-                            </div>
-                          ) : hasPlaceholder ? (
-                            <div className="flex flex-col items-start gap-2">
-                              <div
-                                className={`text-slate-500 italic flex items-center gap-2 ${
-                                  isPrivileged ? "cursor-pointer hover:text-slate-700" : ""
-                                }`}
-                                onClick={() => isPrivileged && setAssignDialogItem(item)}
-                              >
-                                <span>{item.placeholderName} (TBD)</span>
-                              </div>
-                              {isPrivileged && (
-                                <Link href={`/jobs/${job.id}/invite?lineItemId=${item.id}`}>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs bg-white"
-                                  >
-                                    <UserPlus className="w-3 h-3 mr-1.5" /> Send Invite
-                                  </Button>
-                                </Link>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="flex flex-col items-start gap-2">
-                              <span className="text-red-500 font-medium text-xs uppercase tracking-wider bg-red-50 px-2 py-0.5 rounded border border-red-100">
-                                Unassigned
-                              </span>
-                              {isPrivileged && (
-                                <div className="flex gap-2">
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    className="h-7 text-xs"
-                                    onClick={() => setAssignDialogItem(item)}
-                                  >
-                                    Assign
-                                  </Button>
-                                  <Link href={`/jobs/${job.id}/invite?lineItemId=${item.id}`}>
-                                    <Button size="sm" variant="default" className="h-7 text-xs">
-                                      Invite
-                                    </Button>
-                                  </Link>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
+                  {lineItems.map((item) => {
+                    const hasChildren = item.children && item.children.length > 0;
+                    if (hasChildren) {
+                      return <ParentRow key={item.id} item={item} />;
+                    }
+                    return <LeafRow key={item.id} item={item} />;
                   })}
                 </tbody>
               </table>

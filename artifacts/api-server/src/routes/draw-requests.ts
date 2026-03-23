@@ -100,6 +100,26 @@ router.post(
       return;
     }
 
+    // Reject if any submitted line item is a parent (has children) — only leaf items can be drawn against
+    const childRows = await db
+      .select({ parentLineItemId: lineItemsTable.parentLineItemId })
+      .from(lineItemsTable)
+      .where(
+        and(
+          sql`${lineItemsTable.parentLineItemId} = ANY(${sql.raw(`ARRAY[${lineItemIds.join(",")}]::int[]`)})`,
+          eq(lineItemsTable.jobId, parseInt(String(jobId)))
+        )
+      );
+
+    if (childRows.length > 0) {
+      const parentIdsWithChildren = new Set(childRows.map((r) => r.parentLineItemId));
+      const badItem = dbLineItems.find((li) => parentIdsWithChildren.has(li.id));
+      res.status(400).json({
+        error: `Line item "${badItem?.trade}" is a category with sub-items and cannot be drawn against directly`,
+      });
+      return;
+    }
+
     const processedItems: {
       lineItemId: number;
       percentRequested: number;
