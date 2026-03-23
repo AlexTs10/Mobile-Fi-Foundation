@@ -2,7 +2,7 @@
 
 ## Overview
 
-NeumannDraw — a mobile-first construction draw management web application. Phase 1 (auth foundation) and Phase 2 (job & SOW management) are complete.
+NeumannDraw — a mobile-first construction draw management web application. Phases 1 (auth foundation), 2 (job & SOW management), and 3 (draw request flow) are complete.
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
 
@@ -85,6 +85,14 @@ All tables in `lib/db/src/schema/index.ts`:
 - `GET /api/users` — All users without password_hash (owner only)
 - `POST /api/users` — Create internal user: name, companyName, email, phone, username, password, role (pm|ops|owner only — contractor is not allowed here)
 
+### Draw Requests
+- `POST /api/draw-requests` — Submit draw request (contractor only; validates percents 0/20/40/60/80/100, budget enforcement, Asana stub)
+- `GET /api/draw-requests` — List draw requests (contractor: own only; pm/ops/owner: all) — includes job address, contractor name, line item breakdown
+- `GET /api/draw-requests/:id` — Full draw request detail (contractor: own only)
+
+### Budget
+- `GET /api/jobs/:id/line-items/budget` — Per-line-item budget: totalAuthorized, totalDrawn, remaining, maxRequestablePercent (contractor: own items only)
+
 ### Other
 - `GET /api/contractors` — List all contractors (pm/ops/owner only)
 - `GET /api/healthz` — Health check
@@ -109,6 +117,9 @@ Jobs: 412 Birchwood Lane (8 line items), 87 Maple Ridge Drive (8 line items)
 - `/register/:token` — Contractor registration (PUBLIC, no auth required)
 - `/team` — Team member list (owner only)
 - `/team/new` — Add team member form (owner only)
+- `/jobs/:id/draw-request/new` — Draw request builder (contractor only) — percent selector per assigned line item, work description, localStorage draft
+- `/jobs/:id/draw-request/review` — Review and submit draw request (contractor only) — reads from localStorage draft, POSTs to API
+- `/draw-requests` — My draw request history (contractor: own; pm/ops/owner: all) — expandable accordion with line item breakdown
 
 ## Key Frontend Hooks
 
@@ -117,8 +128,17 @@ Jobs: 412 Birchwood Lane (8 line items), 87 Maple Ridge Drive (8 line items)
 - `src/hooks/use-line-items.ts` — useCreateLineItem(), useUpdateLineItem()
 - `src/hooks/use-invites.ts` — useCreateInvite()
 - `src/hooks/use-contractors.ts` — useContractors()
+- `src/hooks/use-draw-requests.ts` — useLineItemBudgets(jobId), useDrawRequests(), useDrawRequest(id), useCreateDrawRequest()
 
 ## Navigation
 
-- PM/ops/owner navbar: "Jobs" → /jobs, Logout
-- Contractor navbar: "My Jobs" → /jobs, Logout
+- PM/ops/owner navbar: "Jobs" → /jobs, Logout (owners also see "Team")
+- Contractor navbar: "My Jobs" → /jobs, "My Requests" → /draw-requests, Logout
+
+## Draw Request Flow (Phase 3)
+
+Draft state between builder and review pages is stored in localStorage under `neumann_draw_draft` as JSON. Cleared on successful submit or cancel.
+
+Budget calculation: `totalAuthorized = totalBudgeted + approvedChangeOrderTotal`. Only draw requests with status `approved` or `paid` count toward `totalDrawn`. Contractors can only request in increments of 20% (0/20/40/60/80/100). Buttons above `maxRequestablePercent` are disabled.
+
+Asana integration is stubbed via `createAsanaDrawTask()` in `draw-requests.ts` — logs payload to console. Replace with real API call when ready.

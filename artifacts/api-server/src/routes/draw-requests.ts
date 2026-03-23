@@ -1,0 +1,311 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import {
+  drawRequestsTable,
+  drawRequestLineItemsTable,
+  lineItemsTable,
+  changeOrdersTable,
+  jobsTable,
+  usersTable,
+} from "@workspace/db/schema";
+import { eq, and, inArray, sql } from "drizzle-orm";
+import { authenticateToken, requireRole } from "../middlewares/auth.js";
+
+const router: IRouter = Router();
+
+const VALID_PERCENTS = [0, 20, 40, 60, 80, 100];
+
+// TODO: ASANA INTEGRATION — createAsanaDrawTask()
+// When ready, replace console.log with a real Asana API call.
+// Payload should include: project address, contractor name/company, work description,
+// total amount, line item breakdown, and ACH info if first_payment_pending = true.
+function createAsanaDrawTask(payload: Record<string, unknown>) {
+  console.log("TODO: ASANA INTEGRATION — createAsanaDrawTask()", JSON.stringify(payload, null, 2));
+}
+
+async function computeLineItemBudget(lineItemId: number, totalBudgeted: string) {
+  const [coRow] = await db
+    .select({ total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)` })
+    .from(changeOrdersTable)
+    .where(and(
+      eq(changeOrdersTable.lineItemId, lineItemId),
+      eq(changeOrdersTable.status, "approved")
+    ));
+
+  const approvedCOTotal = parseFloat(coRow?.total || "0");
+  const totalAuthorized = parseFloat(totalBudgeted) + approvedCOTotal;
+
+  const [drawnRow] = await db
+    .select({ total: sql<string>`coalesce(sum(${drawRequestLineItemsTable.dollarAmount}::numeric), 0)` })
+    .from(drawRequestLineItemsTable)
+    .innerJoin(drawRequestsTable, eq(drawRequestsTable.id, drawRequestLineItemsTable.drawRequestId))
+    .where(and(
+      eq(drawRequestLineItemsTable.lineItemId, lineItemId),
+      inArray(drawRequestsTable.status, ["approved", "paid"])
+    ));
+
+  const totalDrawn = parseFloat(drawnRow?.total || "0");
+
+  return { approvedCOTotal, totalAuthorized, totalDrawn };
+}
+
+// POST /api/draw-requests — contractor only
+router.post(
+  "/",
+  authenticateToken,
+  requireRole("contractor"),
+  async (req, res) => {
+    const user = req.user!;
+    const { jobId, workCompletedDescription, lineItems } = req.body;
+
+    if (!jobId || !workCompletedDescription || !Array.isArray(lineItems) || lineItems.length === 0) {
+      res.status(400).json({ error: "jobId, workCompletedDescription, and lineItems are required" });
+      return;
+    }
+
+    const lineItemIds = lineItems.map((li: any) => parseInt(li.lineItemId));
+
+    const dbLineItems = await db
+      .select()
+      .from(lineItemsTable)
+      .where(and(
+        inArray(lineItemsTable.id, lineItemIds),
+        eq(lineItemsTable.assignedToUserId, user.id),
+        eq(lineItemsTable.jobId, parseInt(jobId))
+      ));
+
+    if (dbLineItems.length !== lineItemIds.length) {
+      res.status(403).json({ error: "One or more line items not found or not assigned to you" });
+      return;
+    }
+
+    const processedItems: {
+      lineItemId: number;
+      percentRequested: number;
+      dollarAmount: number;
+      trade: string;
+      description: string;
+    }[] = [];
+
+    for (const li of lineItems) {
+      const lineItemId = parseInt(li.lineItemId);
+      const percentRequested = parseInt(li.percentRequested);
+
+      if (!VALID_PERCENTS.includes(percentRequested)) {
+        res.status(400).json({ error: `Invalid percent_requested: ${percentRequested}. Must be 0, 20, 40, 60, 80, or 100.` });
+        return;
+      }
+
+      if (percentRequested === 0) continue;
+
+      const dbItem = dbLineItems.find(i => i.id === lineItemId)!;
+      const { totalAuthorized, totalDrawn } = await computeLineItemBudget(lineItemId, dbItem.totalBudgeted);
+
+      const dollarAmount = totalAuthorized * (percentRequested / 100);
+
+      if (totalDrawn + dollarAmount > totalAuthorized + 0.01) {
+        let maxPct = 0;
+        for (const pct of [20, 40, 60, 80, 100]) {
+          if (totalDrawn + (totalAuthorized * pct / 100) <= totalAuthorized + 0.01) {
+            maxPct = pct;
+          }
+        }
+        res.status(400).json({
+          error: `Line item "${dbItem.trade}" exceeds authorized budget. Maximum requestable is ${maxPct}%.`
+        });
+        return;
+      }
+
+      processedItems.push({
+        lineItemId,
+        percentRequested,
+        dollarAmount: parseFloat(dollarAmount.toFixed(2)),
+        trade: dbItem.trade,
+        description: dbItem.description,
+      });
+    }
+
+    if (processedItems.length === 0) {
+      res.status(400).json({ error: "At least one line item must have a non-zero percentage" });
+      return;
+    }
+
+    const totalAmount = processedItems.reduce((sum, li) => sum + li.dollarAmount, 0);
+
+    const [job] = await db
+      .select()
+      .from(jobsTable)
+      .where(eq(jobsTable.id, parseInt(jobId)))
+      .limit(1);
+
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    const [contractor] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.id, user.id))
+      .limit(1);
+
+    const [drawRequest] = await db
+      .insert(drawRequestsTable)
+      .values({
+        jobId: parseInt(jobId),
+        submittedByUserId: user.id,
+        status: "pending",
+        workCompletedDescription,
+        totalAmount: totalAmount.toFixed(2),
+        firstPaymentAchAttached: contractor.firstPaymentPending,
+      })
+      .returning();
+
+    await db.insert(drawRequestLineItemsTable).values(
+      processedItems.map(li => ({
+        drawRequestId: drawRequest.id,
+        lineItemId: li.lineItemId,
+        percentRequested: li.percentRequested.toString(),
+        dollarAmount: li.dollarAmount.toFixed(2),
+      }))
+    );
+
+    createAsanaDrawTask({
+      projectAddress: job.address,
+      contractorName: contractor.name,
+      contractorCompany: contractor.companyName,
+      workCompletedDescription,
+      totalAmountRequesting: totalAmount,
+      lineItems: processedItems.map(li => ({
+        trade: li.trade,
+        percentRequested: li.percentRequested,
+        dollarAmount: li.dollarAmount,
+      })),
+      ...(contractor.firstPaymentPending ? {
+        achRouting: contractor.achRouting,
+        achAccount: contractor.achAccount,
+        achAccountType: contractor.achAccountType,
+      } : {}),
+    });
+
+    res.status(201).json({
+      ...drawRequest,
+      jobAddress: job.address,
+      lineItems: processedItems.map(li => ({
+        lineItemId: li.lineItemId,
+        trade: li.trade,
+        description: li.description,
+        percentRequested: li.percentRequested,
+        dollarAmount: li.dollarAmount,
+      })),
+    });
+  }
+);
+
+// GET /api/draw-requests — contractor sees own; pm/ops/owner sees all
+router.get("/", authenticateToken, async (req, res) => {
+  const user = req.user!;
+
+  const query = db
+    .select({
+      id: drawRequestsTable.id,
+      jobId: drawRequestsTable.jobId,
+      jobAddress: jobsTable.address,
+      submittedByUserId: drawRequestsTable.submittedByUserId,
+      contractorName: usersTable.name,
+      contractorCompany: usersTable.companyName,
+      status: drawRequestsTable.status,
+      totalAmount: drawRequestsTable.totalAmount,
+      workCompletedDescription: drawRequestsTable.workCompletedDescription,
+      firstPaymentAchAttached: drawRequestsTable.firstPaymentAchAttached,
+      createdAt: drawRequestsTable.createdAt,
+    })
+    .from(drawRequestsTable)
+    .innerJoin(jobsTable, eq(jobsTable.id, drawRequestsTable.jobId))
+    .innerJoin(usersTable, eq(usersTable.id, drawRequestsTable.submittedByUserId))
+    .orderBy(drawRequestsTable.createdAt);
+
+  const drawRequests = user.role === "contractor"
+    ? await query.where(eq(drawRequestsTable.submittedByUserId, user.id))
+    : await query;
+
+  if (drawRequests.length === 0) {
+    res.json([]);
+    return;
+  }
+
+  const drawRequestIds = drawRequests.map(dr => dr.id);
+
+  const drLineItems = await db
+    .select({
+      drawRequestId: drawRequestLineItemsTable.drawRequestId,
+      lineItemId: drawRequestLineItemsTable.lineItemId,
+      trade: lineItemsTable.trade,
+      description: lineItemsTable.description,
+      percentRequested: drawRequestLineItemsTable.percentRequested,
+      dollarAmount: drawRequestLineItemsTable.dollarAmount,
+    })
+    .from(drawRequestLineItemsTable)
+    .innerJoin(lineItemsTable, eq(lineItemsTable.id, drawRequestLineItemsTable.lineItemId))
+    .where(inArray(drawRequestLineItemsTable.drawRequestId, drawRequestIds));
+
+  const result = drawRequests.map(dr => ({
+    ...dr,
+    lineItems: drLineItems.filter(li => li.drawRequestId === dr.id),
+  }));
+
+  res.json(result);
+});
+
+// GET /api/draw-requests/:id — full detail
+router.get("/:id", authenticateToken, async (req, res) => {
+  const drawRequestId = parseInt(req.params.id);
+  const user = req.user!;
+
+  const [drawRequest] = await db
+    .select({
+      id: drawRequestsTable.id,
+      jobId: drawRequestsTable.jobId,
+      jobAddress: jobsTable.address,
+      submittedByUserId: drawRequestsTable.submittedByUserId,
+      contractorName: usersTable.name,
+      contractorCompany: usersTable.companyName,
+      status: drawRequestsTable.status,
+      totalAmount: drawRequestsTable.totalAmount,
+      workCompletedDescription: drawRequestsTable.workCompletedDescription,
+      firstPaymentAchAttached: drawRequestsTable.firstPaymentAchAttached,
+      createdAt: drawRequestsTable.createdAt,
+    })
+    .from(drawRequestsTable)
+    .innerJoin(jobsTable, eq(jobsTable.id, drawRequestsTable.jobId))
+    .innerJoin(usersTable, eq(usersTable.id, drawRequestsTable.submittedByUserId))
+    .where(eq(drawRequestsTable.id, drawRequestId))
+    .limit(1);
+
+  if (!drawRequest) {
+    res.status(404).json({ error: "Draw request not found" });
+    return;
+  }
+
+  if (user.role === "contractor" && drawRequest.submittedByUserId !== user.id) {
+    res.status(403).json({ error: "Access denied" });
+    return;
+  }
+
+  const lineItems = await db
+    .select({
+      id: drawRequestLineItemsTable.id,
+      lineItemId: drawRequestLineItemsTable.lineItemId,
+      trade: lineItemsTable.trade,
+      description: lineItemsTable.description,
+      percentRequested: drawRequestLineItemsTable.percentRequested,
+      dollarAmount: drawRequestLineItemsTable.dollarAmount,
+    })
+    .from(drawRequestLineItemsTable)
+    .innerJoin(lineItemsTable, eq(lineItemsTable.id, drawRequestLineItemsTable.lineItemId))
+    .where(eq(drawRequestLineItemsTable.drawRequestId, drawRequestId));
+
+  res.json({ ...drawRequest, lineItems });
+});
+
+export default router;

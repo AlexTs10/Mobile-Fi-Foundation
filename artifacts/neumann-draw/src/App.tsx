@@ -18,6 +18,9 @@ import SendInvite from "@/pages/send-invite";
 import ContractorRegister from "@/pages/contractor-register";
 import Team from "@/pages/team";
 import CreateUser from "@/pages/create-user";
+import DrawRequestBuilder from "@/pages/draw-request-builder";
+import DrawRequestReview from "@/pages/draw-request-review";
+import DrawRequestsHistory from "@/pages/draw-requests";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -71,9 +74,12 @@ function Router() {
       <Route path="/jobs/:id/line-items/new">{() => <ProtectedRoute component={AddLineItem} />}</Route>
       <Route path="/jobs/:id/import">{() => <ProtectedRoute component={CsvImport} />}</Route>
       <Route path="/jobs/:id/invite">{() => <ProtectedRoute component={SendInvite} />}</Route>
+      <Route path="/jobs/:id/draw-request/review">{() => <ProtectedRoute component={DrawRequestReview} />}</Route>
+      <Route path="/jobs/:id/draw-request/new">{() => <ProtectedRoute component={DrawRequestBuilder} />}</Route>
       <Route path="/jobs/:id">{() => <ProtectedRoute component={JobDetail} />}</Route>
       <Route path="/team/new">{() => <ProtectedRoute component={CreateUser} />}</Route>
       <Route path="/team">{() => <ProtectedRoute component={Team} />}</Route>
+      <Route path="/draw-requests">{() => <ProtectedRoute component={DrawRequestsHistory} />}</Route>
 
       <Route component={NotFound} />
     </Switch>

@@ -1,6 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase, Users } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
@@ -42,6 +42,14 @@ export function Navbar() {
                   {isContractor ? "My Jobs" : "Jobs"}
                 </Button>
               </Link>
+              {isContractor && (
+                <Link href="/draw-requests">
+                  <Button variant={location.startsWith("/draw-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                    <ClipboardList className="w-4 h-4 mr-2" />
+                    My Requests
+                  </Button>
+                </Link>
+              )}
               {isOwner && (
                 <Link href="/team">
                   <Button variant={location.startsWith("/team") ? "secondary" : "ghost"} size="sm" className="font-medium">

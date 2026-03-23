@@ -7,8 +7,11 @@ import {
   jobAssignmentsTable,
   lineItemsTable,
   usersTable,
+  changeOrdersTable,
+  drawRequestLineItemsTable,
+  drawRequestsTable,
 } from "@workspace/db/schema";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql, and } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -93,6 +96,84 @@ router.post(
     res.status(201).json(job);
   }
 );
+
+// GET /api/jobs/:id/line-items/budget — per line item budget summary
+router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
+  const jobId = parseInt(req.params.id);
+  const user = req.user!;
+
+  let lineItems = await db
+    .select()
+    .from(lineItemsTable)
+    .where(eq(lineItemsTable.jobId, jobId));
+
+  if (user.role === "contractor") {
+    lineItems = lineItems.filter((li) => li.assignedToUserId === user.id);
+  }
+
+  const result = await Promise.all(
+    lineItems.map(async (li) => {
+      const [coRow] = await db
+        .select({
+          total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)`,
+        })
+        .from(changeOrdersTable)
+        .where(
+          and(
+            eq(changeOrdersTable.lineItemId, li.id),
+            eq(changeOrdersTable.status, "approved")
+          )
+        );
+
+      const approvedChangeOrderTotal = parseFloat(coRow?.total || "0");
+      const totalBudgeted = parseFloat(li.totalBudgeted);
+      const totalAuthorized = totalBudgeted + approvedChangeOrderTotal;
+
+      const [drawnRow] = await db
+        .select({
+          total: sql<string>`coalesce(sum(${drawRequestLineItemsTable.dollarAmount}::numeric), 0)`,
+        })
+        .from(drawRequestLineItemsTable)
+        .innerJoin(
+          drawRequestsTable,
+          eq(drawRequestsTable.id, drawRequestLineItemsTable.drawRequestId)
+        )
+        .where(
+          and(
+            eq(drawRequestLineItemsTable.lineItemId, li.id),
+            inArray(drawRequestsTable.status, ["approved", "paid"])
+          )
+        );
+
+      const totalDrawn = parseFloat(drawnRow?.total || "0");
+      const remaining = totalAuthorized - totalDrawn;
+      const percentDrawn =
+        totalAuthorized > 0 ? (totalDrawn / totalAuthorized) * 100 : 0;
+
+      let maxRequestablePercent = 0;
+      for (const pct of [20, 40, 60, 80, 100]) {
+        if (totalDrawn + (totalAuthorized * pct) / 100 <= totalAuthorized + 0.01) {
+          maxRequestablePercent = pct;
+        }
+      }
+
+      return {
+        lineItemId: li.id,
+        trade: li.trade,
+        description: li.description,
+        totalBudgeted,
+        approvedChangeOrderTotal,
+        totalAuthorized,
+        totalDrawn,
+        remaining,
+        percentDrawn: parseFloat(percentDrawn.toFixed(1)),
+        maxRequestablePercent,
+      };
+    })
+  );
+
+  res.json(result);
+});
 
 // GET /api/jobs/:id — job detail with line items
 router.get("/:id", authenticateToken, async (req, res) => {
