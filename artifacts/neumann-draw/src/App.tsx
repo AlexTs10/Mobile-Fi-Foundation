@@ -50,6 +50,35 @@ const ProtectedRoute = ({ component: Component }: { component: React.ComponentTy
   return <Component />;
 };
 
+// Contractor-only Route Wrapper — redirects non-contractors to /jobs
+const ContractorRoute = ({ component: Component }: { component: React.ComponentType }) => {
+  const { user, isLoading } = useAuth();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (!isLoading) {
+      if (!user) {
+        setLocation("/");
+      } else if (user.role !== "contractor") {
+        setLocation("/jobs");
+      }
+    }
+  }, [user, isLoading, setLocation]);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-50">
+        <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
+        <p className="text-muted-foreground font-medium animate-pulse">Authenticating session...</p>
+      </div>
+    );
+  }
+
+  if (!user || user.role !== "contractor") return null;
+
+  return <Component />;
+};
+
 function Router() {
   const { user, isLoading } = useAuth();
   const [, setLocation] = useLocation();
@@ -74,8 +103,8 @@ function Router() {
       <Route path="/jobs/:id/line-items/new">{() => <ProtectedRoute component={AddLineItem} />}</Route>
       <Route path="/jobs/:id/import">{() => <ProtectedRoute component={CsvImport} />}</Route>
       <Route path="/jobs/:id/invite">{() => <ProtectedRoute component={SendInvite} />}</Route>
-      <Route path="/jobs/:id/draw-request/review">{() => <ProtectedRoute component={DrawRequestReview} />}</Route>
-      <Route path="/jobs/:id/draw-request/new">{() => <ProtectedRoute component={DrawRequestBuilder} />}</Route>
+      <Route path="/jobs/:id/draw-request/review">{() => <ContractorRoute component={DrawRequestReview} />}</Route>
+      <Route path="/jobs/:id/draw-request/new">{() => <ContractorRoute component={DrawRequestBuilder} />}</Route>
       <Route path="/jobs/:id">{() => <ProtectedRoute component={JobDetail} />}</Route>
       <Route path="/team/new">{() => <ProtectedRoute component={CreateUser} />}</Route>
       <Route path="/team">{() => <ProtectedRoute component={Team} />}</Route>

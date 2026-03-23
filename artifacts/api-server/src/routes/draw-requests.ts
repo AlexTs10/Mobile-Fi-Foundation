@@ -15,6 +15,17 @@ const router: IRouter = Router();
 
 const VALID_PERCENTS = [0, 20, 40, 60, 80, 100];
 
+interface DrawRequestLineItemInput {
+  lineItemId: string | number;
+  percentRequested: string | number;
+}
+
+interface DrawRequestBody {
+  jobId: string | number;
+  workCompletedDescription: string;
+  lineItems: DrawRequestLineItemInput[];
+}
+
 // TODO: ASANA INTEGRATION — createAsanaDrawTask()
 // When ready, replace console.log with a real Asana API call.
 // Payload should include: project address, contractor name/company, work description,
@@ -56,14 +67,15 @@ router.post(
   requireRole("contractor"),
   async (req, res) => {
     const user = req.user!;
-    const { jobId, workCompletedDescription, lineItems } = req.body;
+    const body: DrawRequestBody = req.body;
+    const { jobId, workCompletedDescription, lineItems } = body;
 
     if (!jobId || !workCompletedDescription || !Array.isArray(lineItems) || lineItems.length === 0) {
       res.status(400).json({ error: "jobId, workCompletedDescription, and lineItems are required" });
       return;
     }
 
-    const lineItemIds = lineItems.map((li: any) => parseInt(li.lineItemId));
+    const lineItemIds = lineItems.map((li) => parseInt(String(li.lineItemId)));
 
     const dbLineItems = await db
       .select()
@@ -71,7 +83,7 @@ router.post(
       .where(and(
         inArray(lineItemsTable.id, lineItemIds),
         eq(lineItemsTable.assignedToUserId, user.id),
-        eq(lineItemsTable.jobId, parseInt(jobId))
+        eq(lineItemsTable.jobId, parseInt(String(jobId)))
       ));
 
     if (dbLineItems.length !== lineItemIds.length) {
@@ -88,8 +100,8 @@ router.post(
     }[] = [];
 
     for (const li of lineItems) {
-      const lineItemId = parseInt(li.lineItemId);
-      const percentRequested = parseInt(li.percentRequested);
+      const lineItemId = parseInt(String(li.lineItemId));
+      const percentRequested = parseInt(String(li.percentRequested));
 
       if (!VALID_PERCENTS.includes(percentRequested)) {
         res.status(400).json({ error: `Invalid percent_requested: ${percentRequested}. Must be 0, 20, 40, 60, 80, or 100.` });
@@ -135,7 +147,7 @@ router.post(
     const [job] = await db
       .select()
       .from(jobsTable)
-      .where(eq(jobsTable.id, parseInt(jobId)))
+      .where(eq(jobsTable.id, parseInt(String(jobId))))
       .limit(1);
 
     if (!job) {
@@ -152,7 +164,7 @@ router.post(
     const [drawRequest] = await db
       .insert(drawRequestsTable)
       .values({
-        jobId: parseInt(jobId),
+        jobId: parseInt(String(jobId)),
         submittedByUserId: user.id,
         status: "pending",
         workCompletedDescription,
