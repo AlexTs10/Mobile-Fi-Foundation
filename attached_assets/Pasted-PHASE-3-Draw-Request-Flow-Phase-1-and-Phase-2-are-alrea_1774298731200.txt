@@ -1,0 +1,159 @@
+PHASE 3 — Draw Request Flow
+
+Phase 1 and Phase 2 are already built. Do not rebuild anything existing. Add the following on top.
+
+WHAT THIS PHASE BUILDS
+
+Contractor submits a draw request against their line items
+Fixed percentage buttons per line item
+Multiple line items bundled into one request
+Budget math enforced — cannot exceed remaining balance
+Work completed description required
+Review screen before submit
+Asana task created on submit (stubbed)
+ACH info attached to Asana task if first_payment_pending is true (stubbed)
+
+
+BACKEND — NEW ENDPOINTS
+Draw Requests
+POST /api/draw-requests
+
+Contractor only
+Body: job_id, work_completed_description, line_items (array of: line_item_id, percent_requested)
+Validation per line item:
+
+percent_requested must be one of: 0, 20, 40, 60, 80, 100
+Calculate dollar_amount = line_item.total_authorized × (percent_requested / 100)
+Calculate total_already_drawn = sum of dollar_amount from all approved or paid draw_request_line_items for this line_item
+Calculate total_authorized = line_item.total_budgeted + sum of approved change_orders for this line_item
+If total_already_drawn + dollar_amount > total_authorized: reject with error message "Line item [trade] exceeds authorized budget. Maximum requestable is X%."
+
+
+If all line items pass validation:
+
+Create draw_request record with status = pending
+Create draw_request_line_items records
+Calculate total_amount = sum of all dollar_amounts
+Call stub function createAsanaDrawTask(drawRequest, lineItems, contractor, job, achInfo):
+
+If contractor.first_payment_pending = true: include ACH info in the stub log
+If false: exclude ACH info
+Log full payload to console with TODO comment
+
+
+Return created draw_request with all line items
+
+
+
+GET /api/draw-requests
+
+Contractor: returns only their own draw requests
+PM, ops, owner: returns all draw requests across all jobs
+Include job address, contractor name, line item breakdown, total amount, status
+
+GET /api/draw-requests/:id
+
+Returns full draw request detail including all line items with percent and dollar amount
+
+Line Item Budget Summary
+GET /api/jobs/:id/line-items/budget
+
+Returns per line item:
+
+total_budgeted
+approved_change_order_total (sum of approved change orders)
+total_authorized
+total_drawn (sum of approved + paid draw request line items)
+remaining
+percent_drawn
+max_requestable_percent (highest increment of 20 that does not exceed remaining)
+
+
+
+
+FRONTEND — NEW SCREENS
+Contractor — Updated Job Line Items screen
+Update the existing line items screen from Phase 2:
+
+Per line item now shows:
+
+Trade and description
+Total authorized amount
+Already drawn: dollar amount and percentage
+Remaining balance
+
+
+"Submit Draw Request" button at bottom of screen
+
+Contractor — Draw Request Builder screen
+Accessed from "Submit Draw Request" button on job line items screen.
+Layout per line item:
+
+Trade name and description
+Total authorized amount
+Already drawn amount
+Remaining balance
+Percentage selector: 6 large buttons in a row — 0% / 20% / 40% / 60% / 80% / 100%
+
+Buttons that would exceed remaining balance are grayed out and not tappable
+Selected button is highlighted
+Below the percentage buttons: dollar amount auto-displays based on selection
+Below dollar amount: "Request Change Order" button in secondary styling (gray outline, smaller than main actions) — tapping this navigates to the Change Order form for this line item (stub for Phase 4 — show a toast "Change orders coming in Phase 4" for now)
+
+
+Divider between each line item
+
+Below all line items:
+
+Required text area: "Describe work completed" with placeholder text
+Running total of full request amount updates as percentages are selected
+"Review Request" button — disabled until at least one line item has a non-zero percentage selected and description is filled in
+
+Contractor — Review Screen
+Shows before final submit:
+
+Job address
+Each selected line item: trade, percent selected, dollar amount
+Work completed description
+Total amount
+"Submit Request" button
+"Go Back" button
+
+On submit:
+
+Loading state on button
+On success: toast "Draw request submitted" and redirect to draw request history screen
+On error: toast with error message, stay on review screen
+
+Contractor — Draw Request History screen
+Accessible from navbar.
+Shows all their submitted draw requests:
+
+Per request: job address, date submitted, total amount, status badge (pending | approved | rejected | paid)
+Tap to expand and see line item breakdown
+
+Navigation update
+Contractor navbar add:
+
+My Requests (draw request history)
+
+
+BUDGET MATH RULES — CRITICAL
+These must be enforced on both backend and frontend:
+
+total_authorized = total_budgeted + sum of all approved change_orders for that line item
+total_drawn = sum of dollar_amount from all draw_request_line_items where the parent draw_request has status = approved or paid
+remaining = total_authorized - total_drawn
+max_requestable_percent = the highest value in [20, 40, 60, 80, 100] where (total_drawn + (value/100 × total_authorized)) does not exceed total_authorized
+Dollar amount shown to contractor = percent_selected / 100 × total_authorized, not total_budgeted
+
+
+STUB REQUIREMENTS
+// TODO: ASANA INTEGRATION — createAsanaDrawTask()
+// Payload should include:
+// - Project address
+// - Contractor name and company name
+// - Work completed description
+// - Total amount requesting
+// - Line item breakdown (trade, percent, dollar amount)
+// - ACH routing, account number, account type IF first_payment_pending = true
