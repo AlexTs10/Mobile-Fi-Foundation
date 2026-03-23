@@ -7,6 +7,7 @@ import authRouter from "./auth.js";
 import jobsRouter from "./jobs.js";
 import lineItemsRouter from "./line-items.js";
 import invitesRouter from "./invites.js";
+import usersRouter from "./users.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -16,6 +17,7 @@ router.use("/auth", authRouter);
 router.use("/jobs", jobsRouter);
 router.use("/line-items", lineItemsRouter);
 router.use("/invites", invitesRouter);
+router.use("/users", usersRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(

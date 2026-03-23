@@ -16,6 +16,8 @@ import AddLineItem from "@/pages/add-line-item";
 import CsvImport from "@/pages/csv-import";
 import SendInvite from "@/pages/send-invite";
 import ContractorRegister from "@/pages/contractor-register";
+import Team from "@/pages/team";
+import CreateUser from "@/pages/create-user";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -69,7 +71,9 @@ function Router() {
       <Route path="/jobs/:id/import">{() => <ProtectedRoute component={CsvImport} />}</Route>
       <Route path="/jobs/:id/invite">{() => <ProtectedRoute component={SendInvite} />}</Route>
       <Route path="/jobs/:id">{() => <ProtectedRoute component={JobDetail} />}</Route>
-      
+      <Route path="/team/new">{() => <ProtectedRoute component={CreateUser} />}</Route>
+      <Route path="/team">{() => <ProtectedRoute component={Team} />}</Route>
+
       <Route component={NotFound} />
     </Switch>
   );

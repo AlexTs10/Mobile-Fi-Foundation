@@ -1,6 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
@@ -16,6 +16,7 @@ export function Navbar() {
     .slice(0, 2) || "U";
 
   const isContractor = user?.role === "contractor";
+  const isOwner = user?.role === "owner";
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md transition-all shadow-sm">
@@ -41,6 +42,14 @@ export function Navbar() {
                   {isContractor ? "My Jobs" : "Jobs"}
                 </Button>
               </Link>
+              {isOwner && (
+                <Link href="/team">
+                  <Button variant={location.startsWith("/team") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                    <Users className="w-4 h-4 mr-2" />
+                    Team
+                  </Button>
+                </Link>
+              )}
             </nav>
           )}
         </div>

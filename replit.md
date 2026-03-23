@@ -81,6 +81,10 @@ All tables in `lib/db/src/schema/index.ts`:
 - `POST /api/invites` — Create invite link with UUID token (pm/owner only)
 - `GET /api/invites/:token` — Get invite context: jobAddress, lineItemTrade (public)
 
+### Users (owner only)
+- `GET /api/users` — All users without password_hash (owner only)
+- `POST /api/users` — Create internal user: name, companyName, email, phone, username, password, role (pm|ops|owner only — contractor is not allowed here)
+
 ### Other
 - `GET /api/contractors` — List all contractors (pm/ops/owner only)
 - `GET /api/healthz` — Health check
@@ -103,6 +107,8 @@ Jobs: 412 Birchwood Lane (8 line items), 87 Maple Ridge Drive (8 line items)
 - `/jobs/:id/import` — CSV import (pm/owner only)
 - `/jobs/:id/invite` — Send invite link (pm/owner only, ?lineItemId=X optional)
 - `/register/:token` — Contractor registration (PUBLIC, no auth required)
+- `/team` — Team member list (owner only)
+- `/team/new` — Add team member form (owner only)
 
 ## Key Frontend Hooks
 
