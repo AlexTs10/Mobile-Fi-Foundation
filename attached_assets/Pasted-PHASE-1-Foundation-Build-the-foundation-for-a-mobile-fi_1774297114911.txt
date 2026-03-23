@@ -1,0 +1,133 @@
+PHASE 1 — Foundation
+
+Build the foundation for a mobile-first web application called NeumannDraw. Do not build any UI screens beyond a login page and a basic dashboard placeholder. The goal of this phase is a working backend, database, authentication, and role system that all future phases will build on.
+
+TECH STACK
+
+Backend: Node.js + Express REST API
+Frontend: React, mobile-first
+Database: PostgreSQL
+Auth: JWT tokens stored in localStorage
+All API routes return JSON
+
+
+DATABASE SCHEMA
+Create the following tables:
+users
+
+id, name, company_name, email, phone, username, password_hash, role (contractor | pm | ops | owner), first_payment_pending (boolean, default true), created_at
+
+invites
+
+id, token, job_id, line_item_id (nullable), created_by_user_id, used (boolean, default false), created_at
+
+jobs
+
+id, address, status (active | complete | under_contract), created_by_user_id, created_at
+
+job_assignments
+
+id, job_id, user_id
+
+line_items
+
+id, job_id, trade, description, quantity, unit, price_per_unit, total_budgeted, assigned_to_user_id (nullable), placeholder_name (nullable), created_at
+
+change_orders
+
+id, line_item_id, job_id, requested_by_user_id, amount_requested, trade, description, status (pending | approved | rejected), asana_task_id (nullable), pm_explanation (nullable), created_at
+
+draw_requests
+
+id, job_id, submitted_by_user_id, status (pending | approved | rejected | paid), work_completed_description, total_amount, asana_task_id (nullable), first_payment_ach_attached (boolean, default false), created_at
+
+draw_request_line_items
+
+id, draw_request_id, line_item_id, percent_requested, dollar_amount
+
+audit_log
+
+id, user_id, action, record_type, record_id, timestamp
+
+
+AUTH
+
+POST /api/auth/login — accepts username and password, returns JWT
+JWT payload includes: user id, name, role
+JWT expiry: 7 days
+All non-auth routes require valid JWT via Authorization header
+Middleware checks role for protected routes
+
+
+ROLE PERMISSIONS
+contractor — can only access their own data
+pm — can create and manage jobs, line items, invites
+ops — full read access, can take actions on existing records
+owner — full access including overrides and audit log
+Build a middleware function requireRole(...roles) that can be applied to any route.
+
+SEED DATA
+Create a seed script at /seed.js that wipes and repopulates the database with:
+Users:
+
+Ethan / owner / username: ethan / password: password123
+Judson / pm / username: judson / password: password123
+Napoleon / ops / username: napoleon / password: password123
+Marcus Johnson / Marcus Construction / contractor / username: marcus / password: password123 / first_payment_pending: true
+Derek Williams / Williams Remodeling / contractor / username: derek / password: password123 / first_payment_pending: false
+
+Jobs:
+
+412 Birchwood Lane, Raleigh NC / status: active
+87 Maple Ridge Drive, Durham NC / status: active
+
+Line items for 412 Birchwood Lane:
+
+Demo / Full interior demo / 1 / lot / 2500 / assigned to Marcus
+Framing / Interior wall framing / 1 / lot / 4800 / assigned to Marcus
+Electrical / Rough and finish electrical / 1 / lot / 6200 / assigned to Derek
+Plumbing / Rough and finish plumbing / 1 / lot / 5400 / assigned to Derek
+HVAC / Full HVAC install / 1 / lot / 7800 / placeholder: TBD
+Tile / Master bath tile / 120 / sqft / 12 / assigned to Marcus
+Cabinets / Kitchen cabinet install / 1 / lot / 3200 / assigned to Marcus
+Flooring / LVP throughout / 800 / sqft / 4.50 / placeholder: TBD
+
+Line items for 87 Maple Ridge Drive:
+
+Demo / Full interior demo / 1 / lot / 2000 / assigned to Derek
+Framing / Interior wall framing / 1 / lot / 3600 / assigned to Derek
+Electrical / Rough and finish electrical / 1 / lot / 5800 / assigned to Marcus
+Plumbing / Rough and finish plumbing / 1 / lot / 4900 / assigned to Marcus
+Roofing / Full roof replacement / 1 / lot / 9200 / placeholder: TBD
+Drywall / Hang and finish drywall / 1 / lot / 3800 / assigned to Derek
+Paint / Interior paint full house / 1 / lot / 4200 / assigned to Derek
+Flooring / LVP throughout / 650 / sqft / 4.50 / placeholder: TBD
+
+Job assignments: assign Marcus and Derek to both jobs.
+
+UI — PHASE 1 ONLY
+Build only these screens:
+Login screen:
+
+Username and password fields
+Login button
+Mobile-first, large inputs, clean layout
+On success: redirect to dashboard based on role
+
+Dashboard placeholder:
+
+Shows logged in user's name and role
+Navbar with logout button
+Single placeholder message: "NeumannDraw — Phase 1 complete"
+No other functionality yet
+
+
+VERIFICATION
+When Phase 1 is complete the following should work:
+
+Seed script runs without errors
+All 5 users can log in with their credentials
+JWT is returned and stored
+Hitting a protected route without a token returns 401
+Hitting a pm-only route as a contractor returns 403
+Dashboard loads and shows correct user name and role

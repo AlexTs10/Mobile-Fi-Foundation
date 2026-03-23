@@ -1,0 +1,17 @@
+packages:
+  "framer-motion": "Smooth entry animations and page transitions"
+  "clsx": "Utility for conditional classes"
+  "tailwind-merge": "Utility for merging tailwind classes safely"
+  "lucide-react": "Beautiful consistent icons"
+
+images:
+  - path: "artifacts/neumann-draw/public/images/construction-bg.png"
+    description: "Abstract modern architectural blueprint lines with soft subtle depth, clean minimal slate and steel blue colors, professional construction industry background, high quality 3d subtle render"
+    aspect_ratio: "16:9"
+  - path: "artifacts/neumann-draw/public/images/logo-mark.png"
+    description: "Minimalist geometric modern construction logo mark, steel blue and vibrant orange, simple professional icon on transparent background"
+    aspect_ratio: "1:1"
+
+notes:
+  - Phase 1 login handles auth via fetch, stores token in localStorage
+  - Custom useAuth hook used for authentication state as requested

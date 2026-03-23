@@ -1,20 +1,126 @@
-// Export your models here. Add one export per file
-// export * from "./posts";
-//
-// Each model/table should ideally be split into different files.
-// Each model/table should define a Drizzle table, insert schema, and types:
-//
-//   import { pgTable, text, serial } from "drizzle-orm/pg-core";
-//   import { createInsertSchema } from "drizzle-zod";
-//   import { z } from "zod/v4";
-//
-//   export const postsTable = pgTable("posts", {
-//     id: serial("id").primaryKey(),
-//     title: text("title").notNull(),
-//   });
-//
-//   export const insertPostSchema = createInsertSchema(postsTable).omit({ id: true });
-//   export type InsertPost = z.infer<typeof insertPostSchema>;
-//   export type Post = typeof postsTable.$inferSelect;
+import {
+  pgTable,
+  serial,
+  text,
+  boolean,
+  integer,
+  numeric,
+  timestamp,
+  pgEnum,
+} from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
 
-export {}
+export const roleEnum = pgEnum("role", ["contractor", "pm", "ops", "owner"]);
+export const jobStatusEnum = pgEnum("job_status", ["active", "complete", "under_contract"]);
+export const changeOrderStatusEnum = pgEnum("change_order_status", ["pending", "approved", "rejected"]);
+export const drawRequestStatusEnum = pgEnum("draw_request_status", ["pending", "approved", "rejected", "paid"]);
+
+export const usersTable = pgTable("users", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  companyName: text("company_name"),
+  email: text("email"),
+  phone: text("phone"),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  role: roleEnum("role").notNull().default("contractor"),
+  firstPaymentPending: boolean("first_payment_pending").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const invitesTable = pgTable("invites", {
+  id: serial("id").primaryKey(),
+  token: text("token").notNull().unique(),
+  jobId: integer("job_id").references(() => jobsTable.id),
+  lineItemId: integer("line_item_id"),
+  createdByUserId: integer("created_by_user_id").notNull().references(() => usersTable.id),
+  used: boolean("used").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const jobsTable = pgTable("jobs", {
+  id: serial("id").primaryKey(),
+  address: text("address").notNull(),
+  status: jobStatusEnum("status").notNull().default("active"),
+  createdByUserId: integer("created_by_user_id").notNull().references(() => usersTable.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const jobAssignmentsTable = pgTable("job_assignments", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  userId: integer("user_id").notNull().references(() => usersTable.id),
+});
+
+export const lineItemsTable = pgTable("line_items", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  trade: text("trade").notNull(),
+  description: text("description").notNull(),
+  quantity: numeric("quantity").notNull(),
+  unit: text("unit").notNull(),
+  pricePerUnit: numeric("price_per_unit").notNull(),
+  totalBudgeted: numeric("total_budgeted").notNull(),
+  assignedToUserId: integer("assigned_to_user_id").references(() => usersTable.id),
+  placeholderName: text("placeholder_name"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const changeOrdersTable = pgTable("change_orders", {
+  id: serial("id").primaryKey(),
+  lineItemId: integer("line_item_id").references(() => lineItemsTable.id),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  requestedByUserId: integer("requested_by_user_id").notNull().references(() => usersTable.id),
+  amountRequested: numeric("amount_requested").notNull(),
+  trade: text("trade").notNull(),
+  description: text("description").notNull(),
+  status: changeOrderStatusEnum("status").notNull().default("pending"),
+  asanaTaskId: text("asana_task_id"),
+  pmExplanation: text("pm_explanation"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const drawRequestsTable = pgTable("draw_requests", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  submittedByUserId: integer("submitted_by_user_id").notNull().references(() => usersTable.id),
+  status: drawRequestStatusEnum("status").notNull().default("pending"),
+  workCompletedDescription: text("work_completed_description").notNull(),
+  totalAmount: numeric("total_amount").notNull(),
+  asanaTaskId: text("asana_task_id"),
+  firstPaymentAchAttached: boolean("first_payment_ach_attached").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const drawRequestLineItemsTable = pgTable("draw_request_line_items", {
+  id: serial("id").primaryKey(),
+  drawRequestId: integer("draw_request_id").notNull().references(() => drawRequestsTable.id),
+  lineItemId: integer("line_item_id").notNull().references(() => lineItemsTable.id),
+  percentRequested: numeric("percent_requested").notNull(),
+  dollarAmount: numeric("dollar_amount").notNull(),
+});
+
+export const auditLogTable = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => usersTable.id),
+  action: text("action").notNull(),
+  recordType: text("record_type").notNull(),
+  recordId: integer("record_id"),
+  timestamp: timestamp("timestamp").notNull().defaultNow(),
+});
+
+export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true, createdAt: true });
+export const insertJobSchema = createInsertSchema(jobsTable).omit({ id: true, createdAt: true });
+export const insertLineItemSchema = createInsertSchema(lineItemsTable).omit({ id: true, createdAt: true });
+export const insertDrawRequestSchema = createInsertSchema(drawRequestsTable).omit({ id: true, createdAt: true });
+export const insertChangeOrderSchema = createInsertSchema(changeOrdersTable).omit({ id: true, createdAt: true });
+
+export type User = typeof usersTable.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type Job = typeof jobsTable.$inferSelect;
+export type InsertJob = z.infer<typeof insertJobSchema>;
+export type LineItem = typeof lineItemsTable.$inferSelect;
+export type DrawRequest = typeof drawRequestsTable.$inferSelect;
+export type ChangeOrder = typeof changeOrdersTable.$inferSelect;
+export type AuditLog = typeof auditLogTable.$inferSelect;
