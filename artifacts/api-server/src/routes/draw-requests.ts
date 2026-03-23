@@ -12,12 +12,8 @@ import {
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
-interface StatusBody {
-  reason?: string;
-}
 interface OverrideBody {
   status: "pending" | "approved" | "rejected" | "paid";
-  reason?: string;
 }
 
 const router: IRouter = Router();
@@ -379,7 +375,6 @@ router.patch(
   async (req, res) => {
     const id = parseInt(req.params.id);
     const user = req.user!;
-    const body: StatusBody = req.body;
 
     const [dr] = await db
       .select()
