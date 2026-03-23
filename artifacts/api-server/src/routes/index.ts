@@ -9,6 +9,7 @@ import lineItemsRouter from "./line-items.js";
 import invitesRouter from "./invites.js";
 import usersRouter from "./users.js";
 import drawRequestsRouter from "./draw-requests.js";
+import changeOrdersRouter from "./change-orders.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -20,6 +21,7 @@ router.use("/line-items", lineItemsRouter);
 router.use("/invites", invitesRouter);
 router.use("/users", usersRouter);
 router.use("/draw-requests", drawRequestsRouter);
+router.use("/change-orders", changeOrdersRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(

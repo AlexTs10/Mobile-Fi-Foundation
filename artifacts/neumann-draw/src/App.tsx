@@ -21,6 +21,8 @@ import CreateUser from "@/pages/create-user";
 import DrawRequestBuilder from "@/pages/draw-request-builder";
 import DrawRequestReview from "@/pages/draw-request-review";
 import DrawRequestsHistory from "@/pages/draw-requests";
+import ChangeOrdersList from "@/pages/change-orders";
+import ChangeOrderForm from "@/pages/change-order-form";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -109,6 +111,8 @@ function Router() {
       <Route path="/team/new">{() => <ProtectedRoute component={CreateUser} />}</Route>
       <Route path="/team">{() => <ProtectedRoute component={Team} />}</Route>
       <Route path="/draw-requests">{() => <ProtectedRoute component={DrawRequestsHistory} />}</Route>
+      <Route path="/change-orders/new">{() => <ContractorRoute component={ChangeOrderForm} />}</Route>
+      <Route path="/change-orders">{() => <ProtectedRoute component={ChangeOrdersList} />}</Route>
 
       <Route component={NotFound} />
     </Switch>

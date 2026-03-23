@@ -1,0 +1,183 @@
+PHASE 4 — Change Order Flow (No Asana)
+
+Phase 1, 2, and 3 are already built. Do not rebuild anything existing. Do not build any Asana integration or webhook handling. Add the following on top.
+
+WHAT THIS PHASE BUILDS
+
+Contractor can request a change order from within the draw request flow
+Contractor can request a change order standalone from the main menu
+Change order form captures trade, amount, and description
+PM, ops, or owner can approve or reject change orders inside the app
+PM explanation required on approval
+Approved change orders increase the line item's authorized total immediately
+Budget math updates everywhere automatically
+
+
+BACKEND — NEW ENDPOINTS
+Change Orders
+POST /api/change-orders
+
+Contractor only
+Body: job_id, line_item_id, trade, amount_requested, description
+Validate: job exists, line item belongs to job, contractor is assigned to that line item
+Description minimum 20 characters — reject with clear error if not met
+Create change_order record with status = pending
+Return created change_order
+
+GET /api/change-orders
+
+Contractor: returns only their own change orders
+PM, ops, owner: returns all change orders across all jobs
+Include job address, contractor name, line item trade, amount requested, status, pm_explanation, created_at
+
+GET /api/change-orders/:id
+
+Returns full change order detail
+
+PATCH /api/change-orders/:id/approve
+
+PM, ops, owner only
+Body: pm_explanation (required, minimum 20 characters — reject with clear error if empty or too short)
+Update status to approved
+Add amount_requested to line item's approved_change_order_total
+Recalculate and return updated line item budget totals
+Log to audit_log: user_id, action = "change_order_approved", record_type = "change_order", record_id, timestamp
+
+PATCH /api/change-orders/:id/reject
+
+PM, ops, owner only
+Body: pm_explanation (optional)
+Update status to rejected
+Log to audit_log: user_id, action = "change_order_rejected", record_type = "change_order", record_id, timestamp
+
+PATCH /api/change-orders/:id/override
+
+Owner only
+Body: status (approved | rejected | pending), pm_explanation
+Can reverse any decision
+Log to audit_log: user_id, action = "change_order_overridden", record_type = "change_order", record_id, timestamp
+
+
+BUDGET LOGIC UPDATE
+When a change order is approved:
+
+approved_change_order_total for that line item = sum of all approved change_orders for that line_item_id
+total_authorized = total_budgeted + approved_change_order_total
+This must recalculate everywhere it is displayed — contractor line items screen, draw request builder, budget tracker
+
+When a change order is rejected or reversed:
+
+Recalculate approved_change_order_total by re-summing approved change orders
+total_authorized updates accordingly
+
+
+FRONTEND — NEW SCREENS
+Entry Point 1 — From Draw Request Builder
+Update the existing Draw Request Builder screen from Phase 3:
+
+"Request Change Order" button below each line item's percentage selector currently shows a toast stub
+Replace with real navigation to Change Order form
+Pre-populate job_id, line_item_id, and trade from that line item
+After submitting: return contractor to draw request builder where they left off
+Toast on return: "Change order submitted. Once approved you can include this amount in a draw request."
+
+Entry Point 2 — Standalone from Main Menu
+Add "Change Orders" to contractor navbar.
+Contractor Change Order List screen:
+
+List of all their submitted change orders showing:
+
+Job address
+Trade
+Amount requested
+Status badge — pending (yellow) | approved (green) | rejected (red)
+Date submitted
+PM explanation if approved or rejected
+
+
+"Request Change Order" button at top
+
+Change Order Request screen (both entry points use same form):
+
+If coming from draw request builder: job and line item are pre-populated, not editable
+If standalone: Step 1 — select job, Step 2 — select line item from their assigned line items
+Form fields:
+
+Trade — dropdown from job's existing trades, defaults to selected line item's trade
+Additional amount requested — numeric input, shows current authorized amount for context below the field
+Description of work — required, minimum 20 characters, show character count
+
+
+Review summary before submit: trade, amount, description, current authorized amount, what new total would be if approved
+Submit button
+On success: toast "Change order submitted" and redirect to change order list
+On error: show error message on screen
+
+PM / Ops / Owner — Change Order Management screen
+Add "Change Orders" to PM, ops, and owner navbar.
+Shows all change orders across all jobs:
+
+Job address, contractor name, trade, amount requested, status badge, date submitted
+Filter tabs at top: All | Pending | Approved | Rejected
+Default view: Pending tab
+Tap any record to expand detail view showing full description and pm_explanation if present
+
+On pending records (PM, ops, owner):
+
+"Approve" button (green)
+"Reject" button (red)
+
+Approve modal:
+
+Shows change order summary: job, contractor, trade, amount
+Shows what the new total authorized will be on that line item if approved
+Required text area: "Explanation — why wasn't this in the original budget?" with minimum 20 character enforcement and character count
+Confirm Approve button
+Cancel button
+
+Reject modal:
+
+Optional text area for explanation
+Confirm Reject button
+Cancel button
+
+Owner only — on any record regardless of status:
+
+"Override" button
+Override modal: status dropdown (approved | rejected | pending), optional explanation
+Logs to audit_log
+
+
+UPDATED DISPLAYS
+Anywhere line item budget data shows, update to display all four numbers clearly:
+
+Original budget: $X
+Approved change orders: +$X (show $0 if none, do not hide the row)
+Total authorized: $X
+Drawn to date: $X
+Remaining: $X
+
+This applies to:
+
+Contractor line items screen
+Draw request builder
+Budget tracker (Phase 5 will expand this further but lay the groundwork now)
+
+
+VERIFICATION
+When Phase 4 is complete the following should work:
+
+Marcus opens draw request builder, taps "Request Change Order" on Framing line item
+Change order form opens with Framing pre-populated
+Submitting without 20 character description shows an error
+Valid submission creates pending change order, Marcus is returned to draw request builder
+Marcus navigates to Change Orders from navbar, sees pending change order
+Marcus goes to Change Orders from navbar directly, submits a second change order on a different line item
+Judson logs in, navigates to Change Orders, sees both pending change orders
+Judson approves one — approval modal requires explanation, short explanation rejected, valid explanation accepted
+After approval: line item total_authorized increases by approved amount everywhere it is displayed
+Judson rejects the second one
+Marcus sees updated statuses and PM explanation on his change order list
+Ethan logs in, overrides the rejection to approved — audit log records the action
+After override approval: line item total_authorized increases correctly
+Contractor draw request builder now shows updated total authorized on the previously rejected line item

@@ -202,25 +202,31 @@ export default function JobDetail() {
                     </div>
 
                     {b && (
-                      <div className="grid grid-cols-3 gap-3 text-sm">
-                        <div className="bg-slate-50 rounded-lg p-3 text-center border border-slate-100">
-                          <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Drawn</div>
-                          <div className="font-semibold text-slate-700">{formatMoney(b.totalDrawn)}</div>
-                          <div className="text-xs text-slate-400 mt-0.5">{b.percentDrawn.toFixed(0)}%</div>
+                      <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden text-sm">
+                        <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
+                          <span className="text-slate-500">Original budget</span>
+                          <span className="font-medium text-slate-800">{formatMoney(Number(item.totalBudgeted))}</span>
                         </div>
-                        <div className="bg-slate-50 rounded-lg p-3 text-center border border-slate-100">
-                          <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Remaining</div>
-                          <div
-                            className={`font-semibold ${
-                              b.remaining <= 0 ? "text-red-600" : "text-green-600"
-                            }`}
-                          >
+                        <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
+                          <span className="text-slate-500">Approved change orders</span>
+                          <span className="font-medium text-slate-800">+{formatMoney(b.approvedChangeOrderTotal)}</span>
+                        </div>
+                        <div className="flex justify-between items-center px-4 py-2.5 bg-white">
+                          <span className="font-semibold text-slate-700">Total authorized</span>
+                          <span className="font-bold text-slate-900">{formatMoney(b.totalAuthorized)}</span>
+                        </div>
+                        <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
+                          <span className="text-slate-500">Drawn to date</span>
+                          <span className="font-medium text-slate-700">
+                            {formatMoney(b.totalDrawn)}
+                            <span className="text-slate-400 text-xs ml-1.5">({b.percentDrawn.toFixed(0)}%)</span>
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
+                          <span className="text-slate-500">Remaining</span>
+                          <span className={`font-semibold ${b.remaining <= 0 ? "text-red-600" : "text-green-600"}`}>
                             {formatMoney(b.remaining)}
-                          </div>
-                        </div>
-                        <div className="bg-slate-50 rounded-lg p-3 text-center border border-slate-100">
-                          <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Max Draw</div>
-                          <div className="font-semibold text-primary">{b.maxRequestablePercent}%</div>
+                          </span>
                         </div>
                       </div>
                     )}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRoute, useLocation, Link } from "wouter";
 import { useJob } from "@/hooks/use-jobs";
 import { useLineItemBudgets, type LineItemBudget } from "@/hooks/use-draw-requests";
@@ -7,15 +7,16 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Loader2, FileText, AlertCircle } from "lucide-react";
+import { ArrowLeft, Loader2, FileText, AlertCircle, FilePlus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 
 const PERCENTS = [0, 20, 40, 60, 80, 100];
 const DRAFT_KEY = "neumann_draw_draft";
+const CO_RETURN_FLAG = "neumann_co_submitted";
 
-const formatMoney = (n: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+const formatMoney = (n: number | string) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n));
 
 function PercentSelector({
   budget,
@@ -71,6 +72,16 @@ export default function DrawRequestBuilder() {
 
   const [selections, setSelections] = useState<Record<number, number>>({});
   const [description, setDescription] = useState("");
+
+  useEffect(() => {
+    if (sessionStorage.getItem(CO_RETURN_FLAG)) {
+      sessionStorage.removeItem(CO_RETURN_FLAG);
+      toast({
+        title: "Change order submitted",
+        description: "Once approved you can include this amount in a draw request.",
+      });
+    }
+  }, []);
 
   const isLoading = jobLoading || budgetLoading;
 
@@ -177,25 +188,42 @@ export default function DrawRequestBuilder() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-3 mb-5 text-sm">
-                      <div className="bg-slate-50 rounded-lg p-3 text-center border border-slate-100">
-                        <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Drawn</div>
-                        <div className="font-semibold text-slate-700">{formatMoney(budget.totalDrawn)}</div>
-                        <div className="text-xs text-slate-400 mt-0.5">{budget.percentDrawn.toFixed(0)}%</div>
+                    {/* 5-row budget breakdown */}
+                    <div className="mb-5 divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden text-sm">
+                      <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
+                        <span className="text-slate-500">Original budget</span>
+                        <span className="font-medium text-slate-800">{formatMoney(budget.totalBudgeted)}</span>
                       </div>
-                      <div className="bg-slate-50 rounded-lg p-3 text-center border border-slate-100">
-                        <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Remaining</div>
-                        <div className={`font-semibold ${budget.remaining <= 0 ? "text-red-600" : "text-green-600"}`}>
+                      <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
+                        <span className="text-slate-500">Approved change orders</span>
+                        <span className="font-medium text-slate-800">+{formatMoney(budget.approvedChangeOrderTotal)}</span>
+                      </div>
+                      <div className="flex justify-between items-center px-4 py-2.5 bg-white">
+                        <span className="font-semibold text-slate-700">Total authorized</span>
+                        <span className="font-bold text-slate-900">{formatMoney(budget.totalAuthorized)}</span>
+                      </div>
+                      <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
+                        <span className="text-slate-500">Drawn to date</span>
+                        <span className="font-medium text-slate-700">
+                          {formatMoney(budget.totalDrawn)}
+                          <span className="text-slate-400 text-xs ml-1.5">({budget.percentDrawn.toFixed(0)}%)</span>
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
+                        <span className="text-slate-500">Remaining</span>
+                        <span className={`font-semibold ${budget.remaining <= 0 ? "text-red-600" : "text-green-600"}`}>
                           {formatMoney(budget.remaining)}
-                        </div>
-                      </div>
-                      <div className="bg-primary/5 rounded-lg p-3 text-center border border-primary/10">
-                        <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Requesting</div>
-                        <div className={`font-semibold ${selectedDollar > 0 ? "text-primary" : "text-slate-400"}`}>
-                          {selectedDollar > 0 ? formatMoney(selectedDollar) : "—"}
-                        </div>
+                        </span>
                       </div>
                     </div>
+
+                    {/* Requesting this draw */}
+                    {selectedDollar > 0 && (
+                      <div className="flex justify-between items-center px-4 py-2.5 mb-4 bg-primary/5 border border-primary/10 rounded-xl text-sm">
+                        <span className="text-slate-500 font-medium">Requesting in this draw</span>
+                        <span className="font-bold text-primary">{formatMoney(selectedDollar)}</span>
+                      </div>
+                    )}
 
                     <PercentSelector
                       budget={budget}
@@ -209,14 +237,16 @@ export default function DrawRequestBuilder() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="text-xs text-slate-500 border-slate-200 h-7"
-                        onClick={() =>
-                          toast({
-                            title: "Change orders coming in Phase 4",
-                            description: "This feature will be available in the next release.",
-                          })
-                        }
+                        className="text-xs text-slate-600 border-slate-200 h-8 hover:bg-slate-50"
+                        onClick={() => {
+                          const returnTo = encodeURIComponent(`/jobs/${jobId}/draw-request/new`);
+                          const tradePart = encodeURIComponent(budget.trade);
+                          setLocation(
+                            `/change-orders/new?jobId=${jobId}&lineItemId=${budget.lineItemId}&trade=${tradePart}&returnTo=${returnTo}`
+                          );
+                        }}
                       >
+                        <FilePlus className="w-3.5 h-3.5 mr-1.5" />
                         Request Change Order
                       </Button>
                     </div>

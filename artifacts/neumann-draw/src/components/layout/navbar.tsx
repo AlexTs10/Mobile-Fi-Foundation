@@ -1,6 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
@@ -50,6 +50,12 @@ export function Navbar() {
                   </Button>
                 </Link>
               )}
+              <Link href="/change-orders">
+                <Button variant={location.startsWith("/change-orders") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Change Orders
+                </Button>
+              </Link>
               {isOwner && (
                 <Link href="/team">
                   <Button variant={location.startsWith("/team") ? "secondary" : "ghost"} size="sm" className="font-medium">

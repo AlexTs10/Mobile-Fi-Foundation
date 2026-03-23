@@ -1,0 +1,375 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import {
+  changeOrdersTable,
+  lineItemsTable,
+  jobsTable,
+  usersTable,
+  auditLogTable,
+} from "@workspace/db/schema";
+import { eq, and, sql } from "drizzle-orm";
+import { authenticateToken, requireRole } from "../middlewares/auth.js";
+
+const router: IRouter = Router();
+
+interface ChangeOrderCreateBody {
+  jobId: string | number;
+  lineItemId: string | number;
+  trade: string;
+  amountRequested: string | number;
+  description: string;
+}
+
+interface ApproveBody {
+  pmExplanation: string;
+}
+
+interface RejectBody {
+  pmExplanation?: string;
+}
+
+interface OverrideBody {
+  status: "approved" | "rejected" | "pending";
+  pmExplanation?: string;
+}
+
+async function getApprovedCOTotal(lineItemId: number): Promise<number> {
+  const [row] = await db
+    .select({
+      total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)`,
+    })
+    .from(changeOrdersTable)
+    .where(
+      and(
+        eq(changeOrdersTable.lineItemId, lineItemId),
+        eq(changeOrdersTable.status, "approved")
+      )
+    );
+  return parseFloat(row?.total || "0");
+}
+
+async function getLineBudgetSummary(lineItemId: number) {
+  const [lineItem] = await db
+    .select()
+    .from(lineItemsTable)
+    .where(eq(lineItemsTable.id, lineItemId))
+    .limit(1);
+
+  if (!lineItem) return null;
+
+  const approvedCOTotal = await getApprovedCOTotal(lineItemId);
+  const totalBudgeted = parseFloat(lineItem.totalBudgeted);
+  const totalAuthorized = totalBudgeted + approvedCOTotal;
+
+  return { totalBudgeted, approvedCOTotal, totalAuthorized };
+}
+
+// POST /api/change-orders — contractor only
+router.post("/", authenticateToken, requireRole("contractor"), async (req, res) => {
+  const user = req.user!;
+  const body: ChangeOrderCreateBody = req.body;
+  const { jobId, lineItemId, trade, amountRequested, description } = body;
+
+  if (!jobId || !lineItemId || !trade || !amountRequested || !description) {
+    res.status(400).json({
+      error: "jobId, lineItemId, trade, amountRequested, and description are required",
+    });
+    return;
+  }
+
+  if (description.trim().length < 20) {
+    res.status(400).json({
+      error: "Description must be at least 20 characters",
+    });
+    return;
+  }
+
+  const amount = parseFloat(String(amountRequested));
+  if (isNaN(amount) || amount <= 0) {
+    res.status(400).json({ error: "amountRequested must be a positive number" });
+    return;
+  }
+
+  const parsedJobId = parseInt(String(jobId));
+  const parsedLineItemId = parseInt(String(lineItemId));
+
+  const [job] = await db
+    .select()
+    .from(jobsTable)
+    .where(eq(jobsTable.id, parsedJobId))
+    .limit(1);
+
+  if (!job) {
+    res.status(404).json({ error: "Job not found" });
+    return;
+  }
+
+  const [lineItem] = await db
+    .select()
+    .from(lineItemsTable)
+    .where(
+      and(
+        eq(lineItemsTable.id, parsedLineItemId),
+        eq(lineItemsTable.jobId, parsedJobId),
+        eq(lineItemsTable.assignedToUserId, user.id)
+      )
+    )
+    .limit(1);
+
+  if (!lineItem) {
+    res.status(403).json({ error: "Line item not found or not assigned to you for this job" });
+    return;
+  }
+
+  const [changeOrder] = await db
+    .insert(changeOrdersTable)
+    .values({
+      jobId: parsedJobId,
+      lineItemId: parsedLineItemId,
+      requestedByUserId: user.id,
+      amountRequested: amount.toFixed(2),
+      trade: trade.trim(),
+      description: description.trim(),
+      status: "pending",
+    })
+    .returning();
+
+  const budget = await getLineBudgetSummary(parsedLineItemId);
+
+  res.status(201).json({ ...changeOrder, ...budget });
+});
+
+// GET /api/change-orders — role-aware
+router.get("/", authenticateToken, async (req, res) => {
+  const user = req.user!;
+
+  const baseQuery = db
+    .select({
+      id: changeOrdersTable.id,
+      jobId: changeOrdersTable.jobId,
+      jobAddress: jobsTable.address,
+      lineItemId: changeOrdersTable.lineItemId,
+      lineItemTrade: lineItemsTable.trade,
+      lineItemTotalBudgeted: lineItemsTable.totalBudgeted,
+      trade: changeOrdersTable.trade,
+      requestedByUserId: changeOrdersTable.requestedByUserId,
+      contractorName: usersTable.name,
+      contractorCompany: usersTable.companyName,
+      amountRequested: changeOrdersTable.amountRequested,
+      description: changeOrdersTable.description,
+      status: changeOrdersTable.status,
+      pmExplanation: changeOrdersTable.pmExplanation,
+      createdAt: changeOrdersTable.createdAt,
+    })
+    .from(changeOrdersTable)
+    .innerJoin(jobsTable, eq(jobsTable.id, changeOrdersTable.jobId))
+    .leftJoin(lineItemsTable, eq(lineItemsTable.id, changeOrdersTable.lineItemId))
+    .innerJoin(usersTable, eq(usersTable.id, changeOrdersTable.requestedByUserId))
+    .orderBy(changeOrdersTable.createdAt);
+
+  const changeOrders =
+    user.role === "contractor"
+      ? await baseQuery.where(eq(changeOrdersTable.requestedByUserId, user.id))
+      : await baseQuery;
+
+  res.json(changeOrders);
+});
+
+// GET /api/change-orders/:id
+router.get("/:id", authenticateToken, async (req, res) => {
+  const id = parseInt(req.params.id);
+  const user = req.user!;
+
+  const [changeOrder] = await db
+    .select({
+      id: changeOrdersTable.id,
+      jobId: changeOrdersTable.jobId,
+      jobAddress: jobsTable.address,
+      lineItemId: changeOrdersTable.lineItemId,
+      lineItemTrade: lineItemsTable.trade,
+      trade: changeOrdersTable.trade,
+      requestedByUserId: changeOrdersTable.requestedByUserId,
+      contractorName: usersTable.name,
+      contractorCompany: usersTable.companyName,
+      amountRequested: changeOrdersTable.amountRequested,
+      description: changeOrdersTable.description,
+      status: changeOrdersTable.status,
+      pmExplanation: changeOrdersTable.pmExplanation,
+      createdAt: changeOrdersTable.createdAt,
+    })
+    .from(changeOrdersTable)
+    .innerJoin(jobsTable, eq(jobsTable.id, changeOrdersTable.jobId))
+    .leftJoin(lineItemsTable, eq(lineItemsTable.id, changeOrdersTable.lineItemId))
+    .innerJoin(usersTable, eq(usersTable.id, changeOrdersTable.requestedByUserId))
+    .where(eq(changeOrdersTable.id, id))
+    .limit(1);
+
+  if (!changeOrder) {
+    res.status(404).json({ error: "Change order not found" });
+    return;
+  }
+
+  if (user.role === "contractor" && changeOrder.requestedByUserId !== user.id) {
+    res.status(403).json({ error: "Access denied" });
+    return;
+  }
+
+  const budget = changeOrder.lineItemId
+    ? await getLineBudgetSummary(changeOrder.lineItemId)
+    : null;
+
+  res.json({ ...changeOrder, ...budget });
+});
+
+// PATCH /api/change-orders/:id/approve — pm, ops, owner
+router.patch(
+  "/:id/approve",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    const user = req.user!;
+    const body: ApproveBody = req.body;
+
+    if (!body.pmExplanation || body.pmExplanation.trim().length < 20) {
+      res.status(400).json({
+        error: "pm_explanation is required and must be at least 20 characters",
+      });
+      return;
+    }
+
+    const [changeOrder] = await db
+      .select()
+      .from(changeOrdersTable)
+      .where(eq(changeOrdersTable.id, id))
+      .limit(1);
+
+    if (!changeOrder) {
+      res.status(404).json({ error: "Change order not found" });
+      return;
+    }
+
+    if (changeOrder.status !== "pending") {
+      res.status(400).json({ error: "Only pending change orders can be approved" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(changeOrdersTable)
+      .set({ status: "approved", pmExplanation: body.pmExplanation.trim() })
+      .where(eq(changeOrdersTable.id, id))
+      .returning();
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "change_order_approved",
+      recordType: "change_order",
+      recordId: id,
+    });
+
+    const lineItemId = changeOrder.lineItemId!;
+    const budget = await getLineBudgetSummary(lineItemId);
+
+    res.json({ ...updated, ...budget });
+  }
+);
+
+// PATCH /api/change-orders/:id/reject — pm, ops, owner
+router.patch(
+  "/:id/reject",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    const user = req.user!;
+    const body: RejectBody = req.body;
+
+    const [changeOrder] = await db
+      .select()
+      .from(changeOrdersTable)
+      .where(eq(changeOrdersTable.id, id))
+      .limit(1);
+
+    if (!changeOrder) {
+      res.status(404).json({ error: "Change order not found" });
+      return;
+    }
+
+    if (changeOrder.status !== "pending") {
+      res.status(400).json({ error: "Only pending change orders can be rejected" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(changeOrdersTable)
+      .set({
+        status: "rejected",
+        pmExplanation: body.pmExplanation?.trim() || null,
+      })
+      .where(eq(changeOrdersTable.id, id))
+      .returning();
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "change_order_rejected",
+      recordType: "change_order",
+      recordId: id,
+    });
+
+    res.json(updated);
+  }
+);
+
+// PATCH /api/change-orders/:id/override — owner only
+router.patch(
+  "/:id/override",
+  authenticateToken,
+  requireRole("owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    const user = req.user!;
+    const body: OverrideBody = req.body;
+
+    if (!["approved", "rejected", "pending"].includes(body.status)) {
+      res.status(400).json({ error: "status must be approved, rejected, or pending" });
+      return;
+    }
+
+    const [changeOrder] = await db
+      .select()
+      .from(changeOrdersTable)
+      .where(eq(changeOrdersTable.id, id))
+      .limit(1);
+
+    if (!changeOrder) {
+      res.status(404).json({ error: "Change order not found" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(changeOrdersTable)
+      .set({
+        status: body.status,
+        pmExplanation:
+          body.pmExplanation !== undefined
+            ? body.pmExplanation.trim() || null
+            : changeOrder.pmExplanation,
+      })
+      .where(eq(changeOrdersTable.id, id))
+      .returning();
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "change_order_overridden",
+      recordType: "change_order",
+      recordId: id,
+    });
+
+    const lineItemId = changeOrder.lineItemId!;
+    const budget = await getLineBudgetSummary(lineItemId);
+
+    res.json({ ...updated, ...budget });
+  }
+);
+
+export default router;
