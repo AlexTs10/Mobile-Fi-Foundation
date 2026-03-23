@@ -102,25 +102,25 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
   const jobId = parseInt(req.params.id);
   const user = req.user!;
 
-  // Fetch all line items for the job
-  let allLineItems = await db
+  // Fetch ALL job line items first — needed to correctly identify parents
+  const allJobLineItems = await db
     .select()
     .from(lineItemsTable)
     .where(eq(lineItemsTable.jobId, jobId));
 
-  if (user.role === "contractor") {
-    allLineItems = allLineItems.filter((li) => li.assignedToUserId === user.id);
-  }
-
-  // Determine which items have children (parent items)
+  // Determine which items are parents from the full set (not a filtered subset)
   const parentIds = new Set(
-    allLineItems
+    allJobLineItems
       .filter((li) => li.parentLineItemId !== null)
       .map((li) => li.parentLineItemId as number)
   );
 
-  // Only leaf items (no children) appear in budget/draw context
-  const leafItems = allLineItems.filter((li) => !parentIds.has(li.id));
+  // Now filter to leaf items only, then apply contractor filter
+  const allLeafItems = allJobLineItems.filter((li) => !parentIds.has(li.id));
+
+  const leafItems = user.role === "contractor"
+    ? allLeafItems.filter((li) => li.assignedToUserId === user.id)
+    : allLeafItems;
 
   const result = await Promise.all(
     leafItems.map(async (li) => {
@@ -218,7 +218,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
   }
 
   // Fetch all line items with assigned user name and parentLineItemId
-  let allLineItems = await db
+  const allLineItems = await db
     .select({
       id: lineItemsTable.id,
       jobId: lineItemsTable.jobId,
@@ -238,14 +238,23 @@ router.get("/:id", authenticateToken, async (req, res) => {
     .leftJoin(usersTable, eq(usersTable.id, lineItemsTable.assignedToUserId))
     .where(eq(lineItemsTable.jobId, jobId));
 
-  // Contractor only sees their own leaf-level line items
+  // Compute parent IDs from ALL items — must happen before any filtering
+  const parentIdSet = new Set(
+    allLineItems
+      .filter((li) => li.parentLineItemId !== null)
+      .map((li) => li.parentLineItemId as number)
+  );
+
+  // Contractors: return only their assigned leaf items as a flat list (non-actionable parents excluded)
   if (user.role === "contractor") {
-    allLineItems = allLineItems.filter(
-      (li) => li.assignedToUserId === user.id
-    );
+    const contractorLeaves = allLineItems
+      .filter((li) => !parentIdSet.has(li.id) && li.assignedToUserId === user.id)
+      .map((li) => ({ ...li, children: [] as typeof allLineItems }));
+    res.json({ ...job, lineItems: contractorLeaves });
+    return;
   }
 
-  // Build nested structure: root items include a `children` array
+  // Privileged users: build nested structure with parent items as category containers
   const itemMap = new Map(allLineItems.map((li) => [li.id, { ...li, children: [] as typeof allLineItems }]));
   const rootItems: (typeof allLineItems[number] & { children: typeof allLineItems })[] = [];
 
@@ -254,12 +263,11 @@ router.get("/:id", authenticateToken, async (req, res) => {
     if (hasParentInMap) {
       itemMap.get(li.parentLineItemId!)!.children.push(li);
     } else {
-      // No parent, or parent was filtered out (e.g. contractor not assigned to it) — treat as root
       rootItems.push(itemMap.get(li.id)!);
     }
   }
 
-  // Zero budget fields on parent items so API contract is clear: only leaf items own budget
+  // Zero budget fields on parent items: only leaf items own budget
   for (const item of rootItems) {
     if (item.children.length > 0) {
       item.totalBudgeted = "0";

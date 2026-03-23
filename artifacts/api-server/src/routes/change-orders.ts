@@ -121,6 +121,20 @@ router.post("/", authenticateToken, requireRole("contractor"), async (req, res) 
     return;
   }
 
+  // Reject if this line item is a parent (has children) — only leaf items can receive change orders
+  const [childOfLineItem] = await db
+    .select({ id: lineItemsTable.id })
+    .from(lineItemsTable)
+    .where(eq(lineItemsTable.parentLineItemId, parsedLineItemId))
+    .limit(1);
+
+  if (childOfLineItem) {
+    res.status(400).json({
+      error: "Change orders cannot be submitted against a category that has sub-items — submit against the individual sub-items instead",
+    });
+    return;
+  }
+
   const [changeOrder] = await db
     .insert(changeOrdersTable)
     .values({
