@@ -3,12 +3,11 @@
  * Do not edit manually.
  * Api
  * NeumannDraw API specification
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 import * as zod from "zod";
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -50,6 +49,38 @@ export const GetMeResponse = zod.object({
 });
 
 /**
+ * @summary Register as contractor via invite token
+ */
+export const RegisterViaInviteParams = zod.object({
+  token: zod.coerce.string(),
+});
+
+export const RegisterViaInviteBody = zod.object({
+  name: zod.string(),
+  companyName: zod.string().optional(),
+  email: zod.string().optional(),
+  phone: zod.string().optional(),
+  username: zod.string(),
+  password: zod.string(),
+  achRouting: zod.string().optional(),
+  achAccount: zod.string().optional(),
+  achAccountType: zod.enum(["checking", "savings"]).optional(),
+});
+
+export const RegisterViaInviteResponse = zod.object({
+  token: zod.string(),
+  user: zod.object({
+    id: zod.number(),
+    name: zod.string(),
+    username: zod.string(),
+    email: zod.string().nullish(),
+    role: zod.enum(["contractor", "pm", "ops", "owner"]),
+    companyName: zod.string().nullish(),
+    firstPaymentPending: zod.boolean(),
+  }),
+});
+
+/**
  * @summary Get all jobs
  */
 export const GetJobsResponseItem = zod.object({
@@ -58,5 +89,147 @@ export const GetJobsResponseItem = zod.object({
   status: zod.enum(["active", "complete", "under_contract"]),
   createdByUserId: zod.number(),
   createdAt: zod.date(),
+  lineItemCount: zod.number(),
+  totalBudgeted: zod.number(),
 });
 export const GetJobsResponse = zod.array(GetJobsResponseItem);
+
+/**
+ * @summary Create a new job (pm/owner only)
+ */
+export const CreateJobBody = zod.object({
+  address: zod.string(),
+  status: zod.enum(["active", "complete", "under_contract"]),
+});
+
+/**
+ * @summary Get job details with line items
+ */
+export const GetJobByIdParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetJobByIdResponse = zod.object({
+  id: zod.number(),
+  address: zod.string(),
+  status: zod.enum(["active", "complete", "under_contract"]),
+  createdByUserId: zod.number(),
+  createdAt: zod.date(),
+  lineItems: zod.array(
+    zod.object({
+      id: zod.number(),
+      jobId: zod.number(),
+      trade: zod.string(),
+      description: zod.string(),
+      quantity: zod.string(),
+      unit: zod.string(),
+      pricePerUnit: zod.string(),
+      totalBudgeted: zod.string(),
+      assignedToUserId: zod.number().nullish(),
+      assignedToUserName: zod.string().nullish(),
+      placeholderName: zod.string().nullish(),
+      createdAt: zod.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Add a line item to a job (pm/owner only)
+ */
+export const CreateLineItemParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const CreateLineItemBody = zod.object({
+  trade: zod.string(),
+  description: zod.string(),
+  quantity: zod.number(),
+  unit: zod.string(),
+  pricePerUnit: zod.number(),
+  assignedToUserId: zod.number().nullish(),
+  placeholderName: zod.string().nullish(),
+});
+
+/**
+ * @summary Import line items from CSV (pm/owner only)
+ */
+export const ImportLineItemsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ImportLineItemsBody = zod.object({
+  file: zod.instanceof(File).optional(),
+});
+
+export const ImportLineItemsResponse = zod.object({
+  imported: zod.number(),
+  assigned: zod.number(),
+  placeholder: zod.number(),
+});
+
+/**
+ * @summary Update a line item (pm/owner only)
+ */
+export const UpdateLineItemParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateLineItemBody = zod.object({
+  trade: zod.string().optional(),
+  description: zod.string().optional(),
+  quantity: zod.number().optional(),
+  unit: zod.string().optional(),
+  pricePerUnit: zod.number().optional(),
+  assignedToUserId: zod.number().nullish(),
+  placeholderName: zod.string().nullish(),
+});
+
+export const UpdateLineItemResponse = zod.object({
+  id: zod.number(),
+  jobId: zod.number(),
+  trade: zod.string(),
+  description: zod.string(),
+  quantity: zod.string(),
+  unit: zod.string(),
+  pricePerUnit: zod.string(),
+  totalBudgeted: zod.string(),
+  assignedToUserId: zod.number().nullish(),
+  assignedToUserName: zod.string().nullish(),
+  placeholderName: zod.string().nullish(),
+  createdAt: zod.date(),
+});
+
+/**
+ * @summary Create an invite link (pm/owner only)
+ */
+export const CreateInviteBody = zod.object({
+  jobId: zod.number(),
+  lineItemId: zod.number().nullish(),
+});
+
+/**
+ * @summary Get invite context by token (public)
+ */
+export const GetInviteByTokenParams = zod.object({
+  token: zod.coerce.string(),
+});
+
+export const GetInviteByTokenResponse = zod.object({
+  jobAddress: zod.string(),
+  lineItemTrade: zod.string().nullish(),
+  jobId: zod.number(),
+});
+
+/**
+ * @summary Get all contractors (pm/owner/ops only)
+ */
+export const GetContractorsResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  username: zod.string(),
+  email: zod.string().nullish(),
+  role: zod.enum(["contractor", "pm", "ops", "owner"]),
+  companyName: zod.string().nullish(),
+  firstPaymentPending: zod.boolean(),
+});
+export const GetContractorsResponse = zod.array(GetContractorsResponseItem);

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Api
-  version: 0.1.0
+  version: 0.2.0
   description: NeumannDraw API specification
 servers:
   - url: /api
@@ -13,15 +13,16 @@ tags:
     description: Authentication
   - name: jobs
     description: Jobs management
-  - name: users
-    description: User management
+  - name: line-items
+    description: Line items management
+  - name: invites
+    description: Invite management
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -76,6 +77,43 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /auth/register/{token}:
+    post:
+      operationId: registerViaInvite
+      tags: [auth]
+      summary: Register as contractor via invite token
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "200":
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Token not found or used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /jobs:
     get:
       operationId: getJobs
@@ -91,13 +129,219 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/Job"
+                  $ref: "#/components/schemas/JobSummary"
         "401":
           description: Unauthorized
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Create a new job (pm/owner only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobRequest"
+      responses:
+        "201":
+          description: Job created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /jobs/{id}:
+    get:
+      operationId: getJobById
+      tags: [jobs]
+      summary: Get job details with line items
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job detail with line items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /jobs/{id}/line-items:
+    post:
+      operationId: createLineItem
+      tags: [line-items]
+      summary: Add a line item to a job (pm/owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLineItemRequest"
+      responses:
+        "201":
+          description: Line item created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LineItem"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /jobs/{id}/line-items/import:
+    post:
+      operationId: importLineItems
+      tags: [line-items]
+      summary: Import line items from CSV (pm/owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Import summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportSummary"
+
+  /line-items/{id}:
+    patch:
+      operationId: updateLineItem
+      tags: [line-items]
+      summary: Update a line item (pm/owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLineItemRequest"
+      responses:
+        "200":
+          description: Line item updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LineItem"
+
+  /invites:
+    post:
+      operationId: createInvite
+      tags: [invites]
+      summary: Create an invite link (pm/owner only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInviteRequest"
+      responses:
+        "201":
+          description: Invite created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteResponse"
+
+  /invites/{token}:
+    get:
+      operationId: getInviteByToken
+      tags: [invites]
+      summary: Get invite context by token (public)
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invite context
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteContext"
+        "404":
+          description: Token not found or used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /contractors:
+    get:
+      operationId: getContractors
+      tags: [jobs]
+      summary: Get all contractors (pm/owner/ops only)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of contractors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserInfo"
 
 components:
   securitySchemes:
@@ -122,6 +366,33 @@ components:
         password:
           type: string
       required:
+        - username
+        - password
+
+    RegisterRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        companyName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+        achRouting:
+          type: string
+        achAccount:
+          type: string
+        achAccountType:
+          type: string
+          enum: [checking, savings]
+      required:
+        - name
         - username
         - password
 
@@ -163,6 +434,18 @@ components:
         - role
         - firstPaymentPending
 
+    CreateJobRequest:
+      type: object
+      properties:
+        address:
+          type: string
+        status:
+          type: string
+          enum: [active, complete, under_contract]
+      required:
+        - address
+        - status
+
     Job:
       type: object
       properties:
@@ -184,6 +467,199 @@ components:
         - status
         - createdByUserId
         - createdAt
+
+    JobSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        address:
+          type: string
+        status:
+          type: string
+          enum: [active, complete, under_contract]
+        createdByUserId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        lineItemCount:
+          type: integer
+        totalBudgeted:
+          type: number
+      required:
+        - id
+        - address
+        - status
+        - createdByUserId
+        - createdAt
+        - lineItemCount
+        - totalBudgeted
+
+    JobDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        address:
+          type: string
+        status:
+          type: string
+          enum: [active, complete, under_contract]
+        createdByUserId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineItem"
+      required:
+        - id
+        - address
+        - status
+        - createdByUserId
+        - createdAt
+        - lineItems
+
+    LineItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        trade:
+          type: string
+        description:
+          type: string
+        quantity:
+          type: string
+        unit:
+          type: string
+        pricePerUnit:
+          type: string
+        totalBudgeted:
+          type: string
+        assignedToUserId:
+          type: integer
+          nullable: true
+        assignedToUserName:
+          type: string
+          nullable: true
+        placeholderName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - jobId
+        - trade
+        - description
+        - quantity
+        - unit
+        - pricePerUnit
+        - totalBudgeted
+        - createdAt
+
+    CreateLineItemRequest:
+      type: object
+      properties:
+        trade:
+          type: string
+        description:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+        pricePerUnit:
+          type: number
+        assignedToUserId:
+          type: integer
+          nullable: true
+        placeholderName:
+          type: string
+          nullable: true
+      required:
+        - trade
+        - description
+        - quantity
+        - unit
+        - pricePerUnit
+
+    UpdateLineItemRequest:
+      type: object
+      properties:
+        trade:
+          type: string
+        description:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+        pricePerUnit:
+          type: number
+        assignedToUserId:
+          type: integer
+          nullable: true
+        placeholderName:
+          type: string
+          nullable: true
+
+    ImportSummary:
+      type: object
+      properties:
+        imported:
+          type: integer
+        assigned:
+          type: integer
+        placeholder:
+          type: integer
+      required:
+        - imported
+        - assigned
+        - placeholder
+
+    CreateInviteRequest:
+      type: object
+      properties:
+        jobId:
+          type: integer
+        lineItemId:
+          type: integer
+          nullable: true
+      required:
+        - jobId
+
+    InviteResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        inviteUrl:
+          type: string
+      required:
+        - token
+        - inviteUrl
+
+    InviteContext:
+      type: object
+      properties:
+        jobAddress:
+          type: string
+        lineItemTrade:
+          type: string
+          nullable: true
+        jobId:
+          type: integer
+      required:
+        - jobAddress
+        - jobId
 
     ErrorResponse:
       type: object

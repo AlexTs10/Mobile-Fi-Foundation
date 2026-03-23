@@ -9,6 +9,13 @@ import { useEffect } from "react";
 // Pages
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
+import JobsList from "@/pages/jobs-list";
+import CreateJob from "@/pages/create-job";
+import JobDetail from "@/pages/job-detail";
+import AddLineItem from "@/pages/add-line-item";
+import CsvImport from "@/pages/csv-import";
+import SendInvite from "@/pages/send-invite";
+import ContractorRegister from "@/pages/contractor-register";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -52,9 +59,17 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Login} />
-      <Route path="/dashboard">
-        {() => <ProtectedRoute component={Dashboard} />}
-      </Route>
+      <Route path="/register/:token" component={ContractorRegister} />
+      
+      {/* Protected Routes */}
+      <Route path="/dashboard">{() => <ProtectedRoute component={Dashboard} />}</Route>
+      <Route path="/jobs">{() => <ProtectedRoute component={JobsList} />}</Route>
+      <Route path="/jobs/new">{() => <ProtectedRoute component={CreateJob} />}</Route>
+      <Route path="/jobs/:id/line-items/new">{() => <ProtectedRoute component={AddLineItem} />}</Route>
+      <Route path="/jobs/:id/import">{() => <ProtectedRoute component={CsvImport} />}</Route>
+      <Route path="/jobs/:id/invite">{() => <ProtectedRoute component={SendInvite} />}</Route>
+      <Route path="/jobs/:id">{() => <ProtectedRoute component={JobDetail} />}</Route>
+      
       <Route component={NotFound} />
     </Switch>
   );

@@ -1,11 +1,20 @@
 import { Router, type IRouter } from "express";
+import multer from "multer";
+import { parse } from "csv-parse/sync";
 import { db } from "@workspace/db";
-import { jobsTable, jobAssignmentsTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
-import { authenticateToken } from "../middlewares/auth.js";
+import {
+  jobsTable,
+  jobAssignmentsTable,
+  lineItemsTable,
+  usersTable,
+} from "@workspace/db/schema";
+import { eq, inArray, sql } from "drizzle-orm";
+import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
+const upload = multer({ storage: multer.memoryStorage() });
 
+// GET /api/jobs — all jobs or contractor-filtered
 router.get("/", authenticateToken, async (req, res) => {
   const user = req.user!;
 
@@ -23,16 +32,329 @@ router.get("/", authenticateToken, async (req, res) => {
     }
 
     const jobs = await db
-      .select()
+      .select({
+        id: jobsTable.id,
+        address: jobsTable.address,
+        status: jobsTable.status,
+        createdByUserId: jobsTable.createdByUserId,
+        createdAt: jobsTable.createdAt,
+        lineItemCount: sql<number>`count(${lineItemsTable.id})::int`,
+        totalBudgeted: sql<number>`coalesce(sum(${lineItemsTable.totalBudgeted}::numeric), 0)::float`,
+      })
       .from(jobsTable)
-      .where(eq(jobsTable.id, jobIds[0]));
+      .leftJoin(lineItemsTable, eq(lineItemsTable.jobId, jobsTable.id))
+      .where(inArray(jobsTable.id, jobIds))
+      .groupBy(jobsTable.id);
 
     res.json(jobs);
     return;
   }
 
-  const jobs = await db.select().from(jobsTable);
+  const jobs = await db
+    .select({
+      id: jobsTable.id,
+      address: jobsTable.address,
+      status: jobsTable.status,
+      createdByUserId: jobsTable.createdByUserId,
+      createdAt: jobsTable.createdAt,
+      lineItemCount: sql<number>`count(${lineItemsTable.id})::int`,
+      totalBudgeted: sql<number>`coalesce(sum(${lineItemsTable.totalBudgeted}::numeric), 0)::float`,
+    })
+    .from(jobsTable)
+    .leftJoin(lineItemsTable, eq(lineItemsTable.jobId, jobsTable.id))
+    .groupBy(jobsTable.id)
+    .orderBy(jobsTable.createdAt);
+
   res.json(jobs);
 });
+
+// POST /api/jobs — create job (pm/owner only)
+router.post(
+  "/",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const { address, status } = req.body;
+    if (!address || !status) {
+      res.status(400).json({ error: "address and status are required" });
+      return;
+    }
+
+    const [job] = await db
+      .insert(jobsTable)
+      .values({ address, status, createdByUserId: req.user!.id })
+      .returning();
+
+    // Assign creator to job
+    await db
+      .insert(jobAssignmentsTable)
+      .values({ jobId: job.id, userId: req.user!.id });
+
+    res.status(201).json(job);
+  }
+);
+
+// GET /api/jobs/:id — job detail with line items
+router.get("/:id", authenticateToken, async (req, res) => {
+  const jobId = parseInt(req.params.id);
+  const user = req.user!;
+
+  const [job] = await db
+    .select()
+    .from(jobsTable)
+    .where(eq(jobsTable.id, jobId))
+    .limit(1);
+
+  if (!job) {
+    res.status(404).json({ error: "Job not found" });
+    return;
+  }
+
+  // Contractors can only access jobs they're assigned to
+  if (user.role === "contractor") {
+    const [assignment] = await db
+      .select()
+      .from(jobAssignmentsTable)
+      .where(
+        eq(jobAssignmentsTable.jobId, jobId)
+      )
+      .limit(1);
+
+    const myAssignments = await db
+      .select()
+      .from(jobAssignmentsTable)
+      .where(eq(jobAssignmentsTable.userId, user.id));
+
+    const myJobIds = myAssignments.map((a) => a.jobId);
+    if (!myJobIds.includes(jobId)) {
+      res.status(403).json({ error: "Access denied" });
+      return;
+    }
+  }
+
+  // Fetch line items with assigned user name
+  let lineItemsQuery = db
+    .select({
+      id: lineItemsTable.id,
+      jobId: lineItemsTable.jobId,
+      trade: lineItemsTable.trade,
+      description: lineItemsTable.description,
+      quantity: lineItemsTable.quantity,
+      unit: lineItemsTable.unit,
+      pricePerUnit: lineItemsTable.pricePerUnit,
+      totalBudgeted: lineItemsTable.totalBudgeted,
+      assignedToUserId: lineItemsTable.assignedToUserId,
+      assignedToUserName: usersTable.name,
+      placeholderName: lineItemsTable.placeholderName,
+      createdAt: lineItemsTable.createdAt,
+    })
+    .from(lineItemsTable)
+    .leftJoin(usersTable, eq(usersTable.id, lineItemsTable.assignedToUserId))
+    .where(eq(lineItemsTable.jobId, jobId));
+
+  let allLineItems = await lineItemsQuery;
+
+  // Contractor only sees their own line items
+  if (user.role === "contractor") {
+    allLineItems = allLineItems.filter(
+      (li) => li.assignedToUserId === user.id
+    );
+  }
+
+  res.json({ ...job, lineItems: allLineItems });
+});
+
+// POST /api/jobs/:id/line-items — add line item (pm/owner only)
+router.post(
+  "/:id/line-items",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const jobId = parseInt(req.params.id);
+    const {
+      trade,
+      description,
+      quantity,
+      unit,
+      pricePerUnit,
+      assignedToUserId,
+      placeholderName,
+    } = req.body;
+
+    if (!trade || !description || quantity == null || !unit || pricePerUnit == null) {
+      res.status(400).json({ error: "Missing required fields" });
+      return;
+    }
+
+    if (!assignedToUserId && !placeholderName) {
+      res.status(400).json({
+        error: "Either assignedToUserId or placeholderName is required",
+      });
+      return;
+    }
+
+    if (assignedToUserId && placeholderName) {
+      res.status(400).json({
+        error: "Cannot set both assignedToUserId and placeholderName",
+      });
+      return;
+    }
+
+    const qty = parseFloat(quantity);
+    const ppu = parseFloat(pricePerUnit);
+    const total = (qty * ppu).toFixed(2);
+
+    const [lineItem] = await db
+      .insert(lineItemsTable)
+      .values({
+        jobId,
+        trade,
+        description,
+        quantity: qty.toString(),
+        unit,
+        pricePerUnit: ppu.toString(),
+        totalBudgeted: total,
+        assignedToUserId: assignedToUserId ? parseInt(assignedToUserId) : null,
+        placeholderName: placeholderName || null,
+      })
+      .returning();
+
+    // If assigned to a user, create job assignment if not exists
+    if (assignedToUserId) {
+      const existing = await db
+        .select()
+        .from(jobAssignmentsTable)
+        .where(eq(jobAssignmentsTable.jobId, jobId))
+        .limit(1);
+
+      const userAlreadyAssigned = existing.some(
+        (a) => a.userId === parseInt(assignedToUserId)
+      );
+      if (!userAlreadyAssigned) {
+        await db.insert(jobAssignmentsTable).values({
+          jobId,
+          userId: parseInt(assignedToUserId),
+        });
+      }
+    }
+
+    // Fetch with user name
+    const [full] = await db
+      .select({
+        id: lineItemsTable.id,
+        jobId: lineItemsTable.jobId,
+        trade: lineItemsTable.trade,
+        description: lineItemsTable.description,
+        quantity: lineItemsTable.quantity,
+        unit: lineItemsTable.unit,
+        pricePerUnit: lineItemsTable.pricePerUnit,
+        totalBudgeted: lineItemsTable.totalBudgeted,
+        assignedToUserId: lineItemsTable.assignedToUserId,
+        assignedToUserName: usersTable.name,
+        placeholderName: lineItemsTable.placeholderName,
+        createdAt: lineItemsTable.createdAt,
+      })
+      .from(lineItemsTable)
+      .leftJoin(usersTable, eq(usersTable.id, lineItemsTable.assignedToUserId))
+      .where(eq(lineItemsTable.id, lineItem.id));
+
+    res.status(201).json(full);
+  }
+);
+
+// POST /api/jobs/:id/line-items/import — CSV import (pm/owner only)
+router.post(
+  "/:id/line-items/import",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  upload.single("file"),
+  async (req, res) => {
+    const jobId = parseInt(req.params.id);
+
+    if (!req.file) {
+      res.status(400).json({ error: "No file uploaded" });
+      return;
+    }
+
+    const csvText = req.file.buffer.toString("utf-8");
+
+    let records: any[];
+    try {
+      records = parse(csvText, {
+        columns: true,
+        skip_empty_lines: true,
+        trim: true,
+      });
+    } catch {
+      res.status(400).json({ error: "Invalid CSV format" });
+      return;
+    }
+
+    // Fetch all users for matching by name
+    const allUsers = await db.select().from(usersTable);
+
+    let imported = 0;
+    let assigned = 0;
+    let placeholder = 0;
+
+    for (const row of records) {
+      const trade = row.trade || row.Trade;
+      const description = row.description || row.Description;
+      const quantity = parseFloat(row.quantity || row.Quantity || "1");
+      const unit = row.unit || row.Unit || "lot";
+      const pricePerUnit = parseFloat(row.price_per_unit || row.PricePerUnit || "0");
+      const contractorName = row.assigned_contractor_name || row.AssignedContractorName || "";
+
+      if (!trade || !description || isNaN(quantity) || isNaN(pricePerUnit)) {
+        continue;
+      }
+
+      const total = (quantity * pricePerUnit).toFixed(2);
+
+      // Try to match contractor by name (exact match)
+      const matchedUser = allUsers.find(
+        (u) =>
+          u.role === "contractor" &&
+          u.name.toLowerCase() === contractorName.toLowerCase()
+      );
+
+      const assignedToUserId = matchedUser ? matchedUser.id : null;
+      const placeholderName = !matchedUser && contractorName ? contractorName : null;
+
+      await db.insert(lineItemsTable).values({
+        jobId,
+        trade,
+        description,
+        quantity: quantity.toString(),
+        unit,
+        pricePerUnit: pricePerUnit.toString(),
+        totalBudgeted: total,
+        assignedToUserId,
+        placeholderName,
+      });
+
+      // Create job assignment if matched
+      if (assignedToUserId) {
+        const existing = await db
+          .select()
+          .from(jobAssignmentsTable)
+          .where(eq(jobAssignmentsTable.userId, assignedToUserId));
+        const alreadyForThisJob = existing.some((a) => a.jobId === jobId);
+        if (!alreadyForThisJob) {
+          await db
+            .insert(jobAssignmentsTable)
+            .values({ jobId, userId: assignedToUserId });
+        }
+        assigned++;
+      } else {
+        placeholder++;
+      }
+
+      imported++;
+    }
+
+    res.json({ imported, assigned, placeholder });
+  }
+);
 
 export default router;

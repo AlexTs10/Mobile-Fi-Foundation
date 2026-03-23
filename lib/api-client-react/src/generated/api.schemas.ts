@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * NeumannDraw API specification
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 export interface HealthStatus {
   status: string;
@@ -12,6 +12,26 @@ export interface HealthStatus {
 export interface LoginRequest {
   username: string;
   password: string;
+}
+
+export type RegisterRequestAchAccountType =
+  (typeof RegisterRequestAchAccountType)[keyof typeof RegisterRequestAchAccountType];
+
+export const RegisterRequestAchAccountType = {
+  checking: "checking",
+  savings: "savings",
+} as const;
+
+export interface RegisterRequest {
+  name: string;
+  companyName?: string;
+  email?: string;
+  phone?: string;
+  username: string;
+  password: string;
+  achRouting?: string;
+  achAccount?: string;
+  achAccountType?: RegisterRequestAchAccountType;
 }
 
 export type UserInfoRole = (typeof UserInfoRole)[keyof typeof UserInfoRole];
@@ -38,6 +58,20 @@ export interface LoginResponse {
   user: UserInfo;
 }
 
+export type CreateJobRequestStatus =
+  (typeof CreateJobRequestStatus)[keyof typeof CreateJobRequestStatus];
+
+export const CreateJobRequestStatus = {
+  active: "active",
+  complete: "complete",
+  under_contract: "under_contract",
+} as const;
+
+export interface CreateJobRequest {
+  address: string;
+  status: CreateJobRequestStatus;
+}
+
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
 
 export const JobStatus = {
@@ -54,6 +88,104 @@ export interface Job {
   createdAt: string;
 }
 
+export type JobSummaryStatus =
+  (typeof JobSummaryStatus)[keyof typeof JobSummaryStatus];
+
+export const JobSummaryStatus = {
+  active: "active",
+  complete: "complete",
+  under_contract: "under_contract",
+} as const;
+
+export interface JobSummary {
+  id: number;
+  address: string;
+  status: JobSummaryStatus;
+  createdByUserId: number;
+  createdAt: string;
+  lineItemCount: number;
+  totalBudgeted: number;
+}
+
+export type JobDetailStatus =
+  (typeof JobDetailStatus)[keyof typeof JobDetailStatus];
+
+export const JobDetailStatus = {
+  active: "active",
+  complete: "complete",
+  under_contract: "under_contract",
+} as const;
+
+export interface LineItem {
+  id: number;
+  jobId: number;
+  trade: string;
+  description: string;
+  quantity: string;
+  unit: string;
+  pricePerUnit: string;
+  totalBudgeted: string;
+  assignedToUserId?: number | null;
+  assignedToUserName?: string | null;
+  placeholderName?: string | null;
+  createdAt: string;
+}
+
+export interface JobDetail {
+  id: number;
+  address: string;
+  status: JobDetailStatus;
+  createdByUserId: number;
+  createdAt: string;
+  lineItems: LineItem[];
+}
+
+export interface CreateLineItemRequest {
+  trade: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  pricePerUnit: number;
+  assignedToUserId?: number | null;
+  placeholderName?: string | null;
+}
+
+export interface UpdateLineItemRequest {
+  trade?: string;
+  description?: string;
+  quantity?: number;
+  unit?: string;
+  pricePerUnit?: number;
+  assignedToUserId?: number | null;
+  placeholderName?: string | null;
+}
+
+export interface ImportSummary {
+  imported: number;
+  assigned: number;
+  placeholder: number;
+}
+
+export interface CreateInviteRequest {
+  jobId: number;
+  lineItemId?: number | null;
+}
+
+export interface InviteResponse {
+  token: string;
+  inviteUrl: string;
+}
+
+export interface InviteContext {
+  jobAddress: string;
+  lineItemTrade?: string | null;
+  jobId: number;
+}
+
 export interface ErrorResponse {
   error: string;
 }
+
+export type ImportLineItemsBody = {
+  file?: Blob;
+};

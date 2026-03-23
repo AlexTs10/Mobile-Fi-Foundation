@@ -1,0 +1,131 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import {
+  lineItemsTable,
+  jobAssignmentsTable,
+  usersTable,
+} from "@workspace/db/schema";
+import { eq, and } from "drizzle-orm";
+import { authenticateToken, requireRole } from "../middlewares/auth.js";
+
+const router: IRouter = Router();
+
+// PATCH /api/line-items/:id — update line item (pm/owner only)
+router.patch(
+  "/:id",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const lineItemId = parseInt(req.params.id);
+    const {
+      trade,
+      description,
+      quantity,
+      unit,
+      pricePerUnit,
+      assignedToUserId,
+      placeholderName,
+    } = req.body;
+
+    // Fetch the existing line item
+    const [existing] = await db
+      .select()
+      .from(lineItemsTable)
+      .where(eq(lineItemsTable.id, lineItemId))
+      .limit(1);
+
+    if (!existing) {
+      res.status(404).json({ error: "Line item not found" });
+      return;
+    }
+
+    // If both are provided (one as null explicitly), validate
+    if (assignedToUserId !== undefined && placeholderName !== undefined) {
+      if (assignedToUserId && placeholderName) {
+        res.status(400).json({
+          error: "Cannot set both assignedToUserId and placeholderName",
+        });
+        return;
+      }
+    }
+
+    const qty = quantity != null ? parseFloat(quantity) : parseFloat(existing.quantity);
+    const ppu = pricePerUnit != null ? parseFloat(pricePerUnit) : parseFloat(existing.pricePerUnit);
+    const total = (qty * ppu).toFixed(2);
+
+    const updates: Record<string, any> = {};
+    if (trade !== undefined) updates.trade = trade;
+    if (description !== undefined) updates.description = description;
+    if (quantity !== undefined) {
+      updates.quantity = qty.toString();
+      updates.totalBudgeted = total;
+    }
+    if (unit !== undefined) updates.unit = unit;
+    if (pricePerUnit !== undefined) {
+      updates.pricePerUnit = ppu.toString();
+      updates.totalBudgeted = total;
+    }
+
+    // Handle assignment change
+    if (assignedToUserId !== undefined) {
+      updates.assignedToUserId = assignedToUserId ? parseInt(assignedToUserId) : null;
+    }
+    if (placeholderName !== undefined) {
+      updates.placeholderName = placeholderName || null;
+    }
+
+    // Reassigning from placeholder to real user
+    if (assignedToUserId && !placeholderName) {
+      updates.placeholderName = null;
+      updates.assignedToUserId = parseInt(assignedToUserId);
+
+      // Create job assignment if it doesn't exist
+      const jobId = existing.jobId;
+      const existing2 = await db
+        .select()
+        .from(jobAssignmentsTable)
+        .where(
+          and(
+            eq(jobAssignmentsTable.jobId, jobId),
+            eq(jobAssignmentsTable.userId, parseInt(assignedToUserId))
+          )
+        );
+
+      if (existing2.length === 0) {
+        await db
+          .insert(jobAssignmentsTable)
+          .values({ jobId, userId: parseInt(assignedToUserId) });
+      }
+    }
+
+    const [updated] = await db
+      .update(lineItemsTable)
+      .set(updates)
+      .where(eq(lineItemsTable.id, lineItemId))
+      .returning();
+
+    // Return with user name
+    const [full] = await db
+      .select({
+        id: lineItemsTable.id,
+        jobId: lineItemsTable.jobId,
+        trade: lineItemsTable.trade,
+        description: lineItemsTable.description,
+        quantity: lineItemsTable.quantity,
+        unit: lineItemsTable.unit,
+        pricePerUnit: lineItemsTable.pricePerUnit,
+        totalBudgeted: lineItemsTable.totalBudgeted,
+        assignedToUserId: lineItemsTable.assignedToUserId,
+        assignedToUserName: usersTable.name,
+        placeholderName: lineItemsTable.placeholderName,
+        createdAt: lineItemsTable.createdAt,
+      })
+      .from(lineItemsTable)
+      .leftJoin(usersTable, eq(usersTable.id, lineItemsTable.assignedToUserId))
+      .where(eq(lineItemsTable.id, lineItemId));
+
+    res.json(full);
+  }
+);
+
+export default router;

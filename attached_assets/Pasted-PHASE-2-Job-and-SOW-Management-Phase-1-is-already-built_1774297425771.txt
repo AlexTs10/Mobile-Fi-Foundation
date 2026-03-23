@@ -1,0 +1,167 @@
+PHASE 2 — Job and SOW Management
+
+Phase 1 is already built. Do not rebuild auth, the database, or the login screen. Add the following functionality on top of the existing foundation.
+
+WHAT THIS PHASE BUILDS
+
+PM can create jobs
+PM can build SOW line items manually per job
+PM can import line items via CSV
+PM can send invite links tied to a job and line item
+Contractors can register via invite link
+Contractors can see their assigned jobs and line items
+PM can reassign line items from placeholder to a real contractor
+
+
+BACKEND — NEW ENDPOINTS
+Jobs
+POST /api/jobs
+
+pm and owner only
+Body: address, status
+Creates job, assigns creator to job
+
+GET /api/jobs
+
+contractor: returns only jobs they are assigned to
+pm, ops, owner: returns all jobs
+
+GET /api/jobs/:id
+
+Returns job details plus all line items
+Contractor only sees their assigned line items
+PM, ops, owner see all line items
+
+Line Items
+POST /api/jobs/:id/line-items
+
+pm and owner only
+Body: trade, description, quantity, unit, price_per_unit, assigned_to_user_id (optional), placeholder_name (optional)
+Auto-calculates total_budgeted = quantity × price_per_unit
+One of assigned_to_user_id or placeholder_name must be present, not both
+
+PATCH /api/line-items/:id
+
+pm and owner only
+Can update any field
+If assigning a real user to a placeholder line item: clear placeholder_name, set assigned_to_user_id, create job_assignment record if one doesn't exist
+
+POST /api/jobs/:id/line-items/import
+
+pm and owner only
+Accepts CSV file upload
+Expected columns: trade, description, quantity, unit, price_per_unit, assigned_contractor_name
+If assigned_contractor_name matches an existing user's name exactly: assign them
+If no match: save as placeholder_name with null assigned_to_user_id
+Return summary: how many imported, how many assigned, how many set as placeholder
+
+Invites
+POST /api/invites
+
+pm and owner only
+Body: job_id, line_item_id (optional)
+Generates a unique token (UUID), stores in invites table
+Returns the full invite URL: /register/:token
+
+GET /api/invites/:token
+
+Public route, no auth required
+Returns job address and line item trade if applicable so the registration page can show context
+Returns 404 if token not found or already used
+
+POST /api/auth/register/:token
+
+Public route, no auth required
+Validates token exists and is not used
+Body: name, company_name, email, phone, username, password, w9 (file upload), ach_routing, ach_account, ach_account_type
+On success:
+
+Hash password, create user with role = contractor, first_payment_pending = true
+Stub: uploadToGoogleDrive(file, jobFolder) — log to console with TODO comment
+Store ACH info encrypted on the user record
+Assign user to the job from the invite token
+If invite has a line_item_id: assign user to that line item, clear placeholder_name
+Mark invite as used
+Return JWT so contractor is logged in immediately
+
+
+
+
+FRONTEND — NEW SCREENS
+PM Screens
+Jobs List (pm, ops, owner):
+
+List of all jobs showing address, status, total line items, total budgeted amount
+"Create Job" button (pm and owner only)
+Tap job to go to Job Detail
+
+Create Job screen (pm and owner only):
+
+Fields: property address, status dropdown (under_contract | active | complete)
+Save button
+
+Job Detail screen (pm, ops, owner):
+
+Shows job address and status
+List of all line items showing: trade, description, assigned contractor name or placeholder name in gray italics, total budgeted amount
+"Add Line Item" button
+"Import CSV" button
+Per line item: "Send Invite" button if assigned_to_user_id is null (placeholder)
+Per line item: tap to edit assignment
+
+Add Line Item screen (pm and owner only):
+
+Fields: trade, description, quantity, unit, price per unit
+Auto-displays calculated total as user types
+Assign to: dropdown of existing contractors OR type a placeholder name
+Save button
+
+CSV Import screen (pm and owner only):
+
+File upload input, accepts .csv only
+Download sample CSV template button
+On upload: show preview of parsed rows before confirming import
+Show import summary after completion: X imported, X assigned, X set as placeholder
+
+Send Invite screen (pm and owner only):
+
+Shows job address and line item trade
+Generates invite link on load
+Large copyable URL field
+"Copy Link" button
+Note: link expires after use
+
+Contractor Screens
+Registration screen (public, via invite link):
+
+Shows context at top: "You've been invited to NeumannDraw for [job address]"
+Fields: full name, company name, email, phone, username, password
+W9 upload button
+ACH routing number, account number, account type (checking | savings)
+Submit button
+On success: logged in, redirected to contractor dashboard
+
+Contractor Job List:
+
+List of assigned active jobs showing address
+Tap to go to Job Line Items
+
+Contractor Job Line Items:
+
+Shows only their assigned line items for that job
+Per line item: trade, description, total budgeted amount
+No draw request functionality yet — that is Phase 3
+Placeholder text at bottom: "Draw requests coming in Phase 3"
+
+
+NAVIGATION
+PM/ops/owner navbar:
+
+Jobs
+Logout
+
+Contractor navbar:
+
+My Jobs
+Logout
+

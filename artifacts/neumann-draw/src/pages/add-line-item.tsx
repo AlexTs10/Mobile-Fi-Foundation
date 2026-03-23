@@ -1,0 +1,207 @@
+import { useState } from "react";
+import { useLocation, useRoute, Link } from "wouter";
+import { Navbar } from "@/components/layout/navbar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { useCreateLineItem } from "@/hooks/use-line-items";
+import { useContractors } from "@/hooks/use-contractors";
+import { ArrowLeft, Loader2, Calculator } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+
+export default function AddLineItem() {
+  const [, params] = useRoute("/jobs/:id/line-items/new");
+  const jobId = parseInt(params?.id || "0");
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  
+  const createLineItem = useCreateLineItem();
+  const { data: contractors } = useContractors();
+
+  const [trade, setTrade] = useState("");
+  const [description, setDescription] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [unit, setUnit] = useState("lot");
+  const [pricePerUnit, setPricePerUnit] = useState("");
+  
+  const [assignMode, setAssignMode] = useState<"contractor" | "placeholder">("placeholder");
+  const [assignedToUserId, setAssignedToUserId] = useState<string>("");
+  const [placeholderName, setPlaceholderName] = useState("TBD");
+
+  const total = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trade || !description || !quantity || !pricePerUnit) return;
+
+    createLineItem.mutate({
+      id: jobId,
+      data: {
+        trade,
+        description,
+        quantity: parseFloat(quantity),
+        unit,
+        pricePerUnit: parseFloat(pricePerUnit),
+        assignedToUserId: assignMode === "contractor" && assignedToUserId ? parseInt(assignedToUserId) : null,
+        placeholderName: assignMode === "placeholder" ? placeholderName : null
+      }
+    }, {
+      onSuccess: () => {
+        toast({ title: "Line Item Added" });
+        setLocation(`/jobs/${jobId}`);
+      },
+      onError: (err) => {
+        toast({ title: "Error", description: err.message, variant: "destructive" });
+      }
+    });
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <Navbar />
+
+      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <Link href={`/jobs/${jobId}`} className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-primary mb-6 transition-colors">
+          <ArrowLeft className="w-4 h-4 mr-1" />
+          Back to Job
+        </Link>
+
+        <form onSubmit={handleSubmit}>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            {/* Form Fields */}
+            <div className="lg:col-span-2 space-y-6">
+              <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
+                <CardHeader className="bg-slate-50/50 border-b">
+                  <CardTitle className="text-xl font-display">Line Item Details</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-6 space-y-6">
+                  <div className="space-y-3">
+                    <Label htmlFor="trade">Trade / Category</Label>
+                    <Input id="trade" placeholder="e.g. Framing, Electrical, Plumbing" value={trade} onChange={e => setTrade(e.target.value)} required />
+                  </div>
+                  
+                  <div className="space-y-3">
+                    <Label htmlFor="description">Scope Description</Label>
+                    <Input id="description" placeholder="Brief description of work" value={description} onChange={e => setDescription(e.target.value)} required />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-3">
+                      <Label htmlFor="quantity">Quantity</Label>
+                      <Input id="quantity" type="number" step="any" placeholder="1" value={quantity} onChange={e => setQuantity(e.target.value)} required />
+                    </div>
+                    <div className="space-y-3">
+                      <Label htmlFor="unit">Unit</Label>
+                      <Input id="unit" placeholder="lot, sqft, hr" value={unit} onChange={e => setUnit(e.target.value)} required />
+                    </div>
+                    <div className="space-y-3">
+                      <Label htmlFor="price">Price Per Unit</Label>
+                      <Input id="price" type="number" step="any" placeholder="0.00" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} required />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
+                <CardHeader className="bg-slate-50/50 border-b">
+                  <CardTitle className="text-xl font-display">Assignment</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-6 space-y-6">
+                  <div className="flex p-1 bg-slate-100 rounded-lg">
+                    <button 
+                      type="button"
+                      className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'placeholder' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+                      onClick={() => setAssignMode('placeholder')}
+                    >
+                      Placeholder
+                    </button>
+                    <button 
+                      type="button"
+                      className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'contractor' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+                      onClick={() => setAssignMode('contractor')}
+                    >
+                      Existing Contractor
+                    </button>
+                  </div>
+
+                  {assignMode === "contractor" ? (
+                    <div className="space-y-3">
+                      <Label>Select Contractor</Label>
+                      <Select value={assignedToUserId} onValueChange={setAssignedToUserId}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select from list..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {contractors?.map(c => (
+                            <SelectItem key={c.id} value={c.id.toString()}>{c.name} {c.companyName ? `(${c.companyName})` : ''}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <Label>Placeholder Name</Label>
+                      <Input 
+                        placeholder="e.g., TBD Plumber" 
+                        value={placeholderName}
+                        onChange={e => setPlaceholderName(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Sidebar Summary */}
+            <div className="space-y-6">
+              <Card className="border-primary/20 bg-primary/5 shadow-xl shadow-primary/5 sticky top-24">
+                <CardHeader>
+                  <CardTitle className="text-lg font-display flex items-center gap-2">
+                    <Calculator className="w-5 h-5 text-primary" /> Budget Preview
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex justify-between text-sm text-slate-600 mb-2">
+                    <span>Quantity</span>
+                    <span className="font-medium text-slate-900">{quantity || 0}</span>
+                  </div>
+                  <div className="flex justify-between text-sm text-slate-600 mb-4 pb-4 border-b border-slate-200">
+                    <span>Price</span>
+                    <span className="font-medium text-slate-900">${pricePerUnit || '0.00'}</span>
+                  </div>
+                  <div className="flex justify-between items-end">
+                    <span className="text-base font-semibold text-slate-900">Total</span>
+                    <span className="text-3xl font-display font-bold text-primary">
+                      ${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+
+                  <div className="mt-8 space-y-3">
+                    <Button 
+                      type="submit" 
+                      className="w-full h-12 text-base shadow-lg"
+                      disabled={createLineItem.isPending}
+                    >
+                      {createLineItem.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Save Line Item"}
+                    </Button>
+                    <Button 
+                      type="button" 
+                      variant="outline" 
+                      className="w-full h-12 bg-white"
+                      onClick={() => setLocation(`/jobs/${jobId}`)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </form>
+      </main>
+    </div>
+  );
+}

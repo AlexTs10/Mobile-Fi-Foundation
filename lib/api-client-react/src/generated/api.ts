@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * NeumannDraw API specification
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
@@ -17,11 +17,23 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  CreateInviteRequest,
+  CreateJobRequest,
+  CreateLineItemRequest,
   ErrorResponse,
   HealthStatus,
+  ImportLineItemsBody,
+  ImportSummary,
+  InviteContext,
+  InviteResponse,
   Job,
+  JobDetail,
+  JobSummary,
+  LineItem,
   LoginRequest,
   LoginResponse,
+  RegisterRequest,
+  UpdateLineItemRequest,
   UserInfo,
 } from "./api.schemas";
 
@@ -35,7 +47,6 @@ type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const getHealthCheckUrl = () => {
@@ -260,14 +271,123 @@ export function useGetMe<
 }
 
 /**
+ * @summary Register as contractor via invite token
+ */
+export const getRegisterViaInviteUrl = (token: string) => {
+  return `/api/auth/register/${token}`;
+};
+
+export const registerViaInvite = async (
+  token: string,
+  registerRequest: RegisterRequest,
+  options?: RequestInit,
+): Promise<LoginResponse> => {
+  const formData = new FormData();
+  formData.append(`name`, registerRequest.name);
+  if (registerRequest.companyName !== undefined) {
+    formData.append(`companyName`, registerRequest.companyName);
+  }
+  if (registerRequest.email !== undefined) {
+    formData.append(`email`, registerRequest.email);
+  }
+  if (registerRequest.phone !== undefined) {
+    formData.append(`phone`, registerRequest.phone);
+  }
+  formData.append(`username`, registerRequest.username);
+  formData.append(`password`, registerRequest.password);
+  if (registerRequest.achRouting !== undefined) {
+    formData.append(`achRouting`, registerRequest.achRouting);
+  }
+  if (registerRequest.achAccount !== undefined) {
+    formData.append(`achAccount`, registerRequest.achAccount);
+  }
+  if (registerRequest.achAccountType !== undefined) {
+    formData.append(`achAccountType`, registerRequest.achAccountType);
+  }
+
+  return customFetch<LoginResponse>(getRegisterViaInviteUrl(token), {
+    ...options,
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const getRegisterViaInviteMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerViaInvite>>,
+    TError,
+    { token: string; data: BodyType<RegisterRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof registerViaInvite>>,
+  TError,
+  { token: string; data: BodyType<RegisterRequest> },
+  TContext
+> => {
+  const mutationKey = ["registerViaInvite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof registerViaInvite>>,
+    { token: string; data: BodyType<RegisterRequest> }
+  > = (props) => {
+    const { token, data } = props ?? {};
+
+    return registerViaInvite(token, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RegisterViaInviteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof registerViaInvite>>
+>;
+export type RegisterViaInviteMutationBody = BodyType<RegisterRequest>;
+export type RegisterViaInviteMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Register as contractor via invite token
+ */
+export const useRegisterViaInvite = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerViaInvite>>,
+    TError,
+    { token: string; data: BodyType<RegisterRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof registerViaInvite>>,
+  TError,
+  { token: string; data: BodyType<RegisterRequest> },
+  TContext
+> => {
+  return useMutation(getRegisterViaInviteMutationOptions(options));
+};
+
+/**
  * @summary Get all jobs
  */
 export const getGetJobsUrl = () => {
   return `/api/jobs`;
 };
 
-export const getJobs = async (options?: RequestInit): Promise<Job[]> => {
-  return customFetch<Job[]>(getGetJobsUrl(), {
+export const getJobs = async (options?: RequestInit): Promise<JobSummary[]> => {
+  return customFetch<JobSummary[]>(getGetJobsUrl(), {
     ...options,
     method: "GET",
   });
@@ -316,6 +436,692 @@ export function useGetJobs<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetJobsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a new job (pm/owner only)
+ */
+export const getCreateJobUrl = () => {
+  return `/api/jobs`;
+};
+
+export const createJob = async (
+  createJobRequest: CreateJobRequest,
+  options?: RequestInit,
+): Promise<Job> => {
+  return customFetch<Job>(getCreateJobUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createJobRequest),
+  });
+};
+
+export const getCreateJobMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createJob>>,
+    TError,
+    { data: BodyType<CreateJobRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createJob>>,
+  TError,
+  { data: BodyType<CreateJobRequest> },
+  TContext
+> => {
+  const mutationKey = ["createJob"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createJob>>,
+    { data: BodyType<CreateJobRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createJob(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateJobMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createJob>>
+>;
+export type CreateJobMutationBody = BodyType<CreateJobRequest>;
+export type CreateJobMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Create a new job (pm/owner only)
+ */
+export const useCreateJob = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createJob>>,
+    TError,
+    { data: BodyType<CreateJobRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createJob>>,
+  TError,
+  { data: BodyType<CreateJobRequest> },
+  TContext
+> => {
+  return useMutation(getCreateJobMutationOptions(options));
+};
+
+/**
+ * @summary Get job details with line items
+ */
+export const getGetJobByIdUrl = (id: number) => {
+  return `/api/jobs/${id}`;
+};
+
+export const getJobById = async (
+  id: number,
+  options?: RequestInit,
+): Promise<JobDetail> => {
+  return customFetch<JobDetail>(getGetJobByIdUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetJobByIdQueryKey = (id: number) => {
+  return [`/api/jobs/${id}`] as const;
+};
+
+export const getGetJobByIdQueryOptions = <
+  TData = Awaited<ReturnType<typeof getJobById>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getJobById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetJobByIdQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getJobById>>> = ({
+    signal,
+  }) => getJobById(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getJobById>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetJobByIdQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getJobById>>
+>;
+export type GetJobByIdQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get job details with line items
+ */
+
+export function useGetJobById<
+  TData = Awaited<ReturnType<typeof getJobById>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getJobById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetJobByIdQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Add a line item to a job (pm/owner only)
+ */
+export const getCreateLineItemUrl = (id: number) => {
+  return `/api/jobs/${id}/line-items`;
+};
+
+export const createLineItem = async (
+  id: number,
+  createLineItemRequest: CreateLineItemRequest,
+  options?: RequestInit,
+): Promise<LineItem> => {
+  return customFetch<LineItem>(getCreateLineItemUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createLineItemRequest),
+  });
+};
+
+export const getCreateLineItemMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createLineItem>>,
+    TError,
+    { id: number; data: BodyType<CreateLineItemRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createLineItem>>,
+  TError,
+  { id: number; data: BodyType<CreateLineItemRequest> },
+  TContext
+> => {
+  const mutationKey = ["createLineItem"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createLineItem>>,
+    { id: number; data: BodyType<CreateLineItemRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return createLineItem(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateLineItemMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createLineItem>>
+>;
+export type CreateLineItemMutationBody = BodyType<CreateLineItemRequest>;
+export type CreateLineItemMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Add a line item to a job (pm/owner only)
+ */
+export const useCreateLineItem = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createLineItem>>,
+    TError,
+    { id: number; data: BodyType<CreateLineItemRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createLineItem>>,
+  TError,
+  { id: number; data: BodyType<CreateLineItemRequest> },
+  TContext
+> => {
+  return useMutation(getCreateLineItemMutationOptions(options));
+};
+
+/**
+ * @summary Import line items from CSV (pm/owner only)
+ */
+export const getImportLineItemsUrl = (id: number) => {
+  return `/api/jobs/${id}/line-items/import`;
+};
+
+export const importLineItems = async (
+  id: number,
+  importLineItemsBody: ImportLineItemsBody,
+  options?: RequestInit,
+): Promise<ImportSummary> => {
+  const formData = new FormData();
+  if (importLineItemsBody.file !== undefined) {
+    formData.append(`file`, importLineItemsBody.file);
+  }
+
+  return customFetch<ImportSummary>(getImportLineItemsUrl(id), {
+    ...options,
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const getImportLineItemsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importLineItems>>,
+    TError,
+    { id: number; data: BodyType<ImportLineItemsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof importLineItems>>,
+  TError,
+  { id: number; data: BodyType<ImportLineItemsBody> },
+  TContext
+> => {
+  const mutationKey = ["importLineItems"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof importLineItems>>,
+    { id: number; data: BodyType<ImportLineItemsBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return importLineItems(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ImportLineItemsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof importLineItems>>
+>;
+export type ImportLineItemsMutationBody = BodyType<ImportLineItemsBody>;
+export type ImportLineItemsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Import line items from CSV (pm/owner only)
+ */
+export const useImportLineItems = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importLineItems>>,
+    TError,
+    { id: number; data: BodyType<ImportLineItemsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof importLineItems>>,
+  TError,
+  { id: number; data: BodyType<ImportLineItemsBody> },
+  TContext
+> => {
+  return useMutation(getImportLineItemsMutationOptions(options));
+};
+
+/**
+ * @summary Update a line item (pm/owner only)
+ */
+export const getUpdateLineItemUrl = (id: number) => {
+  return `/api/line-items/${id}`;
+};
+
+export const updateLineItem = async (
+  id: number,
+  updateLineItemRequest: UpdateLineItemRequest,
+  options?: RequestInit,
+): Promise<LineItem> => {
+  return customFetch<LineItem>(getUpdateLineItemUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateLineItemRequest),
+  });
+};
+
+export const getUpdateLineItemMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateLineItem>>,
+    TError,
+    { id: number; data: BodyType<UpdateLineItemRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateLineItem>>,
+  TError,
+  { id: number; data: BodyType<UpdateLineItemRequest> },
+  TContext
+> => {
+  const mutationKey = ["updateLineItem"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateLineItem>>,
+    { id: number; data: BodyType<UpdateLineItemRequest> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateLineItem(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateLineItemMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateLineItem>>
+>;
+export type UpdateLineItemMutationBody = BodyType<UpdateLineItemRequest>;
+export type UpdateLineItemMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update a line item (pm/owner only)
+ */
+export const useUpdateLineItem = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateLineItem>>,
+    TError,
+    { id: number; data: BodyType<UpdateLineItemRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateLineItem>>,
+  TError,
+  { id: number; data: BodyType<UpdateLineItemRequest> },
+  TContext
+> => {
+  return useMutation(getUpdateLineItemMutationOptions(options));
+};
+
+/**
+ * @summary Create an invite link (pm/owner only)
+ */
+export const getCreateInviteUrl = () => {
+  return `/api/invites`;
+};
+
+export const createInvite = async (
+  createInviteRequest: CreateInviteRequest,
+  options?: RequestInit,
+): Promise<InviteResponse> => {
+  return customFetch<InviteResponse>(getCreateInviteUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createInviteRequest),
+  });
+};
+
+export const getCreateInviteMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createInvite>>,
+    TError,
+    { data: BodyType<CreateInviteRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createInvite>>,
+  TError,
+  { data: BodyType<CreateInviteRequest> },
+  TContext
+> => {
+  const mutationKey = ["createInvite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createInvite>>,
+    { data: BodyType<CreateInviteRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createInvite(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateInviteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createInvite>>
+>;
+export type CreateInviteMutationBody = BodyType<CreateInviteRequest>;
+export type CreateInviteMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create an invite link (pm/owner only)
+ */
+export const useCreateInvite = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createInvite>>,
+    TError,
+    { data: BodyType<CreateInviteRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createInvite>>,
+  TError,
+  { data: BodyType<CreateInviteRequest> },
+  TContext
+> => {
+  return useMutation(getCreateInviteMutationOptions(options));
+};
+
+/**
+ * @summary Get invite context by token (public)
+ */
+export const getGetInviteByTokenUrl = (token: string) => {
+  return `/api/invites/${token}`;
+};
+
+export const getInviteByToken = async (
+  token: string,
+  options?: RequestInit,
+): Promise<InviteContext> => {
+  return customFetch<InviteContext>(getGetInviteByTokenUrl(token), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetInviteByTokenQueryKey = (token: string) => {
+  return [`/api/invites/${token}`] as const;
+};
+
+export const getGetInviteByTokenQueryOptions = <
+  TData = Awaited<ReturnType<typeof getInviteByToken>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  token: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getInviteByToken>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetInviteByTokenQueryKey(token);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getInviteByToken>>
+  > = ({ signal }) => getInviteByToken(token, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!token,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getInviteByToken>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetInviteByTokenQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getInviteByToken>>
+>;
+export type GetInviteByTokenQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get invite context by token (public)
+ */
+
+export function useGetInviteByToken<
+  TData = Awaited<ReturnType<typeof getInviteByToken>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  token: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getInviteByToken>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetInviteByTokenQueryOptions(token, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get all contractors (pm/owner/ops only)
+ */
+export const getGetContractorsUrl = () => {
+  return `/api/contractors`;
+};
+
+export const getContractors = async (
+  options?: RequestInit,
+): Promise<UserInfo[]> => {
+  return customFetch<UserInfo[]>(getGetContractorsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetContractorsQueryKey = () => {
+  return [`/api/contractors`] as const;
+};
+
+export const getGetContractorsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getContractors>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getContractors>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetContractorsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getContractors>>> = ({
+    signal,
+  }) => getContractors({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getContractors>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetContractorsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getContractors>>
+>;
+export type GetContractorsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get all contractors (pm/owner/ops only)
+ */
+
+export function useGetContractors<
+  TData = Awaited<ReturnType<typeof getContractors>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getContractors>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetContractorsQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

@@ -1,9 +1,11 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase } from "lucide-react";
+import { Link, useLocation } from "wouter";
 
 export function Navbar() {
   const { user, logout } = useAuth();
+  const [location] = useLocation();
 
   // Create initials from user's name
   const initials = user?.name
@@ -13,18 +15,34 @@ export function Navbar() {
     .toUpperCase()
     .slice(0, 2) || "U";
 
+  const isContractor = user?.role === "contractor";
+
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md transition-all">
+    <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md transition-all shadow-sm">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         
         {/* Logo & Brand */}
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <HardHat className="h-5 w-5" />
-          </div>
-          <span className="hidden sm:inline-block text-xl font-display font-bold tracking-tight text-foreground">
-            NeumannDraw
-          </span>
+        <div className="flex items-center gap-6">
+          <Link href="/jobs" className="flex items-center gap-2 transition-transform hover:scale-105">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+              <HardHat className="h-5 w-5" />
+            </div>
+            <span className="hidden sm:inline-block text-xl font-display font-bold tracking-tight text-foreground">
+              NeumannDraw
+            </span>
+          </Link>
+
+          {/* Main Navigation */}
+          {user && (
+            <nav className="hidden md:flex gap-1 ml-4">
+              <Link href="/jobs">
+                <Button variant={location.startsWith("/jobs") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                  <Briefcase className="w-4 h-4 mr-2" />
+                  {isContractor ? "My Jobs" : "Jobs"}
+                </Button>
+              </Link>
+            </nav>
+          )}
         </div>
 
         {/* User Info & Actions */}
@@ -32,31 +50,35 @@ export function Navbar() {
           {user && (
             <div className="hidden md:flex items-center gap-3 mr-2">
               <div className="flex flex-col items-end">
-                <span className="text-sm font-semibold leading-none">{user.name}</span>
-                <span className="text-xs text-muted-foreground capitalize mt-1 px-2 py-0.5 rounded-full bg-secondary">
+                <span className="text-sm font-semibold leading-none text-foreground">{user.name}</span>
+                <span className="text-xs text-muted-foreground capitalize mt-1 px-2 py-0.5 rounded-full bg-secondary font-medium">
                   {user.role}
                 </span>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent/10 text-accent font-bold ring-2 ring-background shadow-sm">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold shadow-md">
                 {initials}
               </div>
             </div>
           )}
 
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={logout}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <LogOut className="mr-2 h-4 w-4" />
-            <span className="hidden sm:inline-block">Logout</span>
-          </Button>
+          {user && (
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={logout}
+              className="text-muted-foreground hover:text-foreground hover:bg-destructive/10 hover:text-destructive hover:border-destructive/20 transition-colors"
+            >
+              <LogOut className="sm:mr-2 h-4 w-4" />
+              <span className="hidden sm:inline-block font-medium">Logout</span>
+            </Button>
+          )}
 
-          {/* Mobile Menu Placeholder - just visual for Phase 1 */}
-          <Button variant="ghost" size="icon" className="md:hidden">
-            <Menu className="h-5 w-5" />
-          </Button>
+          {/* Mobile Menu Placeholder - just visual for Phase 2 */}
+          {user && (
+            <Button variant="ghost" size="icon" className="md:hidden">
+              <Menu className="h-5 w-5" />
+            </Button>
+          )}
         </div>
       </div>
     </header>

@@ -1,12 +1,43 @@
 import { Router, type IRouter } from "express";
+import { eq } from "drizzle-orm";
+import { db } from "@workspace/db";
+import { usersTable } from "@workspace/db/schema";
 import healthRouter from "./health.js";
 import authRouter from "./auth.js";
 import jobsRouter from "./jobs.js";
+import lineItemsRouter from "./line-items.js";
+import invitesRouter from "./invites.js";
+import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use("/auth", authRouter);
 router.use("/jobs", jobsRouter);
+router.use("/line-items", lineItemsRouter);
+router.use("/invites", invitesRouter);
+
+// GET /api/contractors — list all contractors (pm/ops/owner only)
+router.get(
+  "/contractors",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (_req, res) => {
+    const contractors = await db
+      .select({
+        id: usersTable.id,
+        name: usersTable.name,
+        username: usersTable.username,
+        email: usersTable.email,
+        role: usersTable.role,
+        companyName: usersTable.companyName,
+        firstPaymentPending: usersTable.firstPaymentPending,
+      })
+      .from(usersTable)
+      .where(eq(usersTable.role, "contractor"));
+
+    res.json(contractors);
+  }
+);
 
 export default router;

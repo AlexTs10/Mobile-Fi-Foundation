@@ -1,0 +1,228 @@
+import { useState } from "react";
+import { useRoute, useLocation } from "wouter";
+import { useInviteContext } from "@/hooks/use-invites";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { HardHat, Building, ArrowRight, Loader2, UploadCloud, AlertCircle } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { motion } from "framer-motion";
+
+export default function ContractorRegister() {
+  const [, params] = useRoute("/register/:token");
+  const token = params?.token || "";
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
+  const { data: invite, isLoading: isInviteLoading, error: inviteError } = useInviteContext(token);
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    name: "",
+    companyName: "",
+    email: "",
+    phone: "",
+    username: "",
+    password: "",
+    achRouting: "",
+    achAccount: "",
+    achAccountType: "checking" as "checking" | "savings"
+  });
+  const [w9File, setW9File] = useState<File | null>(null);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData(prev => ({ ...prev, [e.target.id]: e.target.value }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+
+    try {
+      const data = new FormData();
+      Object.entries(formData).forEach(([key, value]) => {
+        data.append(key, value);
+      });
+      if (w9File) data.append("w9File", w9File);
+
+      const res = await fetch(`/api/auth/register/${token}`, {
+        method: "POST",
+        body: data,
+      });
+
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || "Registration failed");
+      }
+
+      const result = await res.json();
+      localStorage.setItem("neumann_token", result.token);
+      toast({ title: "Registration Successful", description: "Welcome to NeumannDraw!" });
+      window.location.href = "/jobs"; // Force reload to pick up auth context
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+      setIsLoading(false);
+    }
+  };
+
+  if (isInviteLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (inviteError || !invite) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4 text-center">
+        <AlertCircle className="w-16 h-16 text-red-500 mb-4" />
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">Invalid or Expired Invite</h1>
+        <p className="text-slate-500 max-w-md">This invite link is no longer valid. Please request a new invite from the project manager.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 pb-20">
+      <header className="bg-primary text-primary-foreground py-16 px-4 text-center relative overflow-hidden">
+        {/* landing page hero scenic mountain landscape */}
+        <img 
+          src="https://pixabay.com/get/g55e51618d47c3990ae301b839eb4aaf56089b0fe3c28b22763ed8729df3d9d9c6218be02b8e18be5660fdfc5b8aa11a4c6e442b2878c813d56014a04775f7c34_1280.jpg"
+          alt="Construction site"
+          className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-20"
+        />
+        <div className="relative z-10 max-w-3xl mx-auto">
+          <div className="w-16 h-16 bg-white/10 backdrop-blur-md rounded-2xl flex items-center justify-center mx-auto mb-6 border border-white/20">
+            <HardHat className="w-8 h-8" />
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-display font-bold mb-4">Complete Your Profile</h1>
+          <p className="text-lg text-primary-foreground/80">
+            You've been invited to NeumannDraw for <strong>{invite.jobAddress}</strong>
+            {invite.lineItemTrade && <span> to work on <strong>{invite.lineItemTrade}</strong></span>}.
+          </p>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-20">
+        <form onSubmit={handleSubmit}>
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+            
+            {/* Basic Info */}
+            <Card className="border-slate-200 shadow-xl shadow-slate-200/50">
+              <CardHeader className="bg-slate-50/50 border-b">
+                <CardTitle className="text-xl font-display">Personal & Business Info</CardTitle>
+              </CardHeader>
+              <CardContent className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label htmlFor="name">Full Name *</Label>
+                  <Input id="name" value={formData.name} onChange={handleChange} required />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="companyName">Company Name</Label>
+                  <Input id="companyName" value={formData.companyName} onChange={handleChange} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input id="email" type="email" value={formData.email} onChange={handleChange} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="phone">Phone Number</Label>
+                  <Input id="phone" type="tel" value={formData.phone} onChange={handleChange} />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Account Setup */}
+            <Card className="border-slate-200 shadow-xl shadow-slate-200/50">
+              <CardHeader className="bg-slate-50/50 border-b">
+                <CardTitle className="text-xl font-display">Login Credentials</CardTitle>
+                <CardDescription>Setup your username and password for future access.</CardDescription>
+              </CardHeader>
+              <CardContent className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label htmlFor="username">Username *</Label>
+                  <Input id="username" value={formData.username} onChange={handleChange} required />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Password *</Label>
+                  <Input id="password" type="password" value={formData.password} onChange={handleChange} required />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Payment Info */}
+            <Card className="border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
+              <div className="h-1.5 w-full bg-accent" />
+              <CardHeader className="bg-slate-50/50 border-b">
+                <CardTitle className="text-xl font-display">Payment Details (ACH)</CardTitle>
+                <CardDescription>Securely provide routing and account info to receive draw payments.</CardDescription>
+              </CardHeader>
+              <CardContent className="pt-6 space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="achRouting">Routing Number</Label>
+                    <Input id="achRouting" value={formData.achRouting} onChange={handleChange} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="achAccount">Account Number</Label>
+                    <Input id="achAccount" type="password" value={formData.achAccount} onChange={handleChange} />
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <Label>Account Type</Label>
+                  <RadioGroup 
+                    value={formData.achAccountType} 
+                    onValueChange={(val) => setFormData(p => ({ ...p, achAccountType: val as any }))}
+                    className="flex gap-6"
+                  >
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="checking" id="checking" />
+                      <Label htmlFor="checking" className="cursor-pointer">Checking</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="savings" id="savings" />
+                      <Label htmlFor="savings" className="cursor-pointer">Savings</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+
+                <div className="pt-4 border-t border-slate-100">
+                  <Label className="mb-3 block">W-9 Form Upload</Label>
+                  <input 
+                    type="file" 
+                    id="w9" 
+                    className="hidden" 
+                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                    onChange={(e) => setW9File(e.target.files?.[0] || null)}
+                  />
+                  <label 
+                    htmlFor="w9"
+                    className="cursor-pointer flex items-center justify-center gap-3 w-full p-4 border-2 border-dashed border-slate-300 rounded-xl hover:bg-slate-50 hover:border-primary/50 transition-colors"
+                  >
+                    <UploadCloud className="w-5 h-5 text-slate-500" />
+                    <span className="text-sm font-medium text-slate-700">
+                      {w9File ? w9File.name : "Click to upload W-9 form"}
+                    </span>
+                  </label>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Button 
+              type="submit" 
+              className="w-full h-14 text-lg shadow-lg hover:shadow-xl transition-all" 
+              disabled={isLoading}
+            >
+              {isLoading ? <Loader2 className="w-6 h-6 animate-spin mr-2" /> : "Complete Registration"}
+              {!isLoading && <ArrowRight className="w-5 h-5 ml-2" />}
+            </Button>
+          </motion.div>
+        </form>
+      </main>
+    </div>
+  );
+}

@@ -26,6 +26,9 @@ export const usersTable = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   role: roleEnum("role").notNull().default("contractor"),
   firstPaymentPending: boolean("first_payment_pending").notNull().default(true),
+  achRouting: text("ach_routing"),
+  achAccount: text("ach_account"),
+  achAccountType: text("ach_account_type"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
