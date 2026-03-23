@@ -55,7 +55,7 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
   const rejectMut = useRejectDrawRequest();
   const paidMut = usePaidDrawRequest();
   const overrideMut = useOverrideDrawRequest();
-  const [overrideStatus, setOverrideStatus] = useState<Status>("approved");
+  const [overrideStatus, setOverrideStatus] = useState<Status>(dr.status);
 
   const loading = approveMut.isPending || rejectMut.isPending || paidMut.isPending || overrideMut.isPending;
 

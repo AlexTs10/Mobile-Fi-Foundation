@@ -440,8 +440,14 @@ router.patch(
       .where(eq(drawRequestsTable.id, id))
       .returning();
 
-    // If this was the contractor's first payment, clear the flag
-    if (dr.firstPaymentAchAttached) {
+    // If the contractor still has firstPaymentPending set, clear it now
+    const [contractor] = await db
+      .select({ firstPaymentPending: usersTable.firstPaymentPending })
+      .from(usersTable)
+      .where(eq(usersTable.id, dr.submittedByUserId))
+      .limit(1);
+
+    if (contractor?.firstPaymentPending) {
       await db
         .update(usersTable)
         .set({ firstPaymentPending: false })
