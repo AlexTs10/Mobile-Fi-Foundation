@@ -10,6 +10,7 @@ import invitesRouter from "./invites.js";
 import usersRouter from "./users.js";
 import drawRequestsRouter from "./draw-requests.js";
 import changeOrdersRouter from "./change-orders.js";
+import budgetTrackerRouter from "./budget-tracker.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -22,6 +23,7 @@ router.use("/invites", invitesRouter);
 router.use("/users", usersRouter);
 router.use("/draw-requests", drawRequestsRouter);
 router.use("/change-orders", changeOrdersRouter);
+router.use("/budget-tracker", budgetTrackerRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(

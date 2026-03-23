@@ -1,13 +1,12 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
   const { user, logout } = useAuth();
   const [location] = useLocation();
 
-  // Create initials from user's name
   const initials = user?.name
     ?.split(" ")
     .map((n) => n[0])
@@ -17,11 +16,12 @@ export function Navbar() {
 
   const isContractor = user?.role === "contractor";
   const isOwner = user?.role === "owner";
+  const isManager = !isContractor;
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md transition-all shadow-sm">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        
+
         {/* Logo & Brand */}
         <div className="flex items-center gap-6">
           <Link href="/jobs" className="flex items-center gap-2 transition-transform hover:scale-105">
@@ -42,6 +42,7 @@ export function Navbar() {
                   {isContractor ? "My Jobs" : "Jobs"}
                 </Button>
               </Link>
+
               {isContractor && (
                 <Link href="/draw-requests">
                   <Button variant={location.startsWith("/draw-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
@@ -50,12 +51,31 @@ export function Navbar() {
                   </Button>
                 </Link>
               )}
+
               <Link href="/change-orders">
                 <Button variant={location.startsWith("/change-orders") ? "secondary" : "ghost"} size="sm" className="font-medium">
                   <RefreshCw className="w-4 h-4 mr-2" />
                   Change Orders
                 </Button>
               </Link>
+
+              {isManager && (
+                <>
+                  <Link href="/draw-requests">
+                    <Button variant={location.startsWith("/draw-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <FileText className="w-4 h-4 mr-2" />
+                      Draw Requests
+                    </Button>
+                  </Link>
+                  <Link href="/budget-tracker">
+                    <Button variant={location.startsWith("/budget-tracker") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <TrendingUp className="w-4 h-4 mr-2" />
+                      Budget Tracker
+                    </Button>
+                  </Link>
+                </>
+              )}
+
               {isOwner && (
                 <Link href="/team">
                   <Button variant={location.startsWith("/team") ? "secondary" : "ghost"} size="sm" className="font-medium">
@@ -85,9 +105,9 @@ export function Navbar() {
           )}
 
           {user && (
-            <Button 
-              variant="outline" 
-              size="sm" 
+            <Button
+              variant="outline"
+              size="sm"
               onClick={logout}
               className="text-muted-foreground hover:text-foreground hover:bg-destructive/10 hover:text-destructive hover:border-destructive/20 transition-colors"
             >
@@ -96,7 +116,6 @@ export function Navbar() {
             </Button>
           )}
 
-          {/* Mobile Menu Placeholder - just visual for Phase 2 */}
           {user && (
             <Button variant="ghost" size="icon" className="md:hidden">
               <Menu className="h-5 w-5" />

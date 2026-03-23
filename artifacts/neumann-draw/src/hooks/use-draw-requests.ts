@@ -100,6 +100,88 @@ export function useCreateDrawRequest() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+    },
+  });
+}
+
+export function useApproveDrawRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`${BASE}/api/draw-requests/${id}/approve`, {
+        method: "PATCH",
+        headers: getHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to approve");
+      return data as DrawRequest;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+  });
+}
+
+export function useRejectDrawRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`${BASE}/api/draw-requests/${id}/reject`, {
+        method: "PATCH",
+        headers: getHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to reject");
+      return data as DrawRequest;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+  });
+}
+
+export function usePaidDrawRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`${BASE}/api/draw-requests/${id}/paid`, {
+        method: "PATCH",
+        headers: getHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to mark as paid");
+      return data as DrawRequest;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+  });
+}
+
+export function useOverrideDrawRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: number; status: "pending" | "approved" | "rejected" | "paid" }) => {
+      const res = await fetch(`${BASE}/api/draw-requests/${id}/override`, {
+        method: "PATCH",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to override");
+      return data as DrawRequest;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
     },
   });
 }

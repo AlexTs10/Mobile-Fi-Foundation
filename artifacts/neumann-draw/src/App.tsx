@@ -20,9 +20,10 @@ import Team from "@/pages/team";
 import CreateUser from "@/pages/create-user";
 import DrawRequestBuilder from "@/pages/draw-request-builder";
 import DrawRequestReview from "@/pages/draw-request-review";
-import DrawRequestsHistory from "@/pages/draw-requests";
+import DrawRequestsPage from "@/pages/draw-requests";
 import ChangeOrdersList from "@/pages/change-orders";
 import ChangeOrderForm from "@/pages/change-order-form";
+import BudgetTracker from "@/pages/budget-tracker";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -110,9 +111,10 @@ function Router() {
       <Route path="/jobs/:id">{() => <ProtectedRoute component={JobDetail} />}</Route>
       <Route path="/team/new">{() => <ProtectedRoute component={CreateUser} />}</Route>
       <Route path="/team">{() => <ProtectedRoute component={Team} />}</Route>
-      <Route path="/draw-requests">{() => <ProtectedRoute component={DrawRequestsHistory} />}</Route>
+      <Route path="/draw-requests">{() => <ProtectedRoute component={DrawRequestsPage} />}</Route>
       <Route path="/change-orders/new">{() => <ContractorRoute component={ChangeOrderForm} />}</Route>
       <Route path="/change-orders">{() => <ProtectedRoute component={ChangeOrdersList} />}</Route>
+      <Route path="/budget-tracker">{() => <ProtectedRoute component={BudgetTracker} />}</Route>
 
       <Route component={NotFound} />
     </Switch>

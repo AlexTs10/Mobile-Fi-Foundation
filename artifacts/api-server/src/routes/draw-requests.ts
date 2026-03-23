@@ -7,9 +7,18 @@ import {
   changeOrdersTable,
   jobsTable,
   usersTable,
+  auditLogTable,
 } from "@workspace/db/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
+
+interface StatusBody {
+  reason?: string;
+}
+interface OverrideBody {
+  status: "pending" | "approved" | "rejected" | "paid";
+  reason?: string;
+}
 
 const router: IRouter = Router();
 
@@ -319,5 +328,183 @@ router.get("/:id", authenticateToken, async (req, res) => {
 
   res.json({ ...drawRequest, lineItems });
 });
+
+// PATCH /api/draw-requests/:id/approve — pm, ops, owner
+router.patch(
+  "/:id/approve",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    const user = req.user!;
+
+    const [dr] = await db
+      .select()
+      .from(drawRequestsTable)
+      .where(eq(drawRequestsTable.id, id))
+      .limit(1);
+
+    if (!dr) {
+      res.status(404).json({ error: "Draw request not found" });
+      return;
+    }
+
+    if (dr.status !== "pending") {
+      res.status(400).json({ error: "Only pending draw requests can be approved" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(drawRequestsTable)
+      .set({ status: "approved" })
+      .where(eq(drawRequestsTable.id, id))
+      .returning();
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "draw_request_approved",
+      recordType: "draw_request",
+      recordId: id,
+    });
+
+    res.json(updated);
+  }
+);
+
+// PATCH /api/draw-requests/:id/reject — pm, ops, owner
+router.patch(
+  "/:id/reject",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    const user = req.user!;
+    const body: StatusBody = req.body;
+
+    const [dr] = await db
+      .select()
+      .from(drawRequestsTable)
+      .where(eq(drawRequestsTable.id, id))
+      .limit(1);
+
+    if (!dr) {
+      res.status(404).json({ error: "Draw request not found" });
+      return;
+    }
+
+    if (dr.status !== "pending") {
+      res.status(400).json({ error: "Only pending draw requests can be rejected" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(drawRequestsTable)
+      .set({ status: "rejected" })
+      .where(eq(drawRequestsTable.id, id))
+      .returning();
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "draw_request_rejected",
+      recordType: "draw_request",
+      recordId: id,
+    });
+
+    res.json(updated);
+  }
+);
+
+// PATCH /api/draw-requests/:id/paid — owner only
+router.patch(
+  "/:id/paid",
+  authenticateToken,
+  requireRole("owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    const user = req.user!;
+
+    const [dr] = await db
+      .select()
+      .from(drawRequestsTable)
+      .where(eq(drawRequestsTable.id, id))
+      .limit(1);
+
+    if (!dr) {
+      res.status(404).json({ error: "Draw request not found" });
+      return;
+    }
+
+    if (dr.status !== "approved") {
+      res.status(400).json({ error: "Only approved draw requests can be marked as paid" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(drawRequestsTable)
+      .set({ status: "paid" })
+      .where(eq(drawRequestsTable.id, id))
+      .returning();
+
+    // If this was the contractor's first payment, clear the flag
+    if (dr.firstPaymentAchAttached) {
+      await db
+        .update(usersTable)
+        .set({ firstPaymentPending: false })
+        .where(eq(usersTable.id, dr.submittedByUserId));
+    }
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "draw_request_paid",
+      recordType: "draw_request",
+      recordId: id,
+    });
+
+    res.json(updated);
+  }
+);
+
+// PATCH /api/draw-requests/:id/override — owner only
+router.patch(
+  "/:id/override",
+  authenticateToken,
+  requireRole("owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    const user = req.user!;
+    const body: OverrideBody = req.body;
+
+    if (!["pending", "approved", "rejected", "paid"].includes(body.status)) {
+      res.status(400).json({ error: "status must be pending, approved, rejected, or paid" });
+      return;
+    }
+
+    const [dr] = await db
+      .select()
+      .from(drawRequestsTable)
+      .where(eq(drawRequestsTable.id, id))
+      .limit(1);
+
+    if (!dr) {
+      res.status(404).json({ error: "Draw request not found" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(drawRequestsTable)
+      .set({ status: body.status })
+      .where(eq(drawRequestsTable.id, id))
+      .returning();
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "draw_request_overridden",
+      recordType: "draw_request",
+      recordId: id,
+    });
+
+    res.json(updated);
+  }
+);
 
 export default router;
