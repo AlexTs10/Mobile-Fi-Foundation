@@ -61,6 +61,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Login} />
+      <Route path="/register" component={ContractorRegister} />
       <Route path="/register/:token" component={ContractorRegister} />
       
       {/* Protected Routes */}

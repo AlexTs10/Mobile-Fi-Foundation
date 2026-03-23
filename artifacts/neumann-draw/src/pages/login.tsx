@@ -164,8 +164,11 @@ export default function Login() {
             </CardContent>
           </Card>
 
-          <p className="text-center text-sm text-muted-foreground mt-8">
-            Phase 1 • Secure Portal
+          <p className="text-center text-sm text-muted-foreground mt-6">
+            Contractor?{" "}
+            <a href="/register" className="text-primary font-medium hover:underline">
+              Register with your invite
+            </a>
           </p>
         </motion.div>
       </div>

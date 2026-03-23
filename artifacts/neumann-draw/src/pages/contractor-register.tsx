@@ -6,15 +6,82 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { HardHat, Building, ArrowRight, Loader2, UploadCloud, AlertCircle } from "lucide-react";
+import { HardHat, ArrowRight, Loader2, UploadCloud, AlertCircle, Link2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function TokenEntry() {
+  const [, setLocation] = useLocation();
+  const [value, setValue] = useState("");
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    // Accept either a full URL (extract last path segment) or a bare token
+    const token = trimmed.includes("/") ? trimmed.split("/").filter(Boolean).pop()! : trimmed;
+    setLocation(`/register/${token}`);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
+      <div className="w-full max-w-md">
+        <div className="flex flex-col items-center mb-8 text-center">
+          <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center mb-4 shadow-lg">
+            <HardHat className="w-8 h-8 text-primary-foreground" />
+          </div>
+          <h1 className="text-2xl font-display font-bold text-slate-900">Contractor Registration</h1>
+          <p className="mt-2 text-slate-500 text-sm max-w-xs">
+            Paste your invite link or token below to create your account.
+          </p>
+        </div>
+
+        <Card className="border-slate-200 shadow-xl">
+          <CardContent className="pt-6">
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="invite-token">Invite Link or Token</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="invite-token"
+                    placeholder="Paste your invite link here…"
+                    value={value}
+                    onChange={e => setValue(e.target.value)}
+                    autoFocus
+                    className="flex-1"
+                  />
+                  <Button type="submit" disabled={!value.trim()}>
+                    <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+              <p className="text-xs text-slate-400 flex items-start gap-1.5">
+                <Link2 className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                Your project manager will send you the link via email or text.
+              </p>
+            </form>
+          </CardContent>
+        </Card>
+
+        <p className="text-center text-sm text-slate-500 mt-6">
+          Already have an account?{" "}
+          <a href="/" className="text-primary font-medium hover:underline">Sign in</a>
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export default function ContractorRegister() {
   const [, params] = useRoute("/register/:token");
   const token = params?.token || "";
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+
+  // No token in URL — show token-entry screen
+  if (!token) return <TokenEntry />;
 
   const { data: invite, isLoading: isInviteLoading, error: inviteError } = useInviteContext(token);
 
@@ -47,7 +114,7 @@ export default function ContractorRegister() {
       });
       if (w9File) data.append("w9File", w9File);
 
-      const res = await fetch(`/api/auth/register/${token}`, {
+      const res = await fetch(`${BASE}/api/auth/register/${token}`, {
         method: "POST",
         body: data,
       });
