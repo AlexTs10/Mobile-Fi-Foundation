@@ -12,6 +12,10 @@ import {
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
+interface RejectBody {
+  reason?: string;
+}
+
 interface OverrideBody {
   status: "pending" | "approved" | "rejected" | "paid";
 }
@@ -375,6 +379,8 @@ router.patch(
   async (req, res) => {
     const id = parseInt(req.params.id);
     const user = req.user!;
+    const body: RejectBody = req.body;
+    const reason = body.reason?.trim() || null;
 
     const [dr] = await db
       .select()
@@ -400,12 +406,12 @@ router.patch(
 
     await db.insert(auditLogTable).values({
       userId: user.id,
-      action: "draw_request_rejected",
+      action: reason ? `draw_request_rejected: ${reason}` : "draw_request_rejected",
       recordType: "draw_request",
       recordId: id,
     });
 
-    res.json(updated);
+    res.json({ ...updated, reason });
   }
 );
 

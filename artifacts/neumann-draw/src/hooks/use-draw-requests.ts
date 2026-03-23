@@ -128,10 +128,11 @@ export function useApproveDrawRequest() {
 export function useRejectDrawRequest() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: number) => {
+    mutationFn: async ({ id, reason }: { id: number; reason?: string }) => {
       const res = await fetch(`${BASE}/api/draw-requests/${id}/reject`, {
         method: "PATCH",
-        headers: getHeaders(),
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to reject");

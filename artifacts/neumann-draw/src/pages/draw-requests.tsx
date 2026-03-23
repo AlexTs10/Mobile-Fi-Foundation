@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Textarea } from "@/components/ui/textarea";
 import {
   useDrawRequests,
   useApproveDrawRequest,
@@ -56,6 +57,7 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
   const paidMut = usePaidDrawRequest();
   const overrideMut = useOverrideDrawRequest();
   const [overrideStatus, setOverrideStatus] = useState<Status>(dr.status);
+  const [rejectReason, setRejectReason] = useState("");
 
   const loading = approveMut.isPending || rejectMut.isPending || paidMut.isPending || overrideMut.isPending;
 
@@ -66,8 +68,9 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
   };
 
   const handleReject = async () => {
-    await rejectMut.mutateAsync(dr.id);
+    await rejectMut.mutateAsync({ id: dr.id, reason: rejectReason.trim() || undefined });
     toast({ title: "Draw request rejected", description: "The request has been rejected." });
+    setRejectReason("");
     onClose();
   };
 
@@ -113,7 +116,7 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
       </Dialog>
 
       {/* Reject */}
-      <Dialog open={open === "reject"} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <Dialog open={open === "reject"} onOpenChange={(v) => { if (!v) { setRejectReason(""); onClose(); } }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Reject Draw Request</DialogTitle>
@@ -122,12 +125,24 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
             <p><span className="font-semibold text-slate-800">Job:</span> {dr.jobAddress}</p>
             <p><span className="font-semibold text-slate-800">Contractor:</span> {dr.contractorName}</p>
             <p><span className="font-semibold text-slate-800">Amount:</span> {formatMoney(dr.totalAmount)}</p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                Reason <span className="text-slate-400 font-normal normal-case">(optional)</span>
+              </label>
+              <Textarea
+                placeholder="Briefly explain why this request is being rejected…"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                rows={3}
+                className="text-sm"
+              />
+            </div>
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs">
               Rejecting will not affect drawn totals. The contractor can submit a new request.
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setRejectReason(""); onClose(); }} disabled={loading}>Cancel</Button>
             <Button variant="destructive" onClick={handleReject} disabled={loading}>
               {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <XCircle className="w-4 h-4 mr-2" />}
               Confirm Reject
