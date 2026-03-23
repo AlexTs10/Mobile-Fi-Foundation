@@ -204,8 +204,9 @@ export default function JobDetail() {
     );
   }
 
-  // Render a leaf line item row (solo or child)
+  // Render a leaf line item row (solo root or child)
   function LeafRow({ item, isChild = false }: { item: LineItemWithChildren; isChild?: boolean }) {
+    const isRoot = item.parentLineItemId === null;
     return (
       <tr className="hover:bg-slate-50/80 transition-colors group">
         <td className={`py-4 align-top ${isChild ? "pl-10 pr-6" : "px-6"}`}>
@@ -224,7 +225,18 @@ export default function JobDetail() {
           {formatMoney(item.totalBudgeted)}
         </td>
         <td className="px-6 py-4 align-top">
-          <AssigneeCell item={item} />
+          <div className="flex flex-col gap-2">
+            <AssigneeCell item={item} />
+            {isPrivileged && isRoot && !isChild && (
+              <Link
+                href={`/jobs/${job.id}/line-items/new?parentLineItemId=${item.id}&parentTrade=${encodeURIComponent(item.trade)}`}
+              >
+                <Button size="sm" variant="ghost" className="h-7 text-xs text-slate-400 hover:text-primary hover:bg-primary/5 px-2">
+                  <Plus className="w-3 h-3 mr-1" /> Add Sub-item
+                </Button>
+              </Link>
+            )}
+          </div>
         </td>
       </tr>
     );

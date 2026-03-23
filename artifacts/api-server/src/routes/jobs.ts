@@ -259,6 +259,15 @@ router.get("/:id", authenticateToken, async (req, res) => {
     }
   }
 
+  // Zero budget fields on parent items so API contract is clear: only leaf items own budget
+  for (const item of rootItems) {
+    if (item.children.length > 0) {
+      item.totalBudgeted = "0";
+      item.quantity = "0";
+      item.pricePerUnit = "0";
+    }
+  }
+
   res.json({ ...job, lineItems: rootItems });
 });
 
