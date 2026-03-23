@@ -1,0 +1,211 @@
+PHASE 5 — Budget Tracker
+
+Phase 1, 2, 3, and 4 are already built. Do not rebuild anything existing. No Asana, no webhooks, no external integrations. This phase is purely internal UI and data.
+
+WHAT THIS PHASE BUILDS
+
+Full budget tracker view for PM, ops, and owner
+Job-level and portfolio-level budget summaries
+Manual status updates for draw requests and change orders inside the app
+Paid marking for draw requests
+Flags for over budget and high draw percentage
+
+
+BACKEND — NEW ENDPOINTS
+Budget Tracker
+GET /api/budget-tracker
+
+PM, ops, owner only
+Returns all jobs with per job:
+
+Job address and status
+Per line item:
+
+Trade, description, assigned contractor name or placeholder
+total_budgeted
+approved_change_order_total
+total_authorized
+total_drawn
+remaining
+percent_drawn
+
+
+Job level totals row:
+
+Sum of total_budgeted
+Sum of approved_change_order_total
+Sum of total_authorized
+Sum of total_drawn
+Sum of remaining
+Overall percent_drawn
+
+
+
+
+Portfolio level totals at the very bottom:
+
+Same fields summed across all jobs
+
+
+
+GET /api/budget-tracker/:job_id
+
+PM, ops, owner only
+Same structure as above but for a single job only
+
+Draw Request Status Management
+PATCH /api/draw-requests/:id/approve
+
+PM, ops, owner only
+Updates status to approved
+Logs to audit_log
+
+PATCH /api/draw-requests/:id/reject
+
+PM, ops, owner only
+Body: reason (optional)
+Updates status to rejected
+Reverses total_drawn on affected line items
+Logs to audit_log
+
+PATCH /api/draw-requests/:id/paid
+
+Owner only
+Updates status to paid
+Flips contractor's first_payment_pending to false if currently true
+Logs to audit_log: user_id, action = "draw_request_marked_paid", record_type = "draw_request", record_id, timestamp
+
+PATCH /api/draw-requests/:id/override
+
+Owner only
+Body: status (pending | approved | rejected | paid), reason (optional)
+Can reverse any status in any direction
+Recalculates total_drawn on affected line items accordingly
+Logs to audit_log
+
+
+FRONTEND — NEW SCREENS
+Budget Tracker screen (PM, ops, owner)
+Add "Budget Tracker" to PM, ops, and owner navbar.
+Top of screen:
+
+Portfolio summary bar showing across all jobs:
+
+Total budgeted
+Total authorized (with change orders)
+Total drawn
+Total remaining
+Overall percent drawn as a progress bar
+
+
+
+Below portfolio summary:
+
+One collapsible section per job
+Job header row shows:
+
+Property address
+Job status badge
+Total budgeted, total authorized, total drawn, remaining, percent drawn
+Expand/collapse toggle
+
+
+Expanded job shows line item table with columns:
+
+Trade
+Contractor (name or placeholder in gray italics)
+Original budget
+Change orders
+Total authorized
+Drawn to date
+Remaining
+% drawn as a visual progress bar
+
+
+Job totals row at bottom of each expanded job in bold
+Flags:
+
+Any line item where remaining < 0: entire row highlighted red
+Any line item where percent_drawn >= 80% but not over: row highlighted yellow
+Any job where total_drawn > total_authorized: job header highlighted red
+Any job where percent_drawn >= 80%: job header highlighted yellow
+
+
+
+Draw Request Management screen (PM, ops, owner)
+Add "Draw Requests" to PM, ops, and owner navbar.
+Filter tabs at top: All | Pending | Approved | Rejected | Paid
+Default view: Pending tab
+Per draw request show:
+
+Job address
+Contractor name and company name
+Date submitted
+Total amount
+Status badge
+Work completed description
+Expand to see line item breakdown: trade, percent requested, dollar amount
+
+On pending records (PM, ops, owner):
+
+"Approve" button (green)
+"Reject" button (red)
+
+Approve modal:
+
+Shows full request summary
+Confirm Approve button
+Cancel button
+On approval: status updates to approved, total_drawn updates on all affected line items
+
+Reject modal:
+
+Optional reason text field
+Confirm Reject button
+On rejection: status updates to rejected, total_drawn does not change
+
+On approved records (owner only):
+
+"Mark as Paid" button
+Confirm modal: shows contractor name, company, total amount
+On confirmation: status updates to paid, first_payment_pending flips to false if applicable
+
+Owner only on any record:
+
+"Override" button
+Override modal: status dropdown (pending | approved | rejected | paid), optional reason
+On override: recalculates total_drawn correctly for the new status
+Logs to audit_log
+
+Updated Contractor Draw Request History
+Update existing contractor draw request history screen from Phase 3:
+
+Add paid status badge (blue) to existing pending | approved | rejected badges
+No other changes to contractor screens
+
+
+VERIFICATION
+When Phase 5 is complete the following should work:
+Budget tracker:
+
+Judson logs in, navigates to Budget Tracker
+Sees portfolio summary bar with correct totals across both jobs
+Both jobs appear as collapsible sections
+Expanding a job shows all line items with correct budget math
+Line items with no draws show 0 drawn and full remaining
+Any line item at or over 80% drawn is highlighted yellow
+Any line item over 100% drawn is highlighted red
+Job header totals match the sum of their line items
+
+Draw request management:
+
+Judson sees all pending draw requests from Phase 3 testing
+Judson approves a draw request — total_drawn updates on affected line items immediately
+Budget tracker reflects the updated drawn amount
+Judson rejects a draw request — total_drawn does not change
+Ethan marks an approved draw request as paid — status updates to paid
+If contractor had first_payment_pending = true it flips to false
+Ethan overrides a rejected draw request to approved — total_drawn updates correctly
+All actions log to audit_log
+Contractor logs in and sees paid badge on their completed draw request
+
