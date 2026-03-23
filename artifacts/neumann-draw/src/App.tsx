@@ -82,6 +82,35 @@ const ContractorRoute = ({ component: Component }: { component: React.ComponentT
   return <Component />;
 };
 
+// Manager-only Route Wrapper (pm/ops/owner) — redirects contractors to /jobs
+const ManagerRoute = ({ component: Component }: { component: React.ComponentType }) => {
+  const { user, isLoading } = useAuth();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (!isLoading) {
+      if (!user) {
+        setLocation("/");
+      } else if (user.role === "contractor") {
+        setLocation("/jobs");
+      }
+    }
+  }, [user, isLoading, setLocation]);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-50">
+        <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
+        <p className="text-muted-foreground font-medium animate-pulse">Authenticating session...</p>
+      </div>
+    );
+  }
+
+  if (!user || user.role === "contractor") return null;
+
+  return <Component />;
+};
+
 function Router() {
   const { user, isLoading } = useAuth();
   const [, setLocation] = useLocation();
@@ -114,7 +143,7 @@ function Router() {
       <Route path="/draw-requests">{() => <ProtectedRoute component={DrawRequestsPage} />}</Route>
       <Route path="/change-orders/new">{() => <ContractorRoute component={ChangeOrderForm} />}</Route>
       <Route path="/change-orders">{() => <ProtectedRoute component={ChangeOrdersList} />}</Route>
-      <Route path="/budget-tracker">{() => <ProtectedRoute component={BudgetTracker} />}</Route>
+      <Route path="/budget-tracker">{() => <ManagerRoute component={BudgetTracker} />}</Route>
 
       <Route component={NotFound} />
     </Switch>
