@@ -250,9 +250,11 @@ router.get("/:id", authenticateToken, async (req, res) => {
   const rootItems: (typeof allLineItems[number] & { children: typeof allLineItems })[] = [];
 
   for (const li of allLineItems) {
-    if (li.parentLineItemId !== null && itemMap.has(li.parentLineItemId)) {
-      itemMap.get(li.parentLineItemId)!.children.push(li);
-    } else if (li.parentLineItemId === null) {
+    const hasParentInMap = li.parentLineItemId !== null && itemMap.has(li.parentLineItemId);
+    if (hasParentInMap) {
+      itemMap.get(li.parentLineItemId!)!.children.push(li);
+    } else {
+      // No parent, or parent was filtered out (e.g. contractor not assigned to it) — treat as root
       rootItems.push(itemMap.get(li.id)!);
     }
   }
@@ -281,15 +283,6 @@ router.post(
     if (!trade || !description || quantity == null || !unit || pricePerUnit == null) {
       res.status(400).json({ error: "Missing required fields" });
       return;
-    }
-
-    // Parent line items (category containers) don't need an assignee/placeholder
-    const isChildItem = parentLineItemId != null;
-
-    if (!isChildItem) {
-      // Top-level items: assignee or placeholder required
-      // (unless they will become a parent of sub-items — in that case they still need one initially,
-      //  but we relax this if they have no budget either way)
     }
 
     if (!assignedToUserId && !placeholderName) {

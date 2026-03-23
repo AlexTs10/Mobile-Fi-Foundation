@@ -3,7 +3,7 @@ import { useBudgetTracker, type BudgetJob, type BudgetLineItem, type BudgetTotal
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Loader2, ChevronDown, ChevronUp, TrendingUp, AlertTriangle, CheckCircle2, ChevronRight, GitBranch } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -286,27 +286,23 @@ function JobCard({ job }: { job: BudgetJob }) {
           </div>
         </button>
 
-        <AnimatePresence>
-          {expanded && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="overflow-hidden"
-            >
-              <div className="border-t border-slate-100">
-                {job.lineItems.length === 0 ? (
-                  <div className="px-5 py-6 text-sm text-slate-400 text-center">No line items on this job yet.</div>
-                ) : (
-                  job.lineItems.map((li, i) => (
-                    <LineItemRow key={li.id} li={li} isLast={i === job.lineItems.length - 1} />
-                  ))
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div
+          className={`grid overflow-hidden transition-[grid-template-rows] duration-200 ${
+            expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+          }`}
+        >
+          <div className="min-h-0">
+            <div className="border-t border-slate-100">
+              {job.lineItems.length === 0 ? (
+                <div className="px-5 py-6 text-sm text-slate-400 text-center">No line items on this job yet.</div>
+              ) : (
+                job.lineItems.map((li, i) => (
+                  <LineItemRow key={li.id} li={li} isLast={i === job.lineItems.length - 1} />
+                ))
+              )}
+            </div>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );

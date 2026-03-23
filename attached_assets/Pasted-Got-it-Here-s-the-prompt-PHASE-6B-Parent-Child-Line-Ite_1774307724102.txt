@@ -1,0 +1,188 @@
+Got it. Here's the prompt:
+
+PHASE 6B — Parent/Child Line Item Structure
+
+Phases 1 through 6 are already built. Do not rebuild anything existing. This phase adds parent/child grouping to line items only. No external integrations.
+
+WHAT THIS PHASE BUILDS
+
+Line items can be designated as a parent (grouping label only, no budget) or a child (has budget, assigned contractor, requestable)
+Parents are always just grouping labels — they never have a budget, a contractor assignment, or a draw request
+Budget always lives on children
+Children always belong to a parent
+Contractor assignment lives on children — two children under the same parent can be assigned to different contractors
+Draw requests are always against children only
+All existing budget math, variance tracking, and SOW gap reporting works off children only
+
+
+DATABASE UPDATES
+Update line_items table:
+
+Add parent_id (integer, nullable, foreign key to line_items.id)
+Add is_parent (boolean, default false)
+For parent records: assigned_to_user_id, total_budgeted, quantity, unit, price_per_unit, original_quoted_amount are all null — enforce this at the API level
+For child records: parent_id is required, all budget fields required
+
+
+BACKEND UPDATES
+Line Item Creation
+Update POST /api/jobs/:id/line-items:
+
+Add is_parent field to request body
+If is_parent = true:
+
+Do not accept: assigned_to_user_id, total_budgeted, quantity, unit, price_per_unit
+If any of these are present reject with clear error: "Parent line items are grouping labels only and cannot have a budget or contractor assignment"
+Create parent record with is_parent = true, parent_id = null
+
+
+If is_parent = false (child):
+
+Require parent_id — reject with clear error if missing: "All line items must belong to a parent group"
+Validate parent_id exists and belongs to the same job
+Validate parent record has is_parent = true
+Require assigned_to_user_id or placeholder_name
+Require quantity, unit, price_per_unit
+Auto-calculate total_budgeted = quantity × price_per_unit
+
+
+
+Update GET /api/jobs/:id/line-items:
+
+Return line items structured as grouped array:
+
+Each parent contains a children array of its child line items
+Sort parents by created_at
+Sort children within each parent by created_at
+
+
+Contractor view: return only parents that have at least one child assigned to them, and within each parent only their assigned children
+
+Update GET /api/jobs/:id/line-items/budget:
+
+All budget calculations run on children only
+Parent rows show aggregated totals: sum of children's total_budgeted, total_authorized, total_drawn, remaining
+Never block or calculate draw eligibility at the parent level
+
+Draw Request Validation
+Update POST /api/draw-requests:
+
+Reject any request where line_item_id is a parent: "Draw requests must be against a specific line item, not a trade group"
+
+Missing Line Item Requests
+Update POST /api/missing-line-item-requests:
+
+Add parent_id field — required
+Validate parent exists and belongs to the job
+On approval: created line item is assigned to that parent
+
+CSV Import
+Update POST /api/jobs/:id/line-items/import:
+
+Updated CSV format adds two columns: is_parent (true/false) and parent_trade
+Processing order:
+
+First pass: create all rows where is_parent = true
+Second pass: create all rows where is_parent = false, match parent_trade to created parent by trade name
+If parent_trade on a child does not match any created parent: flag that row as an error in the import summary, do not create it
+
+
+Return import summary: X parents created, X children created, X errors with row numbers and reasons
+Update sample CSV template to reflect new columns with example data
+
+
+FRONTEND UPDATES
+PM — Job Detail Screen
+Update line item display on job detail screen:
+
+Group line items by parent
+Each parent shows as a section header row: trade name, total budgeted (sum of children), expand/collapse toggle
+Children show indented beneath their parent: description, contractor name or placeholder, total budgeted, Post-SOW badge if applicable
+"Add Line Item" button now has two options:
+
+"Add Trade Group" — creates a parent
+"Add Line Item" — creates a child, must select which parent to nest it under
+
+
+
+Add Trade Group form:
+
+Single field: trade name
+Save button
+On success: new parent group appears on job detail, empty, ready for children to be added
+
+Add Line Item form (child):
+
+First field: Select trade group — dropdown of existing parents on this job
+Then: description, quantity, unit, price per unit (auto-calculates total), assign contractor or placeholder
+Save button
+
+PM — CSV Import
+Update CSV import screen:
+
+Updated sample template includes is_parent and parent_trade columns
+Import summary shows: parents created, children created, errors with row-level detail
+
+Contractor — Job Line Items Screen
+Update contractor line items screen:
+
+Group their line items by parent trade name
+Parent shows as a non-tappable section header with the trade name
+Only their assigned children show beneath it
+If a parent has two children assigned to different contractors, each contractor only sees their own child under that parent header
+Budget data (authorized, drawn, remaining) shows on children only
+Parent header shows aggregated total of their children only
+
+Contractor — Draw Request Builder
+Update draw request builder:
+
+Same grouping — parent as section header, children as requestable items
+Percentage selector and change order button appear on children only
+Parent header shows running subtotal of selected children as contractor selects percentages
+
+Budget Tracker Updates
+Update budget tracker line item display:
+
+Parent row: trade name, aggregated totals across all children, no contractor column
+Child rows: indented, description, contractor name, all budget columns, progress bar
+Variance and SOW gap calculations unchanged — still run on children only
+Parent rows are not flagged for over budget — only child rows are flagged
+
+SOW Report and Variance
+No structural changes needed — variance and missing line item tracking already operates on children. Just ensure parent trade name is included as a column in the CSV export for grouping context.
+
+VERIFICATION
+When Phase 6B is complete the following should work:
+SOW building:
+
+Judson creates a new job
+Adds a "Plumbing" trade group (parent)
+Adds "Rough plumbing" as a child under Plumbing, assigns to Marcus, $3,200
+Adds "Finish plumbing" as a child under Plumbing, assigns to Derek, $2,200
+Job detail shows Plumbing as a header with both children indented beneath it
+Plumbing header shows $5,400 as aggregated total
+Attempting to add a child without selecting a parent is rejected with clear error
+Attempting to add a budget to a parent is rejected with clear error
+
+Contractor view:
+
+Marcus logs in, sees Plumbing as a section header with only Rough plumbing beneath it
+Derek logs in, sees Plumbing as a section header with only Finish plumbing beneath it
+Neither sees the other's line item
+
+Draw requests:
+
+Marcus submits a draw request against Rough plumbing — works correctly
+Attempting to submit against a parent group is rejected
+
+CSV import:
+
+CSV with correct parent/child structure imports cleanly
+Child row with unmatched parent_trade is flagged as an error and not created
+Import summary shows correct counts and errors
+
+Budget tracker:
+
+Plumbing parent row shows $5,400 total authorized, aggregated drawn and remaining
+Rough plumbing and Finish plumbing show as indented child rows with individual budget data
+Only child rows get flagged yellow or red, never parent rows
