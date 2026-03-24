@@ -1276,6 +1276,9 @@ function VendorPaymentsSection() {
   const [filter, setFilter] = useState<VendorFilterStatus>("pending");
   const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
   const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
+  const [guestLinkOpen, setGuestLinkOpen] = useState(false);
+  const [guestLink, setGuestLink] = useState("");
+  const [guestLinkInput, setGuestLinkInput] = useState("");
   const createGuestRequestLink = useCreateGuestRequestLink();
   const { data: requests, isLoading } = useVendorPaymentRequests(filter);
   const pendingCount = requests?.filter((r) => r.status === "pending").length ?? 0;
@@ -1302,13 +1305,7 @@ function VendorPaymentsSection() {
           <div className="flex justify-end mb-4">
             <Button
               variant="outline"
-              onClick={async () => {
-                const value = window.prompt("Enter the job ID for this guest link");
-                const jobId = Number(value);
-                if (!Number.isInteger(jobId) || jobId <= 0) return;
-                const result = await createGuestRequestLink.mutateAsync({ jobId });
-                await navigator.clipboard.writeText(result.link);
-              }}
+              onClick={() => setGuestLinkOpen(true)}
               disabled={createGuestRequestLink.isPending}
             >
               {createGuestRequestLink.isPending ? "Creating Link…" : "Get Guest Request Link"}
@@ -1346,6 +1343,33 @@ function VendorPaymentsSection() {
 
       {approvingVpr && <VendorApproveModal vpr={approvingVpr} onClose={() => setApprovingVpr(null)} />}
       {rejectingVpr && <VendorRejectModal vpr={rejectingVpr} onClose={() => setRejectingVpr(null)} />}
+      <Dialog open={guestLinkOpen} onOpenChange={(open) => {
+        setGuestLinkOpen(open);
+        if (!open) {
+          setGuestLink("");
+          setGuestLinkInput("");
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Guest request link</DialogTitle>
+            <DialogDescription>Paste the guest request URL here, then copy it to send to guests.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input value={guestLinkInput} onChange={(e) => setGuestLinkInput(e.target.value)} placeholder="Paste or enter the guest request link" />
+            <Button
+              onClick={async () => {
+                await navigator.clipboard.writeText(guestLinkInput);
+                setGuestLink(guestLinkInput);
+              }}
+              disabled={!guestLinkInput}
+            >
+              Copy Link
+            </Button>
+            {guestLink && <p className="text-xs text-emerald-600">Link copied to clipboard.</p>}
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
