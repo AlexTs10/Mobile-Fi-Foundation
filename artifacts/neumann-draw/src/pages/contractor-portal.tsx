@@ -176,13 +176,15 @@ export default function ContractorPortal() {
     if (payDescription.trim().length < 20) { setError("Description must be at least 20 characters"); return; }
     const amount = parseFloat(payAmount);
     if (isNaN(amount) || amount <= 0) { setError("Please enter a valid amount"); return; }
-    const formData = new FormData();
-    formData.append("job_address", payJobId.trim());
-    formData.append("description", payDescription.trim());
-    formData.append("amount_requested", amount.toFixed(2));
-    if (payInvoice) formData.append("invoice", payInvoice);
     try {
-      await submitRequest.mutateAsync(formData);
+      await submitRequest.mutateAsync(() => {
+        const formData = new FormData();
+        formData.append("job_address", payJobId.trim());
+        formData.append("description", payDescription.trim());
+        formData.append("amount_requested", amount.toFixed(2));
+        if (payInvoice) formData.append("invoice", payInvoice);
+        return formData;
+      } as never);
       setStep("success");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Submission failed");

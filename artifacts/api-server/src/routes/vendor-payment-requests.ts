@@ -52,18 +52,20 @@ router.post(
     const user = req.user!;
     const { job_address, job_id, description, amount_requested } = req.body;
     const jobAddress = String(job_address ?? job_id ?? "").trim();
+    const descriptionText = String(description ?? "").trim();
+    const amountText = String(amount_requested ?? "").trim();
 
-    if (!jobAddress || !description || !amount_requested) {
+    if (!jobAddress || !descriptionText || !amountText) {
       res.status(400).json({ error: "job_address, description, and amount_requested are required" });
       return;
     }
 
-    if (description.trim().length < 20) {
+    if (descriptionText.length < 20) {
       res.status(400).json({ error: "Description must be at least 20 characters" });
       return;
     }
 
-    const amount = parseFloat(String(amount_requested));
+    const amount = parseFloat(amountText);
     if (isNaN(amount) || amount <= 0) {
       res.status(400).json({ error: "amount_requested must be a positive number" });
       return;
@@ -79,7 +81,7 @@ router.post(
         jobId: null,
         jobAddress,
         lineItemId: null,
-        description: description.trim(),
+        description: descriptionText,
         amountRequested: amount.toFixed(2),
         invoicePath,
         status: "pending",
