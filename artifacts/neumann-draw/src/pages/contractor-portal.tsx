@@ -6,7 +6,6 @@ import {
   usePortalRegister,
   usePortalLogin,
   useSubmitContractorPaymentRequest,
-  usePublicJobs,
 } from "@/hooks/use-vendor-payments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,7 +80,6 @@ export default function ContractorPortal() {
   const registerPortal = usePortalRegister();
   const loginPortal = usePortalLogin();
   const submitRequest = useSubmitContractorPaymentRequest();
-  const { data: jobs } = usePublicJobs();
 
   // If already authenticated as contractor, jump to payment form
   useEffect(() => {
@@ -190,8 +188,6 @@ export default function ContractorPortal() {
       setError(e instanceof Error ? e.message : "Submission failed");
     }
   }
-
-  const selectedJob = jobs?.find((j) => String(j.id) === payJobId);
 
   if (authLoading) {
     return (
@@ -380,17 +376,18 @@ export default function ContractorPortal() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label>Job <span className="text-red-500">*</span></Label>
-                    <Select value={payJobId} onValueChange={setPayJobId}>
-                      <SelectTrigger className="h-11">
-                        <SelectValue placeholder="Select the job you worked on" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {jobs?.map((j) => (
-                          <SelectItem key={j.id} value={String(j.id)}>{j.address}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Label htmlFor="pay-job-id">Job ID <span className="text-red-500">*</span></Label>
+                    <Input
+                      id="pay-job-id"
+                      value={payJobId}
+                      onChange={(e) => setPayJobId(e.target.value.replace(/[^0-9]/g, ""))}
+                      placeholder="Enter the job ID"
+                      inputMode="numeric"
+                      className="h-11"
+                    />
+                    <p className="text-xs text-slate-400">
+                      Enter the job ID provided by Neumann Homes.
+                    </p>
                   </div>
 
                   <div className="space-y-1.5">
@@ -471,7 +468,7 @@ export default function ContractorPortal() {
                   <div className="bg-slate-50 rounded-xl p-4 space-y-3">
                     <div>
                       <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Job</p>
-                      <p className="text-sm text-slate-900 mt-0.5">{selectedJob?.address ?? `Job #${payJobId}`}</p>
+                      <p className="text-sm text-slate-900 mt-0.5">{`Job #${payJobId}`}</p>
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Amount</p>
