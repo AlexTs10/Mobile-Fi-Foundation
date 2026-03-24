@@ -226,18 +226,22 @@ router.get("/vendors/list", authenticateToken, requireRole("pm", "ops", "owner")
 });
 
 // POST /api/vendor-payment-requests/guest-link — create a shareable guest request link
+// jobId is optional — if provided the link pre-selects that job on the guest form
 router.post("/guest-link", authenticateToken, requireRole("pm", "ops", "owner"), async (req, res) => {
-  const jobId = Number(req.body.jobId);
-  if (!Number.isInteger(jobId) || jobId <= 0) {
+  const rawJobId = req.body.jobId;
+  const jobId = rawJobId !== undefined && rawJobId !== null && rawJobId !== "" ? Number(rawJobId) : null;
+
+  if (jobId !== null && (!Number.isInteger(jobId) || jobId <= 0)) {
     res.status(400).json({ error: "Invalid jobId" });
     return;
   }
 
   const token = crypto.randomUUID();
-  guestRequestTokens.set(token, { jobId, createdAt: Date.now() });
+  guestRequestTokens.set(token, { jobId: jobId ?? 0, createdAt: Date.now() });
 
   const baseUrl = `${req.protocol}://${req.get("host")}`;
-  res.json({ link: `${baseUrl}/vendor-pay?token=${token}`, token });
+  const jobParam = jobId ? `&job_id=${jobId}` : "";
+  res.json({ link: `${baseUrl}/vendor-pay?token=${token}${jobParam}`, token });
 });
 
 // GET /api/vendor-payment-requests/:id

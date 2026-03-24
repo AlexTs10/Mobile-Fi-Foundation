@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,7 +37,12 @@ export default function VendorPay() {
   const [achAccountType, setAchAccountType] = useState<"checking" | "savings" | "">("");
 
   // Payment details
-  const [jobId, setJobId] = useState<number | null>(null);
+  const preselectedJobId = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const jid = params.get("job_id");
+    return jid ? parseInt(jid) : null;
+  }, []);
+  const [jobId, setJobId] = useState<number | null>(preselectedJobId);
   const [description, setDescription] = useState("");
   const [amountRequested, setAmountRequested] = useState("");
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);

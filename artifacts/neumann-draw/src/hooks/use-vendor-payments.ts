@@ -200,13 +200,13 @@ export function useVendorList() {
 }
 
 export function useCreateGuestRequestLink() {
-  return useMutation<{ link: string; token: string }, Error, { jobId: number }>({
+  return useMutation<{ link: string; token: string }, Error, { jobId?: number | null }>({
     mutationFn: async ({ jobId }) => {
       const token = localStorage.getItem("neumann_token");
       const res = await fetch(`${BASE}/api/vendor-payment-requests/guest-link`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ jobId }),
+        body: JSON.stringify({ jobId: jobId ?? null }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to create guest request link");

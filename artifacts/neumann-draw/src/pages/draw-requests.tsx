@@ -20,6 +20,7 @@ import {
   type MissingLineItemRequest,
 } from "@/hooks/use-missing-line-item-requests";
 import {
+  usePublicJobs,
   usePublicParentLineItems,
   usePublicChildLineItems,
   useVendorPaymentRequests,
@@ -44,7 +45,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store, Copy, Check, Link2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 
@@ -1271,15 +1272,120 @@ const VENDOR_FILTER_TABS: { key: VendorFilterStatus; label: string }[] = [
   { key: "all", label: "All" },
 ];
 
+function GuestLinkModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { data: jobs } = usePublicJobs();
+  const createGuestRequestLink = useCreateGuestRequestLink();
+  const [selectedJobId, setSelectedJobId] = useState<string>("none");
+  const [generatedLink, setGeneratedLink] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const handleClose = () => {
+    setSelectedJobId("none");
+    setGeneratedLink("");
+    setCopied(false);
+    createGuestRequestLink.reset();
+    onClose();
+  };
+
+  const handleGenerate = async () => {
+    const jobId = selectedJobId !== "none" ? parseInt(selectedJobId) : null;
+    const result = await createGuestRequestLink.mutateAsync({ jobId });
+    setGeneratedLink(result.link);
+    setCopied(false);
+  };
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(generatedLink);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 3000);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Link2 className="h-5 w-5 text-primary" />
+            Guest request link
+          </DialogTitle>
+          <DialogDescription>
+            Generate a link to send to guests so they can submit a payment request. Optionally pre-select a job.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {/* Optional job selector */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-slate-700">Job (optional)</label>
+            <Select value={selectedJobId} onValueChange={setSelectedJobId}>
+              <SelectTrigger>
+                <SelectValue placeholder="No specific job — guest will choose" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No specific job — guest will choose</SelectItem>
+                {jobs?.map((j) => (
+                  <SelectItem key={j.id} value={String(j.id)}>{j.address}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Generate button — shown until link is generated */}
+          {!generatedLink && (
+            <Button
+              className="w-full"
+              onClick={handleGenerate}
+              disabled={createGuestRequestLink.isPending}
+            >
+              {createGuestRequestLink.isPending
+                ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Generating…</>
+                : "Generate Link"
+              }
+            </Button>
+          )}
+
+          {/* Link display + copy — shown once generated */}
+          {generatedLink && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                <Input
+                  readOnly
+                  value={generatedLink}
+                  className="border-0 bg-transparent p-0 text-sm text-slate-700 focus-visible:ring-0 flex-1 min-w-0"
+                  onClick={(e) => (e.target as HTMLInputElement).select()}
+                />
+              </div>
+              <Button
+                className="w-full"
+                onClick={handleCopy}
+                variant={copied ? "outline" : "default"}
+              >
+                {copied
+                  ? <><Check className="h-4 w-4 mr-2 text-emerald-600" /><span className="text-emerald-600">Copied to clipboard!</span></>
+                  : <><Copy className="h-4 w-4 mr-2" />Copy link</>
+                }
+              </Button>
+              <Button variant="ghost" size="sm" className="w-full text-slate-500" onClick={() => { setGeneratedLink(""); createGuestRequestLink.reset(); }}>
+                Generate a different link
+              </Button>
+            </div>
+          )}
+
+          {createGuestRequestLink.isError && (
+            <p className="text-sm text-red-600">{createGuestRequestLink.error?.message}</p>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function VendorPaymentsSection() {
   const [subTab, setSubTab] = useState<VendorSubTab>("requests");
   const [filter, setFilter] = useState<VendorFilterStatus>("pending");
   const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
   const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
   const [guestLinkOpen, setGuestLinkOpen] = useState(false);
-  const [guestLink, setGuestLink] = useState("");
-  const [guestLinkInput, setGuestLinkInput] = useState("");
-  const createGuestRequestLink = useCreateGuestRequestLink();
   const { data: requests, isLoading } = useVendorPaymentRequests(filter);
   const pendingCount = requests?.filter((r) => r.status === "pending").length ?? 0;
 
@@ -1305,10 +1411,11 @@ function VendorPaymentsSection() {
           <div className="flex justify-end mb-4">
             <Button
               variant="outline"
+              className="flex items-center gap-2"
               onClick={() => setGuestLinkOpen(true)}
-              disabled={createGuestRequestLink.isPending}
             >
-              {createGuestRequestLink.isPending ? "Creating Link…" : "Get Guest Request Link"}
+              <Link2 className="h-4 w-4" />
+              Get Guest Request Link
             </Button>
           </div>
           {/* Status filter pills */}
@@ -1343,33 +1450,7 @@ function VendorPaymentsSection() {
 
       {approvingVpr && <VendorApproveModal vpr={approvingVpr} onClose={() => setApprovingVpr(null)} />}
       {rejectingVpr && <VendorRejectModal vpr={rejectingVpr} onClose={() => setRejectingVpr(null)} />}
-      <Dialog open={guestLinkOpen} onOpenChange={(open) => {
-        setGuestLinkOpen(open);
-        if (!open) {
-          setGuestLink("");
-          setGuestLinkInput("");
-        }
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Guest request link</DialogTitle>
-            <DialogDescription>Paste the guest request URL here, then copy it to send to guests.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <Input value={guestLinkInput} onChange={(e) => setGuestLinkInput(e.target.value)} placeholder="Paste or enter the guest request link" />
-            <Button
-              onClick={async () => {
-                await navigator.clipboard.writeText(guestLinkInput);
-                setGuestLink(guestLinkInput);
-              }}
-              disabled={!guestLinkInput}
-            >
-              Copy Link
-            </Button>
-            {guestLink && <p className="text-xs text-emerald-600">Link copied to clipboard.</p>}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <GuestLinkModal open={guestLinkOpen} onClose={() => setGuestLinkOpen(false)} />
     </>
   );
 }
