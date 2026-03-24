@@ -110,16 +110,11 @@ function ApproveModal({
   const selectedParent = parents?.find((p) => p.id === parentId);
   const selectedJob = jobs?.find((j) => j.id === selectedJobId);
 
-  function validateStep1(): boolean {
+  function validateStep2(): boolean {
     if (needsJobSelection && !selectedJobId) {
-      setStepError("Please select the job this payment request is for");
+      setStepError("Please match this request to a project");
       return false;
     }
-    setStepError("");
-    return true;
-  }
-
-  function validateStep2(): boolean {
     if (!parentId) {
       setStepError("Please select a trade group");
       return false;
@@ -211,44 +206,18 @@ function ApproveModal({
             <DetailRow label="Vendor" value={vpr.vendorName} />
             {vpr.vendorCompany && <DetailRow label="Company" value={vpr.vendorCompany} />}
 
-            {/* Contractor-typed address (read-only) */}
-            {vpr.jobAddress && (
-              <DetailRow label="Contractor-reported address" value={vpr.jobAddress} />
-            )}
-
-            {/* Job selector — shown only when vpr has no jobId */}
-            {needsJobSelection && (
+            {/* Job address — orange "Unmatched" when job not yet linked */}
+            {needsJobSelection ? (
               <div>
-                <Label className="text-sm font-medium">
-                  Match to job <span className="text-red-500">*</span>
-                </Label>
-                <p className="text-xs text-slate-500 mb-1">
-                  Select the Neumann Homes job that matches the address above.
-                </p>
-                <Select
-                  value={selectedJobId ? String(selectedJobId) : ""}
-                  onValueChange={(v) => {
-                    setSelectedJobId(Number(v));
-                    setParentId(null);
-                    setChildId("");
-                  }}
-                >
-                  <SelectTrigger className="h-11">
-                    <SelectValue placeholder={jobsLoading ? "Loading jobs…" : "Select job"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {jobs?.map((j) => (
-                      <SelectItem key={j.id} value={String(j.id)}>
-                        {j.address}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Job</p>
+                <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  <span className="text-xs font-semibold text-amber-700 mt-0.5 shrink-0">Unmatched</span>
+                  <span className="text-sm text-amber-900">
+                    Contractor entered: <em>{vpr.jobAddress ?? "—"}</em>
+                  </span>
+                </div>
               </div>
-            )}
-
-            {/* If job already attached, show address normally */}
-            {!needsJobSelection && (
+            ) : (
               <DetailRow label="Job" value={displayAddress} />
             )}
 
@@ -266,15 +235,9 @@ function ApproveModal({
               <DetailRow label="Invoice" value="Uploaded (stub — Google Drive pending)" />
             )}
 
-            {stepError && (
-              <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                {stepError}
-              </p>
-            )}
-
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button onClick={() => { if (validateStep1()) { setStepError(""); setStep(2); } }}>
+              <Button onClick={() => { setStepError(""); setStep(2); }}>
                 Assign to Budget →
               </Button>
             </DialogFooter>
@@ -284,12 +247,52 @@ function ApproveModal({
         {/* Step 2 — Assign to budget */}
         {step === 2 && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">
-              Assign this {formatMoney(vpr.amountRequested)} payment to a budget line item on{" "}
-              <strong>{selectedJob?.address ?? displayAddress}</strong>.
-            </p>
+            {/* Job matching — shown when vpr has no jobId yet */}
+            {needsJobSelection && (
+              <div className="space-y-3 border border-amber-200 bg-amber-50 rounded-xl p-4">
+                <div>
+                  <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-1">
+                    Contractor entered
+                  </p>
+                  <p className="text-sm text-amber-900 font-medium">{vpr.jobAddress ?? "—"}</p>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium text-slate-700">
+                    Match to project <span className="text-red-500">*</span>
+                  </Label>
+                  <Select
+                    value={selectedJobId ? String(selectedJobId) : ""}
+                    onValueChange={(v) => {
+                      setSelectedJobId(Number(v));
+                      setParentId(null);
+                      setChildId("");
+                    }}
+                  >
+                    <SelectTrigger className="mt-1 h-11">
+                      <SelectValue placeholder={jobsLoading ? "Loading jobs…" : "Select matching project"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {jobs?.map((j) => (
+                        <SelectItem key={j.id} value={String(j.id)}>
+                          {j.address}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
 
-            {/* Parent dropdown */}
+            {/* Confirmed job address when already matched */}
+            {!needsJobSelection && (
+              <p className="text-sm text-slate-600">
+                Assign this {formatMoney(vpr.amountRequested)} payment to a budget line item on{" "}
+                <strong>{displayAddress}</strong>.
+              </p>
+            )}
+
+            {/* Trade group — only shown once a job is selected */}
+            {selectedJobId && (
             <div>
               <Label className="text-sm font-medium">Trade group</Label>
               <Select
@@ -311,9 +314,10 @@ function ApproveModal({
                 </SelectContent>
               </Select>
             </div>
+            )}
 
             {/* Child dropdown */}
-            {parentId && (
+            {selectedJobId && parentId && (
               <div>
                 <Label className="text-sm font-medium">Line item</Label>
                 <Select

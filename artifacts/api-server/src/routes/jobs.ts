@@ -397,6 +397,17 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
   res.json(result);
 });
 
+// GET /api/jobs/public — no auth, active jobs for vendor form
+router.get("/public", async (_req, res) => {
+  const jobs = await db
+    .select({ id: jobsTable.id, address: jobsTable.address })
+    .from(jobsTable)
+    .where(eq(jobsTable.status, "active"))
+    .orderBy(jobsTable.address);
+
+  res.json(jobs);
+});
+
 // GET /api/jobs/:id — job detail with nested line items
 router.get("/:id", authenticateToken, async (req, res) => {
   const jobId = parseInt(req.params.id);
@@ -835,17 +846,6 @@ router.post(
     res.json({ imported, assigned, placeholder });
   }
 );
-
-// GET /api/jobs/public — no auth, active jobs for vendor form
-router.get("/public", async (_req, res) => {
-  const jobs = await db
-    .select({ id: jobsTable.id, address: jobsTable.address })
-    .from(jobsTable)
-    .where(eq(jobsTable.status, "active"))
-    .orderBy(jobsTable.address);
-
-  res.json(jobs);
-});
 
 // POST /api/jobs/:id/load-template
 router.post(
