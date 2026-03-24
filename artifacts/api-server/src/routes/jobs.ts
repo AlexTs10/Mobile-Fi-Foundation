@@ -397,12 +397,11 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
   res.json(result);
 });
 
-// GET /api/jobs/public — no auth, active jobs for vendor form
+// GET /api/jobs/public — no auth, all jobs for PM approval matching and guest link creation
 router.get("/public", async (_req, res) => {
   const jobs = await db
     .select({ id: jobsTable.id, address: jobsTable.address })
     .from(jobsTable)
-    .where(eq(jobsTable.status, "active"))
     .orderBy(jobsTable.address);
 
   res.json(jobs);
