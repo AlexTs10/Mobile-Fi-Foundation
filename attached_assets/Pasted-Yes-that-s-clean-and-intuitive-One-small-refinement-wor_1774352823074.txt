@@ -1,0 +1,75 @@
+Yes, that's clean and intuitive. One small refinement worth considering:
+Instead of the "add parent" button always sitting at the bottom of the entire SOW, put two distinct buttons at the bottom:
+
++ Add Trade Group — creates a new parent at the bottom
+The + Add Line Item button sits at the bottom of each individual trade group, not at the page level
+
+That way Judson never has to scroll to the bottom of the whole SOW just to add a child to Plumbing which might be at the top. The add button is always right next to the trade group it belongs to.
+Everything else stays as you described — inline editing, click a cell to edit, tab between fields, auto-save on blur.
+Here's the prompt:
+
+Fix — Inline SOW Editing
+The current SOW on the Job Detail screen uses popups and modals to add and edit line items. Replace this entirely with inline spreadsheet-style editing. No popups. No modals. Everything edits on the page.
+
+WHAT TO CHANGE
+Remove all existing add/edit modals for line items on the Job Detail screen. Replace with the following:
+Inline editing on existing rows:
+
+Every cell in a line item row is clickable and editable inline — description, quantity, unit, price per unit
+Clicking a cell turns it into an input field
+Tab moves to the next cell in the row
+Total auto-calculates as quantity and price per unit are edited
+Changes save automatically on blur (when the user clicks away or tabs out)
+No save button required per row
+Show a subtle green flash on the row when a save succeeds
+Show a red flash and revert to previous value if save fails
+
+Parent trade group name:
+
+Clicking the parent trade group name makes it editable inline
+Enter or blur saves it
+Same auto-save behavior
+
+Adding a new child line item:
+
+Each parent trade group has a + Add Line Item button at the bottom of its children
+Clicking it adds a new empty row at the bottom of that group with all cells blank and the first cell (description) immediately focused
+User fills in description, tabs through quantity, unit, price per unit
+Row saves automatically when user clicks away from it
+If user clicks away without filling in any fields: remove the empty row silently
+
+Adding a new parent trade group:
+
+At the bottom of the entire SOW, one button: + Add Trade Group
+Clicking it adds a new parent row at the bottom with the trade name field immediately focused and editable
+User types the trade name, hits Enter or Tab
+New empty parent group appears with no children and a + Add Line Item button ready
+Trade group saves on Enter or blur
+
+Contractor assignment per child row:
+
+Keep contractor assignment on each child row as a dropdown — same behavior as before but inline, not in a modal
+Dropdown appears on click, selects save on blur
+
+What does NOT change:
+
+Parent/child data structure
+Budget math
+All other screens
+Post-SOW interruption flow when job is active or complete — this still triggers, but after the PM confirms the reason, they are dropped directly into the inline editing experience on that row rather than a modal
+
+
+VERIFICATION
+
+Judson opens a job detail screen — sees the full SOW as an inline table, no edit buttons or modals
+Clicks a child row description — it becomes an editable input
+Tabs through quantity, unit, price per unit — total updates in real time
+Clicks away — row saves automatically with green flash
+Clicks + Add Line Item under Plumbing — new empty row appears, description field focused
+Fills in the row, clicks away — row saved and appears in the SOW
+Clicks away without filling anything — empty row disappears silently
+Clicks + Add Trade Group at bottom — new parent row appears with trade name focused
+Types trade name, hits Enter — new empty trade group appears with + Add Line Item button
+Clicks parent trade group name — edits inline, saves on blur
+All budget math updates correctly as values change
+
