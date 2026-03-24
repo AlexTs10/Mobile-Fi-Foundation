@@ -290,10 +290,8 @@ export default function DrawRequestBuilder() {
               state={getState(budget.lineItemId)}
               onChange={(s) => setItemState(budget.lineItemId, s)}
               onChangeOrder={() => {
-                const returnTo = encodeURIComponent(`/jobs/${jobId}/draw-request/new`);
-                const tradePart = encodeURIComponent(budget.trade);
                 setLocation(
-                  `/change-orders/new?jobId=${jobId}&lineItemId=${budget.lineItemId}&trade=${tradePart}&returnTo=${returnTo}`
+                  `/contractor-requests?tab=submit&jobId=${jobId}&lineItemId=${budget.lineItemId}`
                 );
               }}
               index={index}

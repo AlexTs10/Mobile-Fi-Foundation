@@ -1,0 +1,66 @@
+
+Fix — Combine Change Orders and Missing Line Items into One Contractor Request Flow
+
+WHAT TO CHANGE
+
+From the contractor's perspective, change orders and missing line item requests are merged into a single flow. Judson classifies them on the backend at approval time. No changes to PM, ops, or owner screens — classification and tracking stay exactly as built.
+
+CONTRACTOR FACING CHANGES
+
+Remove from contractor navbar:
+
+"Change Orders" nav item
+Replace with:
+
+"Requests" nav item
+Requests screen (contractor):
+
+Two tabs: "My Requests" and "Submit Request"
+My Requests tab shows all their submitted requests in one list — draw requests, change order requests, and missing line item requests combined — each with a status badge and date
+Submit Request tab shows the new unified form
+Unified request form:
+
+Select job — dropdown of their assigned active jobs
+Optional: "Which line item does this relate to?" — dropdown of their line items on the selected job, plus "Not listed / new item" option
+Description of what's needed — required, minimum 20 characters
+Amount requested — numeric input
+Submit button
+On success: toast "Request submitted. Judson will review and be in touch." Redirect to My Requests tab
+No labels like "change order" or "missing line item" anywhere on the contractor-facing form or confirmation. Just "request."
+
+BACKEND CHANGES
+
+Create a new unified table contractor_requests:
+
+id, job_id, submitted_by_user_id, line_item_id (nullable), description, amount_requested, status (pending | approved | rejected), classified_as (change_order | missing_line_item | null), classified_by_user_id (nullable), created_at
+On submission: create contractor_request record with status = pending, classified_as = null
+
+PM / OPS / OWNER — CLASSIFICATION AT APPROVAL
+
+On the existing Change Orders screen, add a third tab: "Unclassified Requests"
+
+Per unclassified request show:
+
+Contractor name, job address, line item if selected, description, amount, date submitted
+When Judson opens an unclassified request to review, show a classification step before approval:
+
+"How would you classify this request?"
+
+"Change order on existing line item" — shows existing line item dropdown, processes as change order using existing change order approval flow
+"Missing line item — add to SOW" — processes as missing line item using existing missing line item approval flow
+Once classified and approved:
+
+Record moves to the appropriate existing screen (Change Orders or Missing Items)
+classified_as and classified_by_user_id set on the contractor_request record
+All existing analytics and tracking pick it up correctly based on classification
+VERIFICATION
+
+Contractor taps Requests in navbar
+Sees My Requests and Submit Request tabs
+Fills out unified form — no mention of change order or missing line item anywhere
+Submits — appears in My Requests list with pending status
+Judson opens Unclassified Requests tab — sees the submission
+Classifies as change order — existing change order flow runs, budget updates
+Classifies as missing line item — existing missing line item flow runs, new line item created
+Contractor sees approved status on their My Requests tab
+Analytics track correctly based on Judson's classification

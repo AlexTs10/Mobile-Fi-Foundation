@@ -18,6 +18,7 @@ export const changeOrderStatusEnum = pgEnum("change_order_status", ["pending", "
 export const drawRequestStatusEnum = pgEnum("draw_request_status", ["pending", "approved", "rejected", "paid"]);
 export const missingLineItemRequestStatusEnum = pgEnum("missing_line_item_request_status", ["pending", "approved", "rejected"]);
 export const vendorPaymentRequestStatusEnum = pgEnum("vendor_payment_request_status", ["pending", "approved", "rejected"]);
+export const contractorRequestStatusEnum = pgEnum("contractor_request_status", ["pending", "approved", "rejected"]);
 
 export const usersTable = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -140,6 +141,20 @@ export const missingLineItemRequestsTable = pgTable("missing_line_item_requests"
   pmAdjustedAmount: numeric("pm_adjusted_amount"),
   status: missingLineItemRequestStatusEnum("status").notNull().default("pending"),
   reason: text("reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const contractorRequestsTable = pgTable("contractor_requests", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  submittedByUserId: integer("submitted_by_user_id").notNull().references(() => usersTable.id),
+  lineItemId: integer("line_item_id").references(() => lineItemsTable.id),
+  description: text("description").notNull(),
+  amountRequested: numeric("amount_requested").notNull(),
+  status: contractorRequestStatusEnum("status").notNull().default("pending"),
+  classifiedAs: text("classified_as"),
+  classifiedByUserId: integer("classified_by_user_id").references(() => usersTable.id),
+  rejectionReason: text("rejection_reason"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

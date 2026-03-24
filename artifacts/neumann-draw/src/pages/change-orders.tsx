@@ -11,6 +11,12 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useJobs, useJob } from "@/hooks/use-jobs";
 import { useContractors } from "@/hooks/use-contractors";
+import {
+  useContractorRequests,
+  useClassifyContractorRequest,
+  type ContractorRequest,
+} from "@/hooks/use-contractor-requests";
+import { useLineItemBudgets } from "@/hooks/use-draw-requests";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -668,11 +674,362 @@ function ChangeOrderRow({
   );
 }
 
+// ─── Classify Modal ───────────────────────────────────────────────────────────
+function LineItemPicker({
+  jobId,
+  value,
+  onChange,
+}: {
+  jobId: number;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const { data: budgets, isLoading } = useLineItemBudgets(jobId);
+  return (
+    <Select value={value} onValueChange={onChange} disabled={isLoading || !budgets}>
+      <SelectTrigger>
+        <SelectValue placeholder={isLoading ? "Loading line items…" : "Select a line item…"} />
+      </SelectTrigger>
+      <SelectContent>
+        {(budgets || []).map((b) => (
+          <SelectItem key={b.lineItemId} value={b.lineItemId.toString()}>
+            {b.trade} — {b.description.slice(0, 40)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+type ClassifyAction = "change_order" | "missing_line_item" | "reject";
+
+function ClassifyModal({
+  cr,
+  onClose,
+}: {
+  cr: ContractorRequest;
+  onClose: () => void;
+}) {
+  const { toast } = useToast();
+  const classify = useClassifyContractorRequest();
+
+  const [action, setAction] = useState<ClassifyAction | "">("");
+  const [lineItemId, setLineItemId] = useState(cr.lineItemId?.toString() || "");
+  const [trade, setTrade] = useState(cr.lineItemTrade || "");
+  const [explanation, setExplanation] = useState("");
+  const [adjustedAmount, setAdjustedAmount] = useState("");
+
+  const canSubmit = (() => {
+    if (!action || classify.isPending) return false;
+    if (action === "change_order") return !!lineItemId;
+    if (action === "missing_line_item") return trade.trim().length >= 2;
+    return true;
+  })();
+
+  const handleSubmit = async () => {
+    if (!action || !canSubmit) return;
+    try {
+      await classify.mutateAsync({
+        id: cr.id,
+        action: action as ClassifyAction,
+        lineItemId: action === "change_order" ? parseInt(lineItemId) : null,
+        trade: action !== "change_order" ? trade.trim() : undefined,
+        pmExplanation: explanation.trim() || undefined,
+        pmAdjustedAmount:
+          action === "missing_line_item" && adjustedAmount
+            ? parseFloat(adjustedAmount)
+            : undefined,
+      });
+      toast({
+        title:
+          action === "reject"
+            ? "Request rejected"
+            : action === "change_order"
+            ? "Classified as change order"
+            : "Classified as missing line item",
+        description: "Request has been processed.",
+      });
+      onClose();
+    } catch (err: unknown) {
+      toast({
+        title: "Classification failed",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Classify Request</DialogTitle>
+          <DialogDescription>
+            Review this contractor request and decide how to handle it.
+          </DialogDescription>
+        </DialogHeader>
+
+        {/* Request summary */}
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Contractor</span>
+            <span className="font-medium text-slate-900">{cr.contractorName}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Job</span>
+            <span className="text-slate-700 text-right max-w-[60%]">{cr.jobAddress}</span>
+          </div>
+          {cr.lineItemTrade && (
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Line Item</span>
+              <span className="text-slate-700">{cr.lineItemTrade}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Amount</span>
+            <span className="font-bold text-slate-900">{formatMoney(cr.amountRequested)}</span>
+          </div>
+          <div className="pt-1 border-t border-slate-200">
+            <p className="text-slate-600 leading-snug">{cr.description}</p>
+          </div>
+        </div>
+
+        {/* Classification options */}
+        <div className="space-y-2">
+          <Label className="text-sm font-semibold text-slate-700">How should this be handled?</Label>
+          <div className="grid grid-cols-1 gap-2">
+            {(
+              [
+                { value: "change_order", label: "Change Order", desc: "Approve as a change to an existing line item" },
+                { value: "missing_line_item", label: "Missing Line Item", desc: "Add to the SOW as a new line item" },
+                { value: "reject", label: "Reject", desc: "Deny this request" },
+              ] as { value: ClassifyAction; label: string; desc: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => setAction(opt.value)}
+                className={[
+                  "text-left px-4 py-3 rounded-lg border-2 transition-all",
+                  action === opt.value
+                    ? opt.value === "reject"
+                      ? "border-red-500 bg-red-50"
+                      : "border-primary bg-primary/5"
+                    : "border-slate-200 hover:border-slate-300 bg-white",
+                ].join(" ")}
+              >
+                <div className="font-semibold text-sm text-slate-900">{opt.label}</div>
+                <div className="text-xs text-slate-500 mt-0.5">{opt.desc}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Conditional fields */}
+        {action === "change_order" && (
+          <div className="space-y-1.5">
+            <Label className="text-sm font-semibold text-slate-700">
+              Line Item <span className="text-destructive">*</span>
+            </Label>
+            <LineItemPicker jobId={cr.jobId} value={lineItemId} onChange={setLineItemId} />
+          </div>
+        )}
+
+        {action === "missing_line_item" && (
+          <>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-semibold text-slate-700">
+                Trade / Category <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                placeholder="e.g. Electrical, Plumbing, HVAC…"
+                value={trade}
+                onChange={(e) => setTrade(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-semibold text-slate-700">
+                PM Adjusted Amount <span className="text-slate-400 font-normal">(optional)</span>
+              </Label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">$</span>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder={formatMoney(cr.amountRequested).replace("$", "")}
+                  value={adjustedAmount}
+                  onChange={(e) => setAdjustedAmount(e.target.value)}
+                  className="pl-7"
+                />
+              </div>
+              <p className="text-xs text-slate-400">Leave blank to use contractor's requested amount.</p>
+            </div>
+          </>
+        )}
+
+        {action && (
+          <div className="space-y-1.5">
+            <Label className="text-sm font-semibold text-slate-700">
+              Notes / Explanation{" "}
+              <span className="text-slate-400 font-normal">(optional)</span>
+            </Label>
+            <Textarea
+              placeholder={
+                action === "reject"
+                  ? "Reason for rejection…"
+                  : "Any notes for the contractor…"
+              }
+              value={explanation}
+              onChange={(e) => setExplanation(e.target.value)}
+              className="min-h-[80px] resize-none"
+            />
+          </div>
+        )}
+
+        <DialogFooter className="gap-2 flex-wrap">
+          <Button variant="outline" onClick={onClose} disabled={classify.isPending}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!canSubmit}
+            variant={action === "reject" ? "destructive" : "default"}
+            onClick={handleSubmit}
+          >
+            {classify.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Processing…</>
+            ) : action === "reject" ? (
+              "Reject Request"
+            ) : action === "change_order" ? (
+              "Create Change Order"
+            ) : action === "missing_line_item" ? (
+              "Add to SOW"
+            ) : (
+              "Confirm"
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Unclassified Request Card ────────────────────────────────────────────────
+function UnclassifiedRequestCard({ cr }: { cr: ContractorRequest }) {
+  const [classifyOpen, setClassifyOpen] = useState(false);
+
+  return (
+    <>
+      <Card className="border-slate-200 shadow-sm">
+        <CardContent className="p-4 sm:p-5">
+          <div className="flex items-start gap-4">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                <Badge
+                  variant="outline"
+                  className="bg-yellow-100 text-yellow-800 border-yellow-200 capitalize text-xs font-medium"
+                >
+                  Pending
+                </Badge>
+                <span className="text-xs text-slate-400">{formatDate(cr.createdAt)}</span>
+                <span className="text-xs text-slate-500 font-medium">{cr.contractorName}</span>
+                {cr.contractorCompany && (
+                  <span className="text-xs text-slate-400">· {cr.contractorCompany}</span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 mb-1">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                <span className="text-xs text-slate-500 truncate">{cr.jobAddress}</span>
+              </div>
+              {cr.lineItemTrade && (
+                <span className="text-xs text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded font-medium inline-block mb-1.5">
+                  {cr.lineItemTrade}
+                </span>
+              )}
+              <p className="text-sm text-slate-700 leading-snug mt-1">{cr.description}</p>
+            </div>
+            <div className="flex-shrink-0 text-right">
+              <div className="text-lg font-display font-bold text-slate-900 mb-2">
+                {formatMoney(cr.amountRequested)}
+              </div>
+              <Button
+                size="sm"
+                className="text-xs h-8"
+                onClick={() => setClassifyOpen(true)}
+              >
+                <UserCog className="w-3.5 h-3.5 mr-1.5" />
+                Classify
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {classifyOpen && (
+        <ClassifyModal cr={cr} onClose={() => setClassifyOpen(false)} />
+      )}
+    </>
+  );
+}
+
+// ─── Unclassified Requests List ───────────────────────────────────────────────
+function UnclassifiedRequestsList() {
+  const { data: allRequests, isLoading, error } = useContractorRequests();
+  const pending = (allRequests || []).filter((cr) => cr.status === "pending");
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+        <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+        <p>Loading requests…</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
+        Failed to load contractor requests.
+      </div>
+    );
+  }
+
+  if (pending.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <CheckCircle className="w-12 h-12 text-green-200 mb-4" />
+        <h3 className="text-xl font-bold text-slate-900 mb-2">All caught up</h3>
+        <p className="text-slate-500 max-w-sm">
+          No pending contractor requests to review.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {pending.map((cr, i) => (
+        <motion.div
+          key={cr.id}
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, delay: i * 0.04 }}
+        >
+          <UnclassifiedRequestCard cr={cr} />
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
+type PageTab = "change-orders" | "unclassified";
+
 export default function ChangeOrdersList() {
   const { user } = useAuth();
   const { data: changeOrders, isLoading, error } = useChangeOrders();
+  const { data: contractorRequests } = useContractorRequests();
   const [filter, setFilter] = useState<FilterTab>("pending");
+  const [pageTab, setPageTab] = useState<PageTab>("change-orders");
 
   const isContractor = user?.role === "contractor";
   const isPrivileged = user?.role === "pm" || user?.role === "ops" || user?.role === "owner";
@@ -684,6 +1041,7 @@ export default function ChangeOrdersList() {
       : (changeOrders || []);
 
   const pendingCount = (changeOrders || []).filter((co) => co.status === "pending").length;
+  const unclassifiedCount = (contractorRequests || []).filter((cr) => cr.status === "pending").length;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -694,7 +1052,7 @@ export default function ChangeOrdersList() {
         <div className="flex items-start justify-between mb-8 gap-4 flex-wrap">
           <div>
             <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
-              Contractor Change Requests
+              {isContractor ? "My Change Orders" : "Change Orders"}
             </h1>
             <p className="mt-2 text-slate-600">
               {isContractor
@@ -702,87 +1060,114 @@ export default function ChangeOrdersList() {
                 : "Review and approve or reject contractor-submitted change orders."}
             </p>
           </div>
-
-          <div className="flex gap-2 flex-shrink-0 flex-wrap">
-            {isContractor && (
-              <Link href="/change-orders/new">
-                <Button className="shadow-sm">
-                  <Plus className="w-4 h-4 mr-2" />
-                  Request Change Order
-                </Button>
-              </Link>
-            )}
-          </div>
         </div>
 
-        {/* Filter Tabs — privileged only */}
+        {/* Top-level page tabs — privileged only */}
         {isPrivileged && (
-          <div className="flex gap-1 p-1 bg-white border border-slate-200 rounded-xl mb-6 shadow-sm">
-            {(["pending", "all", "approved", "rejected"] as FilterTab[]).map((tab) => (
+          <div className="flex gap-1 p-1 bg-slate-100 rounded-xl mb-6">
+            {(
+              [
+                { value: "change-orders", label: "Change Orders", count: pendingCount },
+                { value: "unclassified", label: "Unclassified Requests", count: unclassifiedCount },
+              ] as { value: PageTab; label: string; count: number }[]
+            ).map((t) => (
               <button
-                key={tab}
-                onClick={() => setFilter(tab)}
+                key={t.value}
+                onClick={() => setPageTab(t.value)}
                 className={[
-                  "flex-1 py-2 min-h-[44px] text-sm font-medium rounded-lg capitalize transition-colors relative",
-                  filter === tab
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-slate-500 hover:text-slate-700 hover:bg-slate-50",
+                  "relative flex-1 py-2 px-3 rounded-lg text-sm font-semibold transition-all",
+                  pageTab === t.value
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-700",
                 ].join(" ")}
               >
-                {tab === "pending" && pendingCount > 0 && filter !== "pending" && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-yellow-400 text-yellow-900 text-[10px] font-bold flex items-center justify-center">
-                    {pendingCount}
+                {t.label}
+                {t.count > 0 && pageTab !== t.value && (
+                  <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-yellow-400 text-yellow-900 text-[10px] font-bold">
+                    {t.count}
                   </span>
                 )}
-                {tab}
               </button>
             ))}
           </div>
         )}
 
-        {/* Content */}
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-            <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
-            <p>Loading change orders…</p>
-          </div>
-        ) : error ? (
-          <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
-            Failed to load change orders.
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <FileText className="w-12 h-12 text-slate-300 mb-4" />
-            <h3 className="text-xl font-bold text-slate-900 mb-2">
-              {isContractor ? "No change orders yet" : `No ${filter !== "all" ? filter : ""} change orders`}
-            </h3>
-            <p className="text-slate-500 max-w-sm">
-              {isContractor
-                ? "Request a change order from the payment request builder or the button above."
-                : "Nothing to review here."}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {filtered.map((co, i) => (
-              <motion.div
-                key={co.id}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, delay: i * 0.04 }}
-              >
-                <ChangeOrderRow
-                  co={co}
-                  allChangeOrders={changeOrders || []}
-                  isPrivileged={isPrivileged}
-                  isOwner={isOwner}
-                />
-              </motion.div>
-            ))}
-          </div>
-        )}
-      </main>
+        <AnimatePresence mode="wait">
+          {pageTab === "unclassified" && isPrivileged ? (
+            <motion.div key="unclassified" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <UnclassifiedRequestsList />
+            </motion.div>
+          ) : (
+            <motion.div key="change-orders" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              {/* Filter Tabs — privileged only */}
+              {isPrivileged && (
+                <div className="flex gap-1 p-1 bg-white border border-slate-200 rounded-xl mb-6 shadow-sm">
+                  {(["pending", "all", "approved", "rejected"] as FilterTab[]).map((tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setFilter(tab)}
+                      className={[
+                        "flex-1 py-2 min-h-[44px] text-sm font-medium rounded-lg capitalize transition-colors relative",
+                        filter === tab
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-slate-500 hover:text-slate-700 hover:bg-slate-50",
+                      ].join(" ")}
+                    >
+                      {tab === "pending" && pendingCount > 0 && filter !== "pending" && (
+                        <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-yellow-400 text-yellow-900 text-[10px] font-bold flex items-center justify-center">
+                          {pendingCount}
+                        </span>
+                      )}
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              )}
 
+              {isLoading ? (
+                <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+                  <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+                  <p>Loading change orders…</p>
+                </div>
+              ) : error ? (
+                <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
+                  Failed to load change orders.
+                </div>
+              ) : filtered.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-center">
+                  <FileText className="w-12 h-12 text-slate-300 mb-4" />
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">
+                    {isContractor ? "No change orders yet" : `No ${filter !== "all" ? filter : ""} change orders`}
+                  </h3>
+                  <p className="text-slate-500 max-w-sm">
+                    {isContractor
+                      ? "Request a change order from the payment request builder or the button above."
+                      : "Nothing to review here."}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filtered.map((co, i) => (
+                    <motion.div
+                      key={co.id}
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, delay: i * 0.04 }}
+                    >
+                      <ChangeOrderRow
+                        co={co}
+                        allChangeOrders={changeOrders || []}
+                        isPrivileged={isPrivileged}
+                        isOwner={isOwner}
+                      />
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
     </div>
   );
 }

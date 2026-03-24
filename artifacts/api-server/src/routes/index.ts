@@ -19,6 +19,7 @@ import analyticsRouter from "./analytics.js";
 import sowTemplatesRouter from "./sow-templates.js";
 import templateCostAccuracyRouter from "./template-cost-accuracy.js";
 import contractorPortalRouter from "./contractor-portal.js";
+import contractorRequestsRouter from "./contractor-requests.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -40,6 +41,7 @@ router.use("/analytics", analyticsRouter);
 router.use("/sow-templates", sowTemplatesRouter);
 router.use("/template-cost-accuracy", templateCostAccuracyRouter);
 router.use("/contractor-portal", contractorPortalRouter);
+router.use("/contractor-requests", contractorRequestsRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(

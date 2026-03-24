@@ -64,10 +64,10 @@ export function Navbar() {
                       My Requests
                     </Button>
                   </Link>
-                  <Link href="/change-orders">
-                    <Button variant={location.startsWith("/change-orders") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                  <Link href="/contractor-requests">
+                    <Button variant={location.startsWith("/contractor-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
                       <RefreshCw className="w-4 h-4 mr-2" />
-                      Change Orders
+                      Requests
                     </Button>
                   </Link>
                 </>
@@ -186,10 +186,10 @@ export function Navbar() {
                   My Requests
                 </Button>
               </Link>
-              <Link href="/change-orders" onClick={() => setMobileOpen(false)}>
-                <Button variant="ghost" className={navLinkClass(location.startsWith("/change-orders"))}>
+              <Link href="/contractor-requests" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/contractor-requests"))}>
                   <RefreshCw className="w-4 h-4 mr-2" />
-                  Change Orders
+                  Requests
                 </Button>
               </Link>
             </>
