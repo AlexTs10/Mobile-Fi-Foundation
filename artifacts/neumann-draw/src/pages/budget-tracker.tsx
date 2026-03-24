@@ -351,73 +351,7 @@ export default function BudgetTracker() {
             <p className="text-slate-500 max-w-sm">Create jobs and add line items to start tracking your budget.</p>
           </div>
         ) : (
-          <>
-            <PortfolioSummary totals={data.portfolioTotals} />
-
-            {/* SOW Gaps Alert Section */}
-            {(() => {
-              const allLeafItems = data.jobs.flatMap((j) =>
-                j.lineItems.flatMap((li) => (li.isParent ? li.children : [li]))
-              );
-              const sowGapItems = allLeafItems.filter((li) => li.wasMissingFromSow || li.postSowAddition);
-              if (sowGapItems.length === 0) return null;
-              return (
-                <motion.div
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="mb-6"
-                >
-                  <Card className="border-amber-200 bg-amber-50/40 shadow-sm">
-                    <CardContent className="p-5">
-                      <div className="flex items-start justify-between gap-4 mb-4">
-                        <div className="flex items-center gap-3">
-                          <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
-                          <div>
-                            <h3 className="font-display font-bold text-amber-900 text-base">SOW Gaps Detected</h3>
-                            <p className="text-sm text-amber-700 mt-0.5">
-                              {sowGapItems.length} line item{sowGapItems.length !== 1 ? "s" : ""} were not in the original scope of work.
-                            </p>
-                          </div>
-                        </div>
-                        <Link href="/sow-report">
-                          <button className="text-xs font-semibold text-amber-800 underline hover:text-amber-900 flex-shrink-0">
-                            Full SOW Report →
-                          </button>
-                        </Link>
-                      </div>
-                      <div className="space-y-2">
-                        {sowGapItems.slice(0, 5).map((li) => {
-                          const job = data.jobs.find((j) => j.id === li.jobId);
-                          return (
-                            <div key={li.id} className="flex items-center justify-between text-sm bg-white/60 border border-amber-100 rounded-lg px-3 py-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-medium text-slate-800 truncate">{li.trade}</span>
-                                <span className="text-slate-400 hidden sm:inline">·</span>
-                                <span className="text-xs text-slate-500 hidden sm:inline truncate">{job?.address}</span>
-                              </div>
-                              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ml-2 ${
-                                li.wasMissingFromSow
-                                  ? "bg-amber-100 text-amber-800 border border-amber-200"
-                                  : "bg-orange-100 text-orange-800 border border-orange-200"
-                              }`}>
-                                {li.wasMissingFromSow ? "Missing from SOW" : "Post-SOW Addition"}
-                              </span>
-                            </div>
-                          );
-                        })}
-                        {sowGapItems.length > 5 && (
-                          <p className="text-xs text-amber-700 text-center pt-1">
-                            +{sowGapItems.length - 5} more — <Link href="/sow-report"><span className="underline cursor-pointer">view all in SOW Report</span></Link>
-                          </p>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                </motion.div>
-              );
-            })()}
-
-            <div className="space-y-4">
+          <div className="space-y-4">
               {data.jobs.map((job, i) => (
                 <motion.div
                   key={job.id}
@@ -429,7 +363,6 @@ export default function BudgetTracker() {
                 </motion.div>
               ))}
             </div>
-          </>
         )}
       </main>
     </div>
