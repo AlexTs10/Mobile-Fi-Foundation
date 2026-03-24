@@ -80,7 +80,7 @@ export default function JobDetail() {
   const bulkAssign = useBulkAssignLineItems(jobId);
 
   const isContractor = user?.role === "contractor";
-  const { data: budgets } = useLineItemBudgets(isContractor ? jobId : 0);
+  const { data: budgets } = useLineItemBudgets(jobId);
   const isPrivileged = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
   const canEdit = user?.role === "pm" || user?.role === "owner";
 
@@ -290,16 +290,20 @@ export default function JobDetail() {
 
   const lineItems = (job.lineItems || []) as LineItemWithChildren[];
 
+  const budgetByItemId = Object.fromEntries((budgets || []).map(b => [b.lineItemId, b]));
+
   const getTotalBudgeted = (items: LineItemWithChildren[]): number => {
     let total = 0;
     for (const item of items) {
       if (item.children?.length > 0) total += getTotalBudgeted(item.children);
-      else total += Number(item.totalBudgeted);
+      else {
+        const b = budgetByItemId[item.id];
+        total += b ? b.totalAuthorized : Number(item.totalBudgeted);
+      }
     }
     return total;
   };
   const totalBudgeted = getTotalBudgeted(lineItems);
-  const budgetByItemId = Object.fromEntries((budgets || []).map(b => [b.lineItemId, b]));
   const countAllItems = (items: LineItemWithChildren[]): number =>
     items.reduce((s, i) => s + 1 + countAllItems(i.children || []), 0);
 
@@ -550,8 +554,20 @@ export default function JobDetail() {
               className="w-20 text-slate-700" />
           </div>
         </td>
-        <td className="px-4 py-3 align-top text-right font-semibold text-slate-900">
-          {formatMoney(displayTotal)}
+        <td className="px-4 py-3 align-top text-right">
+          {(() => {
+            const b = budgetByItemId[item.id];
+            if (b && b.approvedChangeOrderTotal > 0) {
+              return (
+                <div className="flex flex-col items-end gap-0.5">
+                  <span className="font-semibold text-slate-900">{formatMoney(b.totalAuthorized)}</span>
+                  <span className="text-xs text-slate-500 line-through">{formatMoney(b.totalBudgeted)}</span>
+                  <span className="inline-flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.approvedChangeOrderTotal)} CO</span>
+                </div>
+              );
+            }
+            return <span className="font-semibold text-slate-900">{formatMoney(displayTotal)}</span>;
+          })()}
         </td>
         <td className="px-4 py-3 align-top">
           {bulkMode ? (
@@ -569,7 +585,10 @@ export default function JobDetail() {
   // ── Inline parent row ────────────────────────────────────────────────
   function InlineParentRow({ item }: { item: LineItemWithChildren }) {
     const isExpanded = expandedParents.has(item.id) || bulkMode;
-    const childTotal = item.children.reduce((s, c) => s + Number(c.totalBudgeted), 0);
+    const childTotal = item.children.reduce((s, c) => {
+      const cb = budgetByItemId[c.id];
+      return s + (cb ? cb.totalAuthorized : Number(c.totalBudgeted));
+    }, 0);
     const childIds = item.children.map(c => c.id);
     const allSelected = childIds.length > 0 && childIds.every(id => selectedIds.has(id));
     const someSelected = childIds.some(id => selectedIds.has(id)) && !allSelected;
