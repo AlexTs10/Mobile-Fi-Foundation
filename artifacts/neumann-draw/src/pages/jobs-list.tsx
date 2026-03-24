@@ -1,34 +1,94 @@
-import { useJobs } from "@/hooks/use-jobs";
+import { useState } from "react";
+import { useJobs, useUpdateJobStatus, useDeleteJob } from "@/hooks/use-jobs";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Briefcase, ChevronRight, Loader2, FileText, DollarSign } from "lucide-react";
-import { Link } from "wouter";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Plus, Briefcase, ChevronRight, Loader2, FileText, DollarSign, Trash2 } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
+import { toast } from "@/hooks/use-toast";
+
+type JobStatus = "active" | "complete" | "under_contract" | "under_renovation" | "listed" | "closed" | "archived";
+
+const ALL_STATUSES: JobStatus[] = ["under_contract", "under_renovation", "listed", "closed", "archived", "active", "complete"];
+
+const STATUS_CONFIG: Record<JobStatus, { label: string; color: string }> = {
+  under_contract:  { label: "Under Contract",  color: "bg-yellow-100 text-yellow-800 border-yellow-200" },
+  under_renovation:{ label: "Under Renovation", color: "bg-blue-100 text-blue-800 border-blue-200" },
+  listed:          { label: "Listed",           color: "bg-purple-100 text-purple-800 border-purple-200" },
+  closed:          { label: "Closed",           color: "bg-green-100 text-green-800 border-green-200" },
+  archived:        { label: "Archived",         color: "bg-slate-100 text-slate-600 border-slate-200" },
+  active:          { label: "Active",           color: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  complete:        { label: "Complete",         color: "bg-slate-100 text-slate-800 border-slate-200" },
+};
+
+const DEFAULT_VISIBLE: JobStatus[] = ["under_contract", "under_renovation", "listed", "closed", "active", "complete"];
+
+const formatMoney = (amount: number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(amount);
 
 export default function JobsList() {
   const { user } = useAuth();
+  const [, navigate] = useLocation();
   const { data: jobs, isLoading, error } = useJobs();
+  const updateStatus = useUpdateJobStatus();
+  const deleteJob = useDeleteJob();
 
   const isPrivileged = user?.role === "pm" || user?.role === "owner";
+  const isOwner = user?.role === "owner";
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "active": return "bg-green-100 text-green-800 border-green-200";
-      case "complete": return "bg-slate-100 text-slate-800 border-slate-200";
-      case "under_contract": return "bg-yellow-100 text-yellow-800 border-yellow-200";
-      default: return "bg-slate-100 text-slate-800";
+  const [visibleStatuses, setVisibleStatuses] = useState<Set<JobStatus>>(new Set(DEFAULT_VISIBLE));
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; address: string } | null>(null);
+
+  const toggleStatus = (s: JobStatus) => {
+    setVisibleStatuses(prev => {
+      const next = new Set(prev);
+      if (next.has(s)) { next.delete(s); } else { next.add(s); }
+      return next;
+    });
+  };
+
+  const filteredJobs = jobs?.filter(j => visibleStatuses.has(j.status as JobStatus));
+
+  const handleStatusChange = async (id: number, status: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    try {
+      await updateStatus.mutateAsync({ id, status });
+      toast({ title: "Status updated" });
+    } catch (err: unknown) {
+      toast({ title: "Failed to update status", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     }
   };
 
-  const formatStatus = (status: string) => {
-    return status.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
-  };
-
-  const formatMoney = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(amount);
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteJob.mutateAsync(deleteTarget.id);
+      toast({ title: "Job deleted" });
+      setDeleteTarget(null);
+    } catch (err: unknown) {
+      toast({ title: "Failed to delete job", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+    }
   };
 
   return (
@@ -36,14 +96,12 @@ export default function JobsList() {
       <Navbar />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
               {user?.role === "contractor" ? "My Jobs" : "Jobs Directory"}
             </h1>
-            <p className="mt-2 text-slate-600">
-              Manage your construction projects and line items.
-            </p>
+            <p className="mt-2 text-slate-600">Manage your construction projects and line items.</p>
           </div>
 
           {isPrivileged && (
@@ -56,6 +114,28 @@ export default function JobsList() {
           )}
         </div>
 
+        {isPrivileged && (
+          <div className="flex flex-wrap gap-2 mb-6">
+            {ALL_STATUSES.map(s => {
+              const cfg = STATUS_CONFIG[s];
+              const active = visibleStatuses.has(s);
+              return (
+                <button
+                  key={s}
+                  onClick={() => toggleStatus(s)}
+                  className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
+                    active
+                      ? `${cfg.color} shadow-sm`
+                      : "bg-white text-slate-400 border-slate-200 hover:border-slate-300"
+                  }`}
+                >
+                  {cfg.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-500">
             <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
@@ -65,7 +145,7 @@ export default function JobsList() {
           <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
             Failed to load jobs. Please try again later.
           </div>
-        ) : jobs?.length === 0 ? (
+        ) : filteredJobs?.length === 0 ? (
           <Card className="border-dashed border-2 border-slate-300 bg-transparent shadow-none">
             <CardContent className="flex flex-col items-center justify-center py-20 text-center">
               <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4">
@@ -73,9 +153,13 @@ export default function JobsList() {
               </div>
               <h3 className="text-xl font-bold text-slate-900 mb-2">No jobs found</h3>
               <p className="text-slate-500 max-w-sm mb-6">
-                {isPrivileged ? "Get started by creating your first construction job." : "You haven't been assigned to any jobs yet."}
+                {isPrivileged
+                  ? jobs?.length === 0
+                    ? "Get started by creating your first construction job."
+                    : "No jobs match the selected status filters."
+                  : "You haven't been assigned to any jobs yet."}
               </p>
-              {isPrivileged && (
+              {isPrivileged && jobs?.length === 0 && (
                 <Link href="/jobs/new">
                   <Button>Create your first job</Button>
                 </Link>
@@ -84,27 +168,77 @@ export default function JobsList() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {jobs?.map((job, index) => (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: index * 0.05 }}
-                key={job.id}
-              >
-                <Link href={`/jobs/${job.id}`}>
-                  <Card className="h-full hover-elevate cursor-pointer border-slate-200 shadow-md group">
+            {filteredJobs?.map((job, index) => {
+              const cfg = STATUS_CONFIG[job.status as JobStatus] ?? { label: job.status, color: "bg-slate-100 text-slate-800 border-slate-200" };
+              return (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: index * 0.05 }}
+                  key={job.id}
+                >
+                  <Card
+                    className="h-full hover-elevate cursor-pointer border-slate-200 shadow-md group"
+                    onClick={() => navigate(`/jobs/${job.id}`)}
+                  >
                     <CardContent className="p-6 flex flex-col h-full">
                       <div className="flex justify-between items-start mb-4">
-                        <Badge variant="outline" className={`${getStatusColor(job.status)} font-medium border`}>
-                          {formatStatus(job.status)}
-                        </Badge>
-                        <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-accent transition-colors" />
+                        {isPrivileged ? (
+                          <div onClick={e => { e.stopPropagation(); e.preventDefault(); }}>
+                            <Select
+                              value={job.status}
+                              onValueChange={async (val) => {
+                                try {
+                                  await updateStatus.mutateAsync({ id: job.id, status: val });
+                                  toast({ title: "Status updated" });
+                                } catch (err: unknown) {
+                                  toast({ title: "Failed to update status", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+                                }
+                              }}
+                            >
+                              <SelectTrigger
+                                className={`h-auto py-0.5 px-2 text-xs font-medium border rounded-full w-auto gap-1 ${cfg.color}`}
+                                style={{ boxShadow: "none" }}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {ALL_STATUSES.map(s => (
+                                  <SelectItem key={s} value={s}>
+                                    {STATUS_CONFIG[s].label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ) : (
+                          <Badge variant="outline" className={`${cfg.color} font-medium border`}>
+                            {cfg.label}
+                          </Badge>
+                        )}
+
+                        <div className="flex items-center gap-2">
+                          {isOwner && (
+                            <button
+                              onClick={e => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setDeleteTarget({ id: job.id, address: job.address });
+                              }}
+                              className="p-1 text-slate-400 hover:text-red-500 transition-colors rounded"
+                              title="Delete job"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                          <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-accent transition-colors" />
+                        </div>
                       </div>
-                      
+
                       <h3 className="text-xl font-bold text-slate-900 mb-6 group-hover:text-primary transition-colors line-clamp-2">
                         {job.address}
                       </h3>
-                      
+
                       <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between text-sm text-slate-600 font-medium">
                         <div className="flex items-center gap-1.5">
                           <FileText className="w-4 h-4 text-slate-400" />
@@ -117,12 +251,34 @@ export default function JobsList() {
                       </div>
                     </CardContent>
                   </Card>
-                </Link>
-              </motion.div>
-            ))}
+                </motion.div>
+              );
+            })}
           </div>
         )}
       </main>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete job?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete <strong>{deleteTarget?.address}</strong> and all associated data. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700 text-white"
+              onClick={handleDeleteConfirm}
+              disabled={deleteJob.isPending}
+            >
+              {deleteJob.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

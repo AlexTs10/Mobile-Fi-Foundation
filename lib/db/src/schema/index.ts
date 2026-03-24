@@ -12,7 +12,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
 export const roleEnum = pgEnum("role", ["contractor", "pm", "ops", "owner"]);
-export const jobStatusEnum = pgEnum("job_status", ["active", "complete", "under_contract"]);
+export const jobStatusEnum = pgEnum("job_status", ["active", "complete", "under_contract", "under_renovation", "listed", "closed", "archived"]);
 export const changeOrderStatusEnum = pgEnum("change_order_status", ["pending", "approved", "rejected"]);
 export const drawRequestStatusEnum = pgEnum("draw_request_status", ["pending", "approved", "rejected", "paid"]);
 export const missingLineItemRequestStatusEnum = pgEnum("missing_line_item_request_status", ["pending", "approved", "rejected"]);

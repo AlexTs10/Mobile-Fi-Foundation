@@ -98,6 +98,83 @@ router.post(
   }
 );
 
+// PATCH /api/jobs/:id/status — update job status (pm/owner only)
+router.patch(
+  "/:id/status",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid job id" }); return; }
+
+    const { status } = req.body;
+    const validStatuses = ["active", "complete", "under_contract", "under_renovation", "listed", "closed", "archived"];
+    if (!status || !validStatuses.includes(status)) {
+      res.status(400).json({ error: `status must be one of: ${validStatuses.join(", ")}` });
+      return;
+    }
+
+    const [job] = await db
+      .select()
+      .from(jobsTable)
+      .where(eq(jobsTable.id, id))
+      .limit(1);
+
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(jobsTable)
+      .set({ status })
+      .where(eq(jobsTable.id, id))
+      .returning();
+
+    await db.insert(auditLogTable).values({
+      userId: req.user!.id,
+      action: `job_status_changed: ${job.status} → ${status}`,
+      recordType: "job",
+      recordId: id,
+    });
+
+    res.json(updated);
+  }
+);
+
+// DELETE /api/jobs/:id — delete job (owner only)
+router.delete(
+  "/:id",
+  authenticateToken,
+  requireRole("owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid job id" }); return; }
+
+    const [job] = await db
+      .select()
+      .from(jobsTable)
+      .where(eq(jobsTable.id, id))
+      .limit(1);
+
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    await db.delete(jobsTable).where(eq(jobsTable.id, id));
+
+    await db.insert(auditLogTable).values({
+      userId: req.user!.id,
+      action: `job_deleted: ${job.address}`,
+      recordType: "job",
+      recordId: id,
+    });
+
+    res.json({ success: true });
+  }
+);
+
 // GET /api/jobs/:id/line-items/budget — per line item budget summary (leaf items only)
 router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
   const jobId = parseInt(req.params.id);
