@@ -177,14 +177,12 @@ export default function ContractorPortal() {
     const amount = parseFloat(payAmount);
     if (isNaN(amount) || amount <= 0) { setError("Please enter a valid amount"); return; }
     try {
-      await submitRequest.mutateAsync(() => {
-        const formData = new FormData();
-        formData.append("job_address", payJobId.trim());
-        formData.append("description", payDescription.trim());
-        formData.append("amount_requested", amount.toFixed(2));
-        if (payInvoice) formData.append("invoice", payInvoice);
-        return formData;
-      } as never);
+      const formData = new FormData();
+      formData.append("job_address", payJobId.trim());
+      formData.append("description", payDescription.trim());
+      formData.append("amount_requested", amount.toFixed(2));
+      if (payInvoice) formData.append("invoice", payInvoice);
+      await submitRequest.mutateAsync(formData);
       setStep("success");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Submission failed");
