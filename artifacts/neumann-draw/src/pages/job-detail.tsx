@@ -557,11 +557,14 @@ export default function JobDetail() {
         <td className="px-4 py-3 align-top text-right">
           {(() => {
             const b = budgetByItemId[item.id];
-            if (b && b.approvedChangeOrderTotal > 0) {
+            if (b && b.approvedChangeOrderTotal !== 0) {
               return (
                 <div className="flex flex-col items-end gap-0.5">
                   <span className="font-semibold text-slate-900">{formatMoney(b.totalAuthorized)}</span>
-                  <span className="text-xs text-slate-500 line-through">{formatMoney(b.totalBudgeted)}</span>
+                  <span className="text-xs text-slate-400">
+                    <span className="mr-1">Original:</span>
+                    <span className="line-through">{formatMoney(b.totalBudgeted)}</span>
+                  </span>
                   <span className="inline-flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.approvedChangeOrderTotal)} CO</span>
                 </div>
               );
