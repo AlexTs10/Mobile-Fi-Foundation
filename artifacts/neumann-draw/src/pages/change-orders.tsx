@@ -673,7 +673,6 @@ export default function ChangeOrdersList() {
   const { user } = useAuth();
   const { data: changeOrders, isLoading, error } = useChangeOrders();
   const [filter, setFilter] = useState<FilterTab>("pending");
-  const [adminCOOpen, setAdminCOOpen] = useState(false);
 
   const isContractor = user?.role === "contractor";
   const isPrivileged = user?.role === "pm" || user?.role === "ops" || user?.role === "owner";
@@ -695,12 +694,12 @@ export default function ChangeOrdersList() {
         <div className="flex items-start justify-between mb-8 gap-4 flex-wrap">
           <div>
             <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
-              Change Orders
+              Contractor Change Requests
             </h1>
             <p className="mt-2 text-slate-600">
               {isContractor
                 ? "Track the status of your submitted change orders."
-                : "Review and approve or reject pending change orders."}
+                : "Review and approve or reject contractor-submitted change orders."}
             </p>
           </div>
 
@@ -712,16 +711,6 @@ export default function ChangeOrdersList() {
                   Request Change Order
                 </Button>
               </Link>
-            )}
-            {isPrivileged && (
-              <Button
-                variant="outline"
-                className="border-purple-200 text-purple-700 hover:bg-purple-50 shadow-sm"
-                onClick={() => setAdminCOOpen(true)}
-              >
-                <UserCog className="w-4 h-4 mr-2" />
-                Add CO for Contractor
-              </Button>
             )}
           </div>
         </div>
@@ -794,7 +783,6 @@ export default function ChangeOrdersList() {
         )}
       </main>
 
-      {adminCOOpen && <AdminCOModal onClose={() => setAdminCOOpen(false)} />}
     </div>
   );
 }

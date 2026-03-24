@@ -7,7 +7,7 @@ import {
   usersTable,
   auditLogTable,
 } from "@workspace/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, ne } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -217,8 +217,13 @@ router.get("/", authenticateToken, async (req, res) => {
 
   const changeOrders =
     user.role === "contractor"
-      ? await baseQuery.where(eq(changeOrdersTable.requestedByUserId, user.id))
-      : await baseQuery;
+      ? await baseQuery.where(
+          and(
+            eq(changeOrdersTable.requestedByUserId, user.id),
+            ne(changeOrdersTable.adminInitiated, true)
+          )
+        )
+      : await baseQuery.where(ne(changeOrdersTable.adminInitiated, true));
 
   res.json(changeOrders);
 });

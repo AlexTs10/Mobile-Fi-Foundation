@@ -21,7 +21,7 @@ import { Label } from "@/components/ui/label";
 import {
   ArrowLeft, Plus, HardHat, FileSpreadsheet, Building, Loader2,
   TrendingUp, ChevronDown, ChevronRight, GitBranch, AlertTriangle,
-  Users, X, CheckSquare, FileDiff, FolderPlus,
+  Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { AnimatePresence, motion } from "framer-motion";
@@ -83,7 +83,9 @@ export default function JobDetail() {
   const isPrivileged = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
   const canEdit = user?.role === "pm" || user?.role === "owner";
 
-  const jobStatus = (job as { status?: string } | undefined)?.status;
+  const jobTyped = job as { status?: string; sowSubmittedAt?: string | null; id?: number; address?: string } | undefined;
+  const jobStatus = jobTyped?.status;
+  const sowSubmittedAt = jobTyped?.sowSubmittedAt ?? null;
   const isPostSow = jobStatus === "active" || jobStatus === "complete";
 
   // ── flash rows (green/red on save) ──────────────────────────────────
@@ -104,6 +106,18 @@ export default function JobDetail() {
   const [postSowReason, setPostSowReason] = useState("");
   const [postSowPending, setPostSowPending] = useState(false);
   const reasonLen = postSowReason.trim().length;
+
+  // ── SOW submission ───────────────────────────────────────────────────
+  const [sowConfirmOpen, setSowConfirmOpen] = useState(false);
+  const [sowSubmitting, setSowSubmitting] = useState(false);
+
+  // ── PM amount edit (post-SOW) ────────────────────────────────────────
+  const [pmEditDialog, setPmEditDialog] = useState<{
+    itemId: number; field: "quantity" | "pricePerUnit"; newValue: string;
+  } | null>(null);
+  const [pmEditReason, setPmEditReason] = useState("");
+  const [pmEditPending, setPmEditPending] = useState(false);
+  const pmEditReasonLen = pmEditReason.trim().length;
 
   // ── bulk assign ──────────────────────────────────────────────────────
   const [bulkMode, setBulkMode] = useState(false);
@@ -145,6 +159,42 @@ export default function JobDetail() {
   const invalidateJob = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: [`/api/jobs/${jobId}`] });
   }, [queryClient, jobId]);
+
+  const handleSowSubmit = useCallback(async () => {
+    setSowSubmitting(true);
+    try {
+      await apiPost(`/api/jobs/${jobId}/submit-sow`, {});
+      invalidateJob();
+      setSowConfirmOpen(false);
+      toast({ title: "SOW submitted and job is now active" });
+    } catch (e: unknown) {
+      toast({ title: "Failed to submit SOW", description: e instanceof Error ? e.message : "", variant: "destructive" });
+    } finally {
+      setSowSubmitting(false);
+    }
+  }, [apiPost, jobId, invalidateJob, toast]);
+
+  const handlePmEditConfirm = useCallback(async () => {
+    if (!pmEditDialog || pmEditReasonLen < 20) return;
+    setPmEditPending(true);
+    try {
+      await apiPost(`/api/jobs/${jobId}/line-items/${pmEditDialog.itemId}/pm-edit`, {
+        field: pmEditDialog.field,
+        value: pmEditDialog.newValue,
+        reason: pmEditReason.trim(),
+      });
+      invalidateJob();
+      flashRow(String(pmEditDialog.itemId), "success");
+      setPmEditDialog(null);
+      setPmEditReason("");
+      toast({ title: "Line item updated and change order logged" });
+    } catch (e: unknown) {
+      flashRow(String(pmEditDialog.itemId), "error");
+      toast({ title: "Failed to update amount", description: e instanceof Error ? e.message : "", variant: "destructive" });
+    } finally {
+      setPmEditPending(false);
+    }
+  }, [pmEditDialog, pmEditReason, pmEditReasonLen, apiPost, jobId, invalidateJob, flashRow, toast]);
 
   const saveField = useCallback(async (itemId: number, field: string, value: unknown) => {
     try {
@@ -472,7 +522,14 @@ export default function JobDetail() {
         <td className="px-4 py-3 align-top hidden sm:table-cell">
           <div className="flex items-center gap-1 flex-wrap">
             <InlineCell value={item.quantity} type="number" placeholder="qty"
-              onSave={v => saveField(item.id, "quantity", v)}
+              onSave={v => {
+                if (isPostSow && canEdit) {
+                  setPmEditDialog({ itemId: item.id, field: "quantity", newValue: v });
+                  setPmEditReason("");
+                } else {
+                  saveField(item.id, "quantity", v);
+                }
+              }}
               onDraftChange={v => setDraftQty(v)}
               className="w-14 text-slate-700" />
             <InlineCell value={item.unit} placeholder="unit"
@@ -480,7 +537,14 @@ export default function JobDetail() {
               className="w-12 text-slate-600 text-xs" />
             <span className="text-slate-300 text-xs">×</span>
             <InlineCell value={item.pricePerUnit} type="number" placeholder="price"
-              onSave={v => saveField(item.id, "pricePerUnit", v)}
+              onSave={v => {
+                if (isPostSow && canEdit) {
+                  setPmEditDialog({ itemId: item.id, field: "pricePerUnit", newValue: v });
+                  setPmEditReason("");
+                } else {
+                  saveField(item.id, "pricePerUnit", v);
+                }
+              }}
               onDraftChange={v => setDraftPpu(v)}
               className="w-20 text-slate-700" />
           </div>
@@ -863,6 +927,30 @@ export default function JobDetail() {
             )}
           </div>
         )}
+        {/* SOW Submit button / submitted badge */}
+        {canEdit && !isContractor && jobStatus === "under_contract" && (
+          <div className="mt-6">
+            <Button
+              className="w-full sm:w-auto h-12 px-8 text-base font-semibold bg-green-600 hover:bg-green-700 text-white shadow-sm"
+              onClick={() => setSowConfirmOpen(true)}
+            >
+              <Send className="w-5 h-5 mr-2" />
+              Submit Budget and SOW
+            </Button>
+          </div>
+        )}
+        {canEdit && !isContractor && sowSubmittedAt && (
+          <div className="mt-6">
+            <div className="inline-flex items-center gap-2 bg-green-50 border border-green-200 text-green-800 px-4 py-2.5 rounded-xl font-semibold text-sm">
+              <CheckCircle2 className="w-5 h-5 text-green-600 flex-shrink-0" />
+              SOW Submitted —{" "}
+              {new Date(sowSubmittedAt).toLocaleString("en-US", {
+                month: "short", day: "numeric", year: "numeric",
+                hour: "numeric", minute: "2-digit",
+              })}
+            </div>
+          </div>
+        )}
       </main>
 
       {/* Bulk assign floating bar */}
@@ -924,6 +1012,73 @@ export default function JobDetail() {
             <Button variant="outline" onClick={() => setBulkAssignDialog(false)}>Cancel</Button>
             <Button onClick={handleBulkAssign} disabled={bulkPending || (bulkAssignMode === "contractor" ? !bulkContractor : !bulkPlaceholder.trim())}>
               {bulkPending ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : `Assign ${selectedIds.size} Items`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* SOW Submit confirmation dialog */}
+      <Dialog open={sowConfirmOpen} onOpenChange={open => !open && setSowConfirmOpen(false)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Send className="w-5 h-5 text-green-600" />Submit Budget and SOW
+            </DialogTitle>
+            <DialogDescription>
+              Once submitted, this SOW will be locked. Any future edits will be tracked as change orders or missing line item additions. Are you sure?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSowConfirmOpen(false)} disabled={sowSubmitting}>
+              Cancel
+            </Button>
+            <Button
+              className="bg-green-600 hover:bg-green-700 text-white"
+              onClick={handleSowSubmit}
+              disabled={sowSubmitting}
+            >
+              {sowSubmitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</> : <><CheckCircle2 className="w-4 h-4 mr-2" />Confirm</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* PM amount edit reason dialog */}
+      <Dialog open={!!pmEditDialog} onOpenChange={open => { if (!open) { setPmEditDialog(null); setPmEditReason(""); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-amber-500" />SOW Already Submitted
+            </DialogTitle>
+            <DialogDescription>
+              This SOW has been submitted. Updating this amount will be logged as a change order. Why is this changing?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <Label>Reason for change</Label>
+              <span className={`text-xs ${pmEditReasonLen >= 20 ? "text-green-600" : "text-amber-600"}`}>
+                {pmEditReasonLen >= 20 ? "✓ Minimum met" : `${20 - pmEditReasonLen} more chars needed`}
+              </span>
+            </div>
+            <textarea
+              value={pmEditReason}
+              onChange={e => setPmEditReason(e.target.value)}
+              placeholder="Explain why this amount is changing after SOW submission…"
+              rows={4}
+              className="w-full min-h-[100px] resize-none border border-amber-200 focus:border-amber-400 rounded-md px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-200"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setPmEditDialog(null); setPmEditReason(""); }} disabled={pmEditPending}>
+              Cancel
+            </Button>
+            <Button
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={handlePmEditConfirm}
+              disabled={pmEditReasonLen < 20 || pmEditPending}
+            >
+              {pmEditPending ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : "Confirm — Save Change"}
             </Button>
           </DialogFooter>
         </DialogContent>

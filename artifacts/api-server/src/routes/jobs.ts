@@ -142,6 +142,131 @@ router.patch(
   }
 );
 
+// POST /api/jobs/:id/submit-sow — submit SOW, lock editing, move job to active (pm/owner only)
+router.post(
+  "/:id/submit-sow",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid job id" }); return; }
+
+    const [job] = await db
+      .select()
+      .from(jobsTable)
+      .where(eq(jobsTable.id, id))
+      .limit(1);
+
+    if (!job) { res.status(404).json({ error: "Job not found" }); return; }
+
+    if (job.status !== "under_contract") {
+      res.status(400).json({ error: "Only jobs with status under_contract can have their SOW submitted" });
+      return;
+    }
+
+    const now = new Date();
+    const [updated] = await db
+      .update(jobsTable)
+      .set({ status: "active", sowSubmittedAt: now, sowSubmittedBy: req.user!.id })
+      .where(eq(jobsTable.id, id))
+      .returning();
+
+    await db.insert(auditLogTable).values({
+      userId: req.user!.id,
+      action: "sow_submitted",
+      recordType: "job",
+      recordId: id,
+    });
+
+    res.json(updated);
+  }
+);
+
+// POST /api/jobs/:id/line-items/:itemId/pm-edit — PM edits amount post-SOW (creates approved CO)
+router.post(
+  "/:id/line-items/:itemId/pm-edit",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const jobId = parseInt(req.params.id);
+    const itemId = parseInt(req.params.itemId);
+    if (isNaN(jobId) || isNaN(itemId)) {
+      res.status(400).json({ error: "Invalid id" }); return;
+    }
+
+    const { field, value, reason } = req.body as {
+      field: string; value: string; reason: string;
+    };
+
+    if (!["quantity", "pricePerUnit"].includes(field)) {
+      res.status(400).json({ error: "field must be quantity or pricePerUnit" }); return;
+    }
+    if (!reason || reason.trim().length < 20) {
+      res.status(400).json({ error: "reason must be at least 20 characters" }); return;
+    }
+
+    const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, jobId)).limit(1);
+    if (!job) { res.status(404).json({ error: "Job not found" }); return; }
+    if (job.status !== "active" && job.status !== "complete") {
+      res.status(400).json({ error: "Job must be active or complete for PM edits" }); return;
+    }
+
+    const [lineItem] = await db
+      .select()
+      .from(lineItemsTable)
+      .where(and(eq(lineItemsTable.id, itemId), eq(lineItemsTable.jobId, jobId)))
+      .limit(1);
+    if (!lineItem) { res.status(404).json({ error: "Line item not found" }); return; }
+
+    const currentQty = parseFloat(lineItem.quantity);
+    const currentPpu = parseFloat(lineItem.pricePerUnit);
+    const oldTotal = currentQty * currentPpu;
+
+    const newQty = field === "quantity" ? parseFloat(value) : currentQty;
+    const newPpu = field === "pricePerUnit" ? parseFloat(value) : currentPpu;
+
+    if (isNaN(newQty) || isNaN(newPpu) || newQty < 0 || newPpu < 0) {
+      res.status(400).json({ error: "Invalid numeric value" }); return;
+    }
+
+    const newTotal = newQty * newPpu;
+    const amountDelta = (newTotal - oldTotal).toFixed(2);
+
+    const updateData: Record<string, string> = {};
+    if (field === "quantity") updateData.quantity = String(newQty);
+    if (field === "pricePerUnit") updateData.pricePerUnit = String(newPpu);
+
+    const [updated] = await db
+      .update(lineItemsTable)
+      .set(updateData)
+      .where(eq(lineItemsTable.id, itemId))
+      .returning();
+
+    await db.insert(changeOrdersTable).values({
+      jobId,
+      lineItemId: itemId,
+      requestedByUserId: req.user!.id,
+      amountRequested: amountDelta,
+      trade: lineItem.trade,
+      description: reason.trim(),
+      status: "approved",
+      adminInitiated: true,
+      adminInitiatedBy: req.user!.id,
+      adminReason: reason.trim(),
+      pmExplanation: reason.trim(),
+    });
+
+    await db.insert(auditLogTable).values({
+      userId: req.user!.id,
+      action: "line_item_amount_changed_post_sow",
+      recordType: "line_item",
+      recordId: itemId,
+    });
+
+    res.json(updated);
+  }
+);
+
 // DELETE /api/jobs/:id — delete job (owner only)
 router.delete(
   "/:id",

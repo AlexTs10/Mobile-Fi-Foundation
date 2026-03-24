@@ -1,0 +1,75 @@
+Fix — SOW as the Single Budget Management Interface for PM
+The PM no longer uses the Change Orders screen to make budget edits. All PM-initiated budget changes happen directly on the SOW. The Change Orders screen becomes contractor-only.
+
+BEHAVIOR CHANGES
+New: Submit Budget and SOW button
+Each job detail screen has a "Submit Budget and SOW" button below the SOW table.
+
+Only visible when job status is under_contract
+Only visible to PM and owner
+Button is green and clearly labeled: "Submit Budget and SOW"
+Clicking it shows a confirmation modal: "Once submitted, this SOW will be locked. Any future edits will be tracked as change orders or missing line item additions. Are you sure?" with Confirm and Cancel buttons
+On confirm:
+
+Save submitted_at timestamp on the job record
+Save submitted_by_user_id on the job record
+Update job status from under_contract to active automatically
+Show success toast: "SOW submitted and job is now active"
+
+
+After submission: button is replaced with a green badge showing "SOW Submitted — [date and time]"
+
+Add to jobs table:
+
+sow_submitted_at (timestamp, nullable)
+sow_submitted_by (user_id, nullable)
+
+Editing behavior based on SOW submission status:
+Before SOW is submitted (job status = under_contract):
+
+All line item edits save freely with no prompts
+Adding line items saves freely with no prompts
+No change orders created, no post-SOW flags set
+No interruption screens
+
+After SOW is submitted (job status = active or complete):
+
+Editing an existing line item amount triggers the inline change order prompt (reason required, min 20 chars, creates approved change_order record)
+Adding a line item triggers the post-SOW interruption screen (reason required, creates line item with was_missing_from_sow = true)
+All existing post-SOW logic stays exactly as is
+
+Editing an existing line item amount on an active job:
+
+When Judson edits price per unit or quantity on a line item after SOW is submitted, intercept the save with an inline prompt directly in that row — do not navigate away
+Prompt: "This SOW has been submitted. Updating this amount will be logged as a change order. Why is this changing?"
+Required text field, minimum 20 characters
+Confirm and Cancel buttons inline
+On confirm: save new amount, create change_order record with status = approved, admin_initiated = true, admin_initiated_by = Judson's user id, admin_reason = entered reason, pm_explanation = same reason
+Line item total_authorized updates immediately
+Show green flash on row after save
+
+Change Orders nav screen:
+
+Remove all PM-initiated change orders from this screen entirely
+Shows only change orders where admin_initiated = false (contractor submitted)
+Remove "Add Change Order for Contractor" button — that flow is retired
+Rename screen title to "Contractor Change Requests"
+All existing approve/reject functionality unchanged
+
+Audit log:
+
+SOW submission logs to audit_log: action = "sow_submitted", user_id, job_id, timestamp
+PM-initiated line item edits after submission log to audit_log: action = "line_item_amount_changed_post_sow"
+
+
+VERIFICATION
+
+Judson opens an under_contract job — sees "Submit Budget and SOW" button
+Edits line items freely with no prompts before submitting
+Clicks Submit Budget and SOW — confirmation modal appears
+Confirms — job status changes to active, sow_submitted_at timestamp saved, button replaced with green submitted badge
+Judson edits a line item amount on the now-active job — inline reason prompt appears
+Enters reason, confirms — line item saves, change order record created with admin_initiated = true, total_authorized updates
+Judson adds a new line item to active job — post-SOW interruption screen appears
+Change Orders nav screen shows only contractor-submitted requests
+Audit log contains sow_submitted entry with correct timestamp and user

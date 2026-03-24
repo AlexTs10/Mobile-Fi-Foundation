@@ -50,6 +50,8 @@ export const jobsTable = pgTable("jobs", {
   address: text("address").notNull(),
   status: jobStatusEnum("status").notNull().default("active"),
   createdByUserId: integer("created_by_user_id").notNull().references(() => usersTable.id),
+  sowSubmittedAt: timestamp("sow_submitted_at"),
+  sowSubmittedBy: integer("sow_submitted_by").references(() => usersTable.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
