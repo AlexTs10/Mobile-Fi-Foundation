@@ -1,0 +1,50 @@
+Fix — Request Payment as Single Entry Point for All Contractor Payments
+
+WHAT TO CHANGE
+The contractor currently has two separate paths to request payment — tapping a job from "My Jobs" or using the "Request Payment" nav item. Consolidate these into one clear flow.
+
+NAV CHANGES
+Remove "My Jobs" from the contractor navbar.
+Contractor navbar should now be:
+
+Request Payment
+My Requests
+Change Orders
+
+
+REQUEST PAYMENT FLOW
+When contractor taps "Request Payment" in the nav, show a job selection screen — not the payment form directly.
+Job selection screen:
+Header: "Request Payment — Select your project"
+List of assigned active jobs as full-width tappable cards:
+
+Job address large and prominent
+Below address in small muted text: number of line items assigned to them, remaining balance
+Chevron on the right
+Tapping a card navigates to the existing draw request builder for that job — identical flow to what was previously accessed from My Jobs
+
+Below the job list, clearly separated by a divider:
+
+Small muted text: "Don't see your project?"
+Button: "Request payment for an unlisted project" — secondary styling, not primary
+Tapping this navigates to the free text payment request form
+
+If contractor has no assigned jobs:
+
+Skip the job list entirely
+Show a single centered message: "No projects currently assigned to you"
+Below it: primary button "Request payment for an unlisted project"
+This goes directly to the free text payment request form
+
+
+MY JOBS PAGE
+The existing My Jobs page still exists as a route but is no longer in the navbar. Contractors can still reach individual job detail pages by tapping through from the Request Payment job selection screen. No functionality is lost — just the nav entry point changes.
+
+VERIFICATION
+
+Contractor logs in — navbar shows Request Payment, My Requests, Change Orders
+Taps Request Payment — sees job selection screen with their assigned jobs listed
+Taps a job card — goes directly to draw request builder for that job
+Taps "Request payment for an unlisted project" — goes to free text payment form
+Contractor with no assigned jobs — sees empty state with single button to unlisted payment form
+My Requests and Change Orders nav items unchanged

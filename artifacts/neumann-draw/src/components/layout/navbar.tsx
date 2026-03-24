@@ -41,12 +41,14 @@ export function Navbar() {
           {/* Main Navigation */}
           {user && (
             <nav className="hidden md:flex gap-1 ml-4">
-              <Link href="/jobs">
-                <Button variant={location.startsWith("/jobs") ? "secondary" : "ghost"} size="sm" className="font-medium">
-                  <Briefcase className="w-4 h-4 mr-2" />
-                  {isContractor ? "My Jobs" : "Jobs"}
-                </Button>
-              </Link>
+              {!isContractor && (
+                <Link href="/jobs">
+                  <Button variant={location.startsWith("/jobs") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                    <Briefcase className="w-4 h-4 mr-2" />
+                    Jobs
+                  </Button>
+                </Link>
+              )}
 
               {isContractor && (
                 <>
@@ -161,12 +163,14 @@ export function Navbar() {
 
       {user && mobileOpen && (
         <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
-          <Link href="/jobs" onClick={() => setMobileOpen(false)}>
-            <Button variant="ghost" className={navLinkClass(location.startsWith("/jobs"))}>
-              <Briefcase className="w-4 h-4 mr-2" />
-              {isContractor ? "My Jobs" : "Jobs"}
-            </Button>
-          </Link>
+          {!isContractor && (
+            <Link href="/jobs" onClick={() => setMobileOpen(false)}>
+              <Button variant="ghost" className={navLinkClass(location.startsWith("/jobs"))}>
+                <Briefcase className="w-4 h-4 mr-2" />
+                Jobs
+              </Button>
+            </Link>
+          )}
 
           {isContractor && (
             <>

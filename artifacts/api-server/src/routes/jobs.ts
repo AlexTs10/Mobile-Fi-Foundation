@@ -46,9 +46,18 @@ router.get("/", authenticateToken, async (req, res) => {
         createdAt: jobsTable.createdAt,
         lineItemCount: sql<number>`count(${lineItemsTable.id})::int`,
         totalBudgeted: sql<number>`coalesce(sum(${lineItemsTable.totalBudgeted}::numeric), 0)::float`,
+        totalDrawn: sql<number>`coalesce((
+          select sum(drli.dollar_amount::numeric)
+          from draw_request_line_items drli
+          join draw_requests dr on dr.id = drli.draw_request_id
+          join line_items li on li.id = drli.line_item_id
+          where li.job_id = ${jobsTable.id}
+          and li.assigned_to_user_id = ${user.id}
+          and dr.status in ('approved', 'paid')
+        ), 0)::float`,
       })
       .from(jobsTable)
-      .leftJoin(lineItemsTable, eq(lineItemsTable.jobId, jobsTable.id))
+      .leftJoin(lineItemsTable, and(eq(lineItemsTable.jobId, jobsTable.id), eq(lineItemsTable.assignedToUserId, user.id)))
       .where(inArray(jobsTable.id, jobIds))
       .groupBy(jobsTable.id);
 
