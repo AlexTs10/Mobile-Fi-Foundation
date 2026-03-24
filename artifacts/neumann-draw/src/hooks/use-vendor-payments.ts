@@ -9,7 +9,7 @@ function authHeaders(): Record<string, string> {
 
 // ─── Public helpers ───────────────────────────────────────────────────────────
 
-export function usePublicJobs() {
+export function usePublicJobs({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery<{ id: number; address: string }[]>({
     queryKey: ["public-jobs"],
     queryFn: async () => {
@@ -17,6 +17,7 @@ export function usePublicJobs() {
       if (!res.ok) throw new Error("Failed to load jobs");
       return res.json();
     },
+    enabled,
   });
 }
 

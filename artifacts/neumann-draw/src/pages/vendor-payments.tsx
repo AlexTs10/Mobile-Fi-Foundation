@@ -96,7 +96,7 @@ function ApproveModal({
 
   // Only load jobs list when vpr has no jobId yet
   const needsJobSelection = vpr.jobId === null;
-  const { data: jobs, isLoading: jobsLoading } = usePublicJobs();
+  const { data: jobs, isLoading: jobsLoading } = usePublicJobs({ enabled: needsJobSelection });
 
   const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(selectedJobId);
   const { data: children, isLoading: childrenLoading } = usePublicChildLineItems(parentId);
