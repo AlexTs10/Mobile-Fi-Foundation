@@ -2,17 +2,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-// ─── Public helpers ───────────────────────────────────────────────────────────
-
-export async function lookupVendor(email: string): Promise<{
-  is_returning: boolean;
-  name?: string;
-  companyName?: string;
-}> {
-  const res = await fetch(`${BASE}/api/vendor/lookup?email=${encodeURIComponent(email)}`);
-  if (!res.ok) throw new Error("Lookup failed");
-  return res.json();
+function authHeaders(): Record<string, string> {
+  const token = localStorage.getItem("neumann_token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
+
+// ─── Public helpers ───────────────────────────────────────────────────────────
 
 export function usePublicJobs() {
   return useQuery<{ id: number; address: string }[]>({
@@ -49,11 +44,66 @@ export function usePublicChildLineItems(parentId: number | null) {
   });
 }
 
-export function useSubmitVendorPaymentRequest() {
+// ─── Contractor portal hooks ──────────────────────────────────────────────────
+
+export function useCheckPortalEmail() {
+  return useMutation<{ exists: boolean }, Error, string>({
+    mutationFn: async (email: string) => {
+      const res = await fetch(`${BASE}/api/contractor-portal/check?email=${encodeURIComponent(email)}`);
+      if (!res.ok) throw new Error("Email check failed");
+      return res.json();
+    },
+  });
+}
+
+export interface PortalAuthResult {
+  token: string;
+  user: {
+    id: number;
+    name: string;
+    username: string;
+    email: string | null;
+    role: "contractor";
+    companyName: string | null;
+    firstPaymentPending: boolean;
+  };
+}
+
+export function usePortalRegister() {
+  return useMutation<PortalAuthResult, Error, FormData>({
+    mutationFn: async (formData: FormData) => {
+      const res = await fetch(`${BASE}/api/auth/register/portal`, {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Registration failed");
+      return data;
+    },
+  });
+}
+
+export function usePortalLogin() {
+  return useMutation<PortalAuthResult, Error, { username: string; password: string }>({
+    mutationFn: async ({ username, password }) => {
+      const res = await fetch(`${BASE}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Login failed");
+      return data;
+    },
+  });
+}
+
+export function useSubmitContractorPaymentRequest() {
   return useMutation<{ success: boolean; id: number }, Error, FormData>({
     mutationFn: async (formData: FormData) => {
       const res = await fetch(`${BASE}/api/vendor-payment-requests`, {
         method: "POST",
+        headers: authHeaders(),
         body: formData,
       });
       const data = await res.json();
@@ -65,15 +115,19 @@ export function useSubmitVendorPaymentRequest() {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+export type PriceComparison = "match" | "over" | "under" | "missing";
+
 export interface VendorPaymentRequest {
   id: number;
+  submittedByUserId: number | null;
+  vendorId: number | null;
   vendorName: string;
   vendorCompany: string | null;
   vendorEmail: string;
   vendorPhone: string | null;
-  vendorAchRouting?: string;
-  vendorAchAccount?: string;
-  vendorAchAccountType?: string;
+  vendorAchRouting?: string | null;
+  vendorAchAccount?: string | null;
+  vendorAchAccountType?: string | null;
   vendorW9Path?: string | null;
   jobId: number;
   jobAddress: string;
@@ -84,27 +138,32 @@ export interface VendorPaymentRequest {
   rejectionReason: string | null;
   lineItemId: number | null;
   createdNewLineItem: boolean;
+  priceComparison: PriceComparison | null;
   approvedByUserId: number | null;
   createdAt: string;
 }
 
-export interface OneTimeVendor {
+export interface ContractorAccount {
   id: number;
   name: string;
   companyName: string | null;
-  email: string;
+  email: string | null;
   phone: string | null;
+  firstPaymentPending: boolean;
   createdAt: string;
   requestCount: number;
   totalApproved: number;
 }
 
-// ─── Authenticated hooks ──────────────────────────────────────────────────────
-
-function authHeaders() {
-  const token = localStorage.getItem("neumann_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+export interface LineItemBudget {
+  totalBudgeted: number;
+  approvedCOTotal: number;
+  totalAuthorized: number;
+  totalDrawn: number;
+  remaining: number;
 }
+
+// ─── Authenticated hooks ──────────────────────────────────────────────────────
 
 export function useVendorPaymentRequests(status: string = "all") {
   return useQuery<VendorPaymentRequest[]>({
@@ -133,10 +192,24 @@ export function useVendorPaymentRequest(id: number | null) {
   });
 }
 
+export function useLineItemBudget(lineItemId: number | null) {
+  return useQuery<LineItemBudget>({
+    queryKey: ["line-item-budget", lineItemId],
+    enabled: lineItemId !== null,
+    queryFn: async () => {
+      const res = await fetch(`${BASE}/api/vendor-payment-requests/line-item-budget/${lineItemId}`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) throw new Error("Failed to load line item budget");
+      return res.json();
+    },
+  });
+}
+
 export function useApproveVendorPaymentRequest() {
   const qc = useQueryClient();
   return useMutation<
-    { success: boolean },
+    { success: boolean; priceComparison: PriceComparison },
     Error,
     {
       id: number;
@@ -187,13 +260,13 @@ export function useRejectVendorPaymentRequest() {
 }
 
 export function useVendorList() {
-  return useQuery<OneTimeVendor[]>({
+  return useQuery<ContractorAccount[]>({
     queryKey: ["vendor-list"],
     queryFn: async () => {
       const res = await fetch(`${BASE}/api/vendor-payment-requests/vendors/list`, {
         headers: authHeaders(),
       });
-      if (!res.ok) throw new Error("Failed to load vendors");
+      if (!res.ok) throw new Error("Failed to load contractors");
       return res.json();
     },
   });
@@ -209,7 +282,7 @@ export function useCreateGuestRequestLink() {
         body: JSON.stringify({ jobId: jobId ?? null }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to create guest request link");
+      if (!res.ok) throw new Error(data.error || "Failed to create link");
       return data;
     },
   });

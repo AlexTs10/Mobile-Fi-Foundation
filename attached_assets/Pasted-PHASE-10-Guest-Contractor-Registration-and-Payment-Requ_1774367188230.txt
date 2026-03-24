@@ -1,0 +1,213 @@
+PHASE 10 — Guest Contractor Registration and Payment Request Flow
+
+Phases 1 through 9 are already built. Do not rebuild anything existing. No external integrations. Internal UI and data only. Phase 7 one-time vendor flow is being replaced entirely by this phase.
+
+WHAT THIS PHASE BUILDS
+
+Single permanent public URL for outside contractors to register or log in
+Account creation collects full contractor info including W9 and ACH
+Registered guest contractors have full contractor access
+Payment request flow for contractors not yet assigned to a job
+Judson reviews and matches payment request to SOW line item
+Price comparison logic: same = approve, higher = change order, lower = below budget, missing = missing line item flow
+Phase 7 one_time_vendors migrated to users table as contractor accounts
+
+
+DATABASE UPDATES
+Migration — convert one_time_vendors to contractor accounts:
+
+For each record in one_time_vendors: create a new user record with role = contractor, name, company_name, email, phone, first_payment_pending = false
+Generate a username from their email (everything before the @)
+Generate a temporary password and log it to console so it can be communicated manually
+Store ACH info on the user record encrypted
+Mark migrated = true on the one_time_vendor record
+Do not delete one_time_vendors table yet — keep as reference
+
+Add to vendor_payment_requests table:
+
+submitted_by_user_id (integer, nullable — links to users table for registered contractors)
+price_comparison (enum: match | over | under | missing, nullable — set at approval time)
+
+
+BACKEND UPDATES
+Public registration and login endpoint
+GET /api/contractor-portal/check?email=
+
+Public route
+Returns: exists (boolean)
+Used by portal landing page to route to login or registration
+
+The existing POST /api/auth/register/:token endpoint handles invite-based registration. Add a new parallel endpoint:
+POST /api/auth/register/portal
+
+Public route, no invite token required
+Body: name, company_name, email, phone, username, password, w9 (file upload), ach_routing, ach_account, ach_account_type
+All fields required
+Stub: uploadToGoogleDrive(w9) logs to console with TODO comment
+Store ACH info encrypted on user record
+Create user with role = contractor, first_payment_pending = true
+Return JWT, log in immediately
+
+Payment request submission
+Update POST /api/vendor-payment-requests:
+
+Now requires authentication — contractor must be logged in
+Remove all guest/anonymous logic
+Body: job_id, description, amount_requested, invoice (file upload optional)
+Set submitted_by_user_id = authenticated user's id
+Contractor selects job from active jobs list — all active jobs visible, not just assigned ones
+Create vendor_payment_request with status = pending
+Return created record
+
+Payment request approval — updated logic
+Update PATCH /api/vendor-payment-requests/:id/approve:
+Step 1 — Judson selects a line item to match against (same two-dropdown parent/child flow from Phase 7):
+
+Dropdown 1: parent trade group on that job
+Dropdown 2: child line items under that parent
+Option: "Not on SOW — add as missing line item"
+
+Step 2 — Price comparison logic:
+
+If existing line item selected:
+
+Compare amount_requested to line item's remaining balance
+If amount_requested = remaining or less: price_comparison = match or under, approve directly
+If amount_requested > total_authorized on that line item: price_comparison = over, create change_order record with admin_initiated = true, amount = difference, approve the change order automatically since Judson is PM, then approve the payment request
+
+
+If "Not on SOW" selected: price_comparison = missing, trigger missing line item creation flow inline (same as existing missing line item approval — select parent, fill in child details), then attach payment request to new line item
+
+Step 3 — Confirm approval:
+
+Summary shows: contractor, amount, line item, price comparison result with color (green = match/under, orange = over with change order note, blue = missing line item created)
+Confirm Approve button
+
+On approval:
+
+Update vendor_payment_request status to approved
+Set price_comparison value
+Create draw_request_line_items record so amount appears in total_drawn
+If price_comparison = over: change order record created and approved, total_authorized updated before draw is recorded
+If price_comparison = under or match: total_drawn updates normally
+Budget tracker updates automatically
+Log to audit_log: action = "vendor_payment_request_approved", price_comparison value recorded
+
+
+FRONTEND — NEW AND UPDATED SCREENS
+Contractor Portal — permanent public URL at /contractor-portal
+Landing page:
+
+Neumann Homes branding
+Single email field at top
+On blur: call GET /api/contractor-portal/check?email=
+If email exists in system: show login form below (password field + Login button)
+If email not in system: show full registration form below
+Smooth transition between states — no page reload
+
+Registration form (new contractors):
+
+Full name
+Company name
+Phone
+Username
+Password
+W9 upload — required, accepts PDF or image
+ACH routing number
+ACH account number
+ACH account type: checking | savings
+Submit button: "Create Account and Continue"
+On success: logged in, redirected to payment request form
+
+Login form (returning contractors):
+
+Password field
+Login button
+On success: redirected to payment request form if coming from portal, otherwise normal contractor dashboard
+
+Payment Request Form
+Shown immediately after login or registration from the portal.
+Clean mobile-first form:
+
+Select job — dropdown of all active jobs showing address
+Description of work completed — required, minimum 20 characters, show character count
+Amount requesting — numeric input
+Invoice upload — optional, PDF or image
+Review summary before submit
+Submit button
+On success: confirmation screen "Your payment request has been submitted. You will hear back from Neumann Homes once it has been reviewed."
+"Go to your dashboard" link on confirmation screen — takes them to full contractor dashboard
+
+Updated Vendor Payments screen (Judson)
+No structural changes to the screen layout. Update approval modal to reflect new three-step flow:
+Step 1 — Review:
+
+Contractor name, company, job address, work description, amount, invoice link
+"Assign to Budget" button
+
+Step 2 — Assign and compare:
+
+Parent dropdown then child dropdown as before
+"Not on SOW — add as missing line item" as last option
+Once line item selected: show comparison summary inline below dropdowns:
+
+Green box if amount matches or is under: "Amount is within budget — ✓"
+Orange box if amount exceeds line item: "Amount exceeds budget by $X — a change order will be created automatically"
+Blue box if missing line item selected: "A new line item will be added to the SOW"
+
+
+Missing line item fields appear inline if that option selected
+
+Step 3 — Confirm:
+
+Full summary with color-coded price comparison result
+Confirm Approve button
+Back button
+
+Phase 7 legacy cleanup
+Remove the /vendor/pay public route — redirect to /contractor-portal if anyone navigates there.
+Keep Vendors tab inside Vendor Payments screen but update it to show all contractor accounts (role = contractor) instead of one_time_vendors table. Show: name, company, email, total payment requests, total approved amount, first_payment_pending status.
+
+VERIFICATION
+New contractor registration:
+
+Navigate to /contractor-portal
+Enter new email — registration form appears
+Fill in all fields including W9 and ACH, submit
+Account created, redirected to payment request form
+Submit a payment request for an active job
+Appears in Judson's Vendor Payments queue
+
+Returning contractor login:
+
+Navigate to /contractor-portal
+Enter existing email — login form appears
+Log in — redirected to payment request form
+W9 and ACH not collected again
+
+Approval — match:
+
+Judson opens request, selects matching line item, amount is within budget
+Green match indicator shown
+Approves — total_drawn updates, budget tracker reflects it
+
+Approval — over budget:
+
+Amount exceeds line item authorized amount
+Orange indicator shown, change order note displayed
+Approves — change order created automatically, total_authorized increases, draw recorded
+
+Approval — missing line item:
+
+Judson selects "Not on SOW"
+Missing line item fields appear inline
+Judson fills in details, confirms
+New line item created, payment attached, budget tracker updated
+
+Migration:
+
+All one_time_vendor records converted to contractor accounts
+Temporary passwords logged to console
+Migrated vendors can log in at /contractor-portal
+
+/vendor/pay redirects to /contractor-portal

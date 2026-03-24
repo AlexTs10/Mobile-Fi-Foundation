@@ -1,0 +1,543 @@
+import { useState, useEffect, useRef } from "react";
+import { useLocation, useSearch } from "wouter";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  useCheckPortalEmail,
+  usePortalRegister,
+  usePortalLogin,
+  useSubmitContractorPaymentRequest,
+  usePublicJobs,
+} from "@/hooks/use-vendor-payments";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent } from "@/components/ui/card";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  HardHat,
+  Loader2,
+  CheckCircle,
+  ArrowRight,
+  UploadCloud,
+  LayoutDashboard,
+  ChevronRight,
+} from "lucide-react";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+type PortalStep = "email" | "login" | "register" | "payment" | "success";
+
+function formatMoney(val: string | number) {
+  const n = typeof val === "string" ? parseFloat(val) : val;
+  return isNaN(n) ? "$0.00" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export default function ContractorPortal() {
+  const { user, setSession, isLoading: authLoading } = useAuth();
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const params = new URLSearchParams(search);
+  const preselectedJobId = params.get("job_id") ?? null;
+
+  const [step, setStep] = useState<PortalStep>("email");
+  const [email, setEmail] = useState("");
+  const [emailChecked, setEmailChecked] = useState(false);
+  const [emailExists, setEmailExists] = useState(false);
+  const [error, setError] = useState("");
+
+  // Login
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+
+  // Register
+  const [regName, setRegName] = useState("");
+  const [regCompany, setRegCompany] = useState("");
+  const [regPhone, setRegPhone] = useState("");
+  const [regUsername, setRegUsername] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [regW9, setRegW9] = useState<File | null>(null);
+  const [regAchRouting, setRegAchRouting] = useState("");
+  const [regAchAccount, setRegAchAccount] = useState("");
+  const [regAchType, setRegAchType] = useState<"checking" | "savings">("checking");
+  const w9InputRef = useRef<HTMLInputElement>(null);
+
+  // Payment form
+  const [payJobId, setPayJobId] = useState<string>(preselectedJobId ?? "");
+  const [payDescription, setPayDescription] = useState("");
+  const [payAmount, setPayAmount] = useState("");
+  const [payInvoice, setPayInvoice] = useState<File | null>(null);
+  const [payReviewing, setPayReviewing] = useState(false);
+  const invoiceInputRef = useRef<HTMLInputElement>(null);
+
+  const checkEmail = useCheckPortalEmail();
+  const registerPortal = usePortalRegister();
+  const loginPortal = usePortalLogin();
+  const submitRequest = useSubmitContractorPaymentRequest();
+  const { data: jobs } = usePublicJobs();
+
+  // If already authenticated as contractor, jump to payment form
+  useEffect(() => {
+    if (!authLoading && user && user.role === "contractor") {
+      setStep("payment");
+    }
+  }, [authLoading, user]);
+
+  // If authenticated as non-contractor, redirect away
+  useEffect(() => {
+    if (!authLoading && user && user.role !== "contractor") {
+      navigate("/jobs");
+    }
+  }, [authLoading, user, navigate]);
+
+  async function handleEmailBlur() {
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed || emailChecked) return;
+    setError("");
+    try {
+      const result = await checkEmail.mutateAsync(trimmed);
+      setEmailExists(result.exists);
+      setEmailChecked(true);
+      setStep(result.exists ? "login" : "register");
+    } catch {
+      setError("Could not check email. Please try again.");
+    }
+  }
+
+  function handleEmailChange(v: string) {
+    setEmail(v);
+    setEmailChecked(false);
+    if (step === "login" || step === "register") setStep("email");
+  }
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (!loginUsername.trim() || !loginPassword) {
+      setError("Username and password are required");
+      return;
+    }
+    try {
+      const result = await loginPortal.mutateAsync({ username: loginUsername.trim(), password: loginPassword });
+      if (result.user.role !== "contractor") {
+        setError("This portal is for contractors only. Please use the main login.");
+        return;
+      }
+      setSession(result.token, result.user);
+      setStep("payment");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Login failed");
+    }
+  }
+
+  async function handleRegister(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (!regName.trim() || !regPhone.trim() || !regUsername.trim() || !regPassword) {
+      setError("All fields are required");
+      return;
+    }
+    if (!regW9) {
+      setError("W9 document is required");
+      return;
+    }
+    if (!regAchRouting.trim() || !regAchAccount.trim()) {
+      setError("ACH routing and account number are required");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("name", regName.trim());
+    formData.append("companyName", regCompany.trim());
+    formData.append("email", email.trim().toLowerCase());
+    formData.append("phone", regPhone.trim());
+    formData.append("username", regUsername.trim());
+    formData.append("password", regPassword);
+    formData.append("achRouting", regAchRouting.trim());
+    formData.append("achAccount", regAchAccount.trim());
+    formData.append("achAccountType", regAchType);
+    formData.append("w9", regW9);
+    try {
+      const result = await registerPortal.mutateAsync(formData);
+      setSession(result.token, result.user);
+      setStep("payment");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Registration failed");
+    }
+  }
+
+  async function handleSubmitPayment() {
+    setError("");
+    if (!payJobId) { setError("Please select a job"); return; }
+    if (payDescription.trim().length < 20) { setError("Description must be at least 20 characters"); return; }
+    const amount = parseFloat(payAmount);
+    if (isNaN(amount) || amount <= 0) { setError("Please enter a valid amount"); return; }
+    const formData = new FormData();
+    formData.append("job_id", payJobId);
+    formData.append("description", payDescription.trim());
+    formData.append("amount_requested", amount.toFixed(2));
+    if (payInvoice) formData.append("invoice", payInvoice);
+    try {
+      await submitRequest.mutateAsync(formData);
+      setStep("success");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Submission failed");
+    }
+  }
+
+  const selectedJob = jobs?.find((j) => String(j.id) === payJobId);
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-start py-10 px-4">
+      <div className="w-full max-w-md">
+        {/* Branding */}
+        <div className="flex flex-col items-center mb-8 text-center">
+          <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center mb-4 shadow-lg">
+            <HardHat className="w-8 h-8 text-primary-foreground" />
+          </div>
+          <h1 className="text-2xl font-display font-bold text-slate-900">Neumann Homes</h1>
+          <p className="mt-1 text-slate-500 text-sm">Contractor Portal</p>
+        </div>
+
+        {/* ── Step: Email Entry ─────────────────────────────────────────── */}
+        {(step === "email" || step === "login" || step === "register") && (
+          <Card className="shadow-xl border-slate-200">
+            <CardContent className="pt-6 space-y-5">
+              {/* Email field (always visible in these steps) */}
+              <div className="space-y-1.5">
+                <Label htmlFor="portal-email">Email address</Label>
+                <Input
+                  id="portal-email"
+                  type="email"
+                  placeholder="your@email.com"
+                  value={email}
+                  onChange={(e) => handleEmailChange(e.target.value)}
+                  onBlur={handleEmailBlur}
+                  autoFocus
+                />
+                {checkEmail.isPending && (
+                  <p className="text-xs text-slate-400 flex items-center gap-1">
+                    <Loader2 className="h-3 w-3 animate-spin" /> Checking…
+                  </p>
+                )}
+              </div>
+
+              {/* ── Login form ──────────────────────────────────────── */}
+              {step === "login" && (
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <p className="text-sm text-slate-600 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                    Welcome back! We found an account with this email.
+                  </p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-username">Username</Label>
+                    <Input
+                      id="login-username"
+                      value={loginUsername}
+                      onChange={(e) => setLoginUsername(e.target.value)}
+                      placeholder="Your username"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-password">Password</Label>
+                    <Input
+                      id="login-password"
+                      type="password"
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="••••••••"
+                    />
+                  </div>
+                  {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+                  <Button type="submit" className="w-full" disabled={loginPortal.isPending}>
+                    {loginPortal.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Signing in…</> : <>Sign In <ChevronRight className="h-4 w-4 ml-1" /></>}
+                  </Button>
+                </form>
+              )}
+
+              {/* ── Registration form ───────────────────────────────── */}
+              {step === "register" && (
+                <form onSubmit={handleRegister} className="space-y-4">
+                  <p className="text-sm text-slate-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    No account found. Fill in the form below to create your account.
+                  </p>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reg-name">Full name <span className="text-red-500">*</span></Label>
+                    <Input id="reg-name" value={regName} onChange={(e) => setRegName(e.target.value)} placeholder="Jane Smith" autoFocus />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reg-company">Company name</Label>
+                    <Input id="reg-company" value={regCompany} onChange={(e) => setRegCompany(e.target.value)} placeholder="Smith Electrical LLC" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reg-phone">Phone <span className="text-red-500">*</span></Label>
+                    <Input id="reg-phone" type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} placeholder="(555) 000-0000" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-username">Username <span className="text-red-500">*</span></Label>
+                      <Input id="reg-username" value={regUsername} onChange={(e) => setRegUsername(e.target.value)} placeholder="jsmith" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-password">Password <span className="text-red-500">*</span></Label>
+                      <Input id="reg-password" type="password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} placeholder="••••••••" />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label>W9 Document <span className="text-red-500">*</span></Label>
+                    <div
+                      className="border-2 border-dashed border-slate-200 rounded-xl p-4 flex flex-col items-center gap-2 cursor-pointer hover:border-primary/50 hover:bg-slate-50 transition-colors"
+                      onClick={() => w9InputRef.current?.click()}
+                    >
+                      <UploadCloud className="h-6 w-6 text-slate-400" />
+                      {regW9 ? (
+                        <p className="text-sm font-medium text-green-700">{regW9.name}</p>
+                      ) : (
+                        <p className="text-sm text-slate-500">Click to upload W9 (PDF or image)</p>
+                      )}
+                    </div>
+                    <input
+                      ref={w9InputRef}
+                      type="file"
+                      accept=".pdf,image/*"
+                      className="hidden"
+                      onChange={(e) => setRegW9(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+
+                  <div className="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50">
+                    <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">ACH Banking Info</p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-routing">Routing number <span className="text-red-500">*</span></Label>
+                      <Input id="reg-routing" value={regAchRouting} onChange={(e) => setRegAchRouting(e.target.value)} placeholder="021000021" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-account">Account number <span className="text-red-500">*</span></Label>
+                      <Input id="reg-account" value={regAchAccount} onChange={(e) => setRegAchAccount(e.target.value)} placeholder="1234567890" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Account type <span className="text-red-500">*</span></Label>
+                      <RadioGroup value={regAchType} onValueChange={(v) => setRegAchType(v as "checking" | "savings")} className="flex gap-4 mt-1">
+                        <div className="flex items-center gap-2">
+                          <RadioGroupItem value="checking" id="checking" />
+                          <Label htmlFor="checking" className="font-normal">Checking</Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <RadioGroupItem value="savings" id="savings" />
+                          <Label htmlFor="savings" className="font-normal">Savings</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+                  </div>
+
+                  {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+                  <Button type="submit" className="w-full" disabled={registerPortal.isPending}>
+                    {registerPortal.isPending
+                      ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Creating account…</>
+                      : <>Create Account and Continue <ArrowRight className="h-4 w-4 ml-1" /></>}
+                  </Button>
+                </form>
+              )}
+
+              {/* Error before step shows */}
+              {step === "email" && error && (
+                <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>
+              )}
+
+              <p className="text-center text-xs text-slate-400">
+                Already have an account?{" "}
+                <a href={`${BASE}/`} className="text-primary hover:underline">Sign in to the app</a>
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── Step: Payment Form ──────────────────────────────────────────── */}
+        {step === "payment" && (
+          <Card className="shadow-xl border-slate-200">
+            <CardContent className="pt-6 space-y-5">
+              {!payReviewing ? (
+                <>
+                  <div>
+                    <h2 className="text-lg font-semibold text-slate-900">Submit a Payment Request</h2>
+                    <p className="text-sm text-slate-500 mt-0.5">Fill in the details for the work you've completed.</p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label>Job <span className="text-red-500">*</span></Label>
+                    <Select value={payJobId} onValueChange={setPayJobId}>
+                      <SelectTrigger className="h-11">
+                        <SelectValue placeholder="Select the job you worked on" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {jobs?.map((j) => (
+                          <SelectItem key={j.id} value={String(j.id)}>{j.address}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pay-desc">
+                      Description of work completed <span className="text-red-500">*</span>
+                    </Label>
+                    <Textarea
+                      id="pay-desc"
+                      value={payDescription}
+                      onChange={(e) => setPayDescription(e.target.value)}
+                      placeholder="Describe the work you completed in detail…"
+                      className="resize-none min-h-[100px]"
+                    />
+                    <p className={`text-xs ${payDescription.length < 20 ? "text-slate-400" : "text-green-600"}`}>
+                      {payDescription.length} / 20 characters minimum
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pay-amount">Amount requesting ($) <span className="text-red-500">*</span></Label>
+                    <Input
+                      id="pay-amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={payAmount}
+                      onChange={(e) => setPayAmount(e.target.value)}
+                      placeholder="0.00"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label>Invoice (optional)</Label>
+                    <div
+                      className="border-2 border-dashed border-slate-200 rounded-xl p-4 flex flex-col items-center gap-2 cursor-pointer hover:border-primary/50 hover:bg-slate-50 transition-colors"
+                      onClick={() => invoiceInputRef.current?.click()}
+                    >
+                      <UploadCloud className="h-5 w-5 text-slate-400" />
+                      {payInvoice ? (
+                        <p className="text-sm font-medium text-green-700">{payInvoice.name}</p>
+                      ) : (
+                        <p className="text-sm text-slate-500">Upload invoice PDF or image</p>
+                      )}
+                    </div>
+                    <input
+                      ref={invoiceInputRef}
+                      type="file"
+                      accept=".pdf,image/*"
+                      className="hidden"
+                      onChange={(e) => setPayInvoice(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+
+                  {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+
+                  <Button
+                    className="w-full"
+                    onClick={() => {
+                      setError("");
+                      if (!payJobId) { setError("Please select a job"); return; }
+                      if (payDescription.trim().length < 20) { setError("Description must be at least 20 characters"); return; }
+                      const a = parseFloat(payAmount);
+                      if (isNaN(a) || a <= 0) { setError("Please enter a valid amount"); return; }
+                      setPayReviewing(true);
+                    }}
+                  >
+                    Review Request <ChevronRight className="h-4 w-4 ml-1" />
+                  </Button>
+                </>
+              ) : (
+                /* Review summary */
+                <>
+                  <div>
+                    <h2 className="text-lg font-semibold text-slate-900">Review Your Request</h2>
+                    <p className="text-sm text-slate-500 mt-0.5">Confirm the details before submitting.</p>
+                  </div>
+
+                  <div className="bg-slate-50 rounded-xl p-4 space-y-3">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Job</p>
+                      <p className="text-sm text-slate-900 mt-0.5">{selectedJob?.address ?? `Job #${payJobId}`}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Amount</p>
+                      <p className="text-sm font-semibold text-slate-900 mt-0.5">{formatMoney(parseFloat(payAmount))}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Work Description</p>
+                      <p className="text-sm text-slate-800 whitespace-pre-wrap mt-0.5">{payDescription}</p>
+                    </div>
+                    {payInvoice && (
+                      <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Invoice</p>
+                        <p className="text-sm text-slate-700 mt-0.5">{payInvoice.name}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+
+                  <div className="flex gap-3">
+                    <Button variant="outline" onClick={() => { setPayReviewing(false); setError(""); }} className="flex-1">
+                      ← Edit
+                    </Button>
+                    <Button
+                      className="flex-1 bg-green-600 hover:bg-green-700"
+                      onClick={handleSubmitPayment}
+                      disabled={submitRequest.isPending}
+                    >
+                      {submitRequest.isPending
+                        ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Submitting…</>
+                        : <><CheckCircle className="h-4 w-4 mr-2" />Submit Request</>}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── Step: Success ──────────────────────────────────────────────── */}
+        {step === "success" && (
+          <Card className="shadow-xl border-slate-200">
+            <CardContent className="pt-8 pb-8 text-center space-y-5">
+              <div className="flex justify-center">
+                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center">
+                  <CheckCircle className="w-8 h-8 text-green-600" />
+                </div>
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Request Submitted</h2>
+                <p className="text-slate-500 text-sm mt-2 max-w-xs mx-auto">
+                  Your payment request has been submitted. You will hear back from Neumann Homes once it has been reviewed.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => navigate("/dashboard")}
+              >
+                <LayoutDashboard className="h-4 w-4 mr-2" />
+                Go to your dashboard
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

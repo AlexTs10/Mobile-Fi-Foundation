@@ -67,6 +67,7 @@ async function seed() {
     .values({
       name: "Marcus Johnson",
       companyName: "Marcus Construction",
+      email: "marcus@example.com",
       username: "marcus",
       passwordHash: password,
       role: "contractor",
@@ -79,6 +80,7 @@ async function seed() {
     .values({
       name: "Derek Williams",
       companyName: "Williams Remodeling",
+      email: "derek@example.com",
       username: "derek",
       passwordHash: password,
       role: "contractor",

@@ -30,7 +30,7 @@ import MissingLineItemRequests from "@/pages/missing-line-item-requests";
 import SowReport from "@/pages/sow-report";
 import Analytics from "@/pages/analytics";
 import Templates from "@/pages/templates";
-import VendorPay from "@/pages/vendor-pay";
+import ContractorPortal from "@/pages/contractor-portal";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -162,7 +162,9 @@ function Router() {
       <Route path="/sow-report">{() => <ManagerRoute component={SowReport} />}</Route>
       <Route path="/analytics">{() => <ManagerRoute component={Analytics} />}</Route>
       <Route path="/templates">{() => <ManagerRoute component={Templates} />}</Route>
-      <Route path="/vendor/pay" component={VendorPay} />
+      <Route path="/contractor-portal" component={ContractorPortal} />
+      <Route path="/vendor/pay">{() => <RedirectTo href="/contractor-portal" />}</Route>
+      <Route path="/vendor-pay">{() => <RedirectTo href="/contractor-portal" />}</Route>
       <Route path="/vendor-payments">{() => <RedirectTo href="/draw-requests" />}</Route>
 
       <Route component={NotFound} />

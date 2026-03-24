@@ -146,12 +146,16 @@ export const oneTimeVendorsTable = pgTable("one_time_vendors", {
   achRouting: text("ach_routing").notNull(),
   achAccount: text("ach_account").notNull(),
   achAccountType: text("ach_account_type").notNull(),
+  migrated: boolean("migrated").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const priceComparisonEnum = pgEnum("price_comparison", ["match", "over", "under", "missing"]);
+
 export const vendorPaymentRequestsTable = pgTable("vendor_payment_requests", {
   id: serial("id").primaryKey(),
-  vendorId: integer("vendor_id").notNull().references(() => oneTimeVendorsTable.id),
+  vendorId: integer("vendor_id").references(() => oneTimeVendorsTable.id),
+  submittedByUserId: integer("submitted_by_user_id").references(() => usersTable.id),
   jobId: integer("job_id").notNull().references(() => jobsTable.id),
   lineItemId: integer("line_item_id").references(() => lineItemsTable.id),
   description: text("description").notNull(),
@@ -161,6 +165,7 @@ export const vendorPaymentRequestsTable = pgTable("vendor_payment_requests", {
   approvedByUserId: integer("approved_by_user_id").references(() => usersTable.id),
   rejectionReason: text("rejection_reason"),
   createdNewLineItem: boolean("created_new_line_item").notNull().default(false),
+  priceComparison: priceComparisonEnum("price_comparison"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

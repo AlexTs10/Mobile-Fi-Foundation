@@ -17,6 +17,7 @@ interface AuthContextType {
   token: string | null;
   isLoading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  setSession: (token: string, user: User) => void;
   logout: () => void;
 }
 
@@ -82,6 +83,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(data.user);
   };
 
+  const setSession = (newToken: string, newUser: User) => {
+    localStorage.setItem("neumann_token", newToken);
+    setToken(newToken);
+    setUser(newUser);
+  };
+
   const logout = () => {
     localStorage.removeItem("neumann_token");
     setToken(null);
@@ -90,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, setSession, logout }}>
       {children}
     </AuthContext.Provider>
   );

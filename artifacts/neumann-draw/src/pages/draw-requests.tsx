@@ -27,9 +27,11 @@ import {
   useApproveVendorPaymentRequest,
   useRejectVendorPaymentRequest,
   useVendorList,
+  useLineItemBudget,
   useCreateGuestRequestLink,
   type VendorPaymentRequest,
-  type OneTimeVendor,
+  type ContractorAccount,
+  type PriceComparison,
 } from "@/hooks/use-vendor-payments";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
@@ -1008,6 +1010,38 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 type VendorApproveStep = 1 | 2 | 3;
 interface NewLineItemForm { trade: string; description: string; quantity: string; unit: string; pricePerUnit: string; }
 
+function priceComparisonFromBudget(amount: number, totalAuthorized: number): PriceComparison {
+  if (amount > totalAuthorized + 0.005) return "over";
+  if (Math.abs(amount - totalAuthorized) <= 0.005) return "match";
+  return "under";
+}
+
+function PriceComparisonBadge({ comparison, amount, totalAuthorized }: { comparison: PriceComparison; amount: number; totalAuthorized: number }) {
+  if (comparison === "missing") {
+    return (
+      <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm">
+        <AlertCircle className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" />
+        <span className="text-blue-800">A new line item will be added to the SOW</span>
+      </div>
+    );
+  }
+  if (comparison === "over") {
+    const diff = amount - totalAuthorized;
+    return (
+      <div className="flex items-start gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2.5 text-sm">
+        <AlertTriangle className="h-4 w-4 text-orange-600 mt-0.5 shrink-0" />
+        <span className="text-orange-800">Amount exceeds authorized budget by {formatMoney(diff)} — a change order will be created automatically</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm">
+      <CheckCircle className="h-4 w-4 text-green-600 mt-0.5 shrink-0" />
+      <span className="text-green-800">Amount is within budget ✓</span>
+    </div>
+  );
+}
+
 function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClose: () => void }) {
   const [step, setStep] = useState<VendorApproveStep>(1);
   const [parentId, setParentId] = useState<number | null>(null);
@@ -1016,12 +1050,21 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
   const [stepError, setStepError] = useState("");
   const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(vpr.jobId);
   const { data: children, isLoading: childrenLoading } = usePublicChildLineItems(parentId);
+  const selectedLineItemId = childId && childId !== "__new__" ? parseInt(childId) : null;
+  const { data: lineItemBudget } = useLineItemBudget(selectedLineItemId);
   const approve = useApproveVendorPaymentRequest();
   const { toast } = useToast();
   const isCreateNew = childId === "__new__";
   const selectedChild = children?.find((c) => String(c.id) === childId);
   const selectedParent = parents?.find((p) => p.id === parentId);
   const newLiTotal = newLi.quantity && newLi.pricePerUnit ? parseFloat(newLi.quantity) * parseFloat(newLi.pricePerUnit) : null;
+  const amountRequested = parseFloat(vpr.amountRequested);
+
+  const priceComparison: PriceComparison | null = isCreateNew
+    ? "missing"
+    : lineItemBudget
+    ? priceComparisonFromBudget(amountRequested, lineItemBudget.totalAuthorized)
+    : null;
 
   function validateStep2() {
     if (!parentId) { setStepError("Please select a trade group"); return false; }
@@ -1041,7 +1084,12 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
       } else {
         await approve.mutateAsync({ id: vpr.id, line_item_id: parseInt(childId) });
       }
-      toast({ title: "Payment approved", description: "Budget updated successfully." });
+      const desc = priceComparison === "over"
+        ? "Change order created automatically. Budget updated."
+        : priceComparison === "missing"
+        ? "New line item created. Budget updated."
+        : "Budget updated successfully.";
+      toast({ title: "Payment approved", description: desc });
       onClose();
     } catch (e: unknown) { setStepError(e instanceof Error ? e.message : "Approval failed"); }
   }
@@ -1050,13 +1098,13 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Approve Vendor Payment <span className="ml-3 text-sm font-normal text-slate-500">Step {step} of 3</span></DialogTitle>
+          <DialogTitle>Approve Payment Request <span className="ml-3 text-sm font-normal text-slate-500">Step {step} of 3</span></DialogTitle>
         </DialogHeader>
         <div className="flex gap-2 mb-2">{([1, 2, 3] as VendorApproveStep[]).map((s) => (<div key={s} className={`h-1.5 flex-1 rounded-full transition-colors ${step >= s ? "bg-primary" : "bg-slate-200"}`} />))}</div>
 
         {step === 1 && (
           <div className="space-y-4">
-            <DetailRow label="Vendor" value={vpr.vendorName} />
+            <DetailRow label="Contractor" value={vpr.vendorName} />
             {vpr.vendorCompany && <DetailRow label="Company" value={vpr.vendorCompany} />}
             <DetailRow label="Job" value={vpr.jobAddress} />
             <DetailRow label="Amount" value={formatMoney(vpr.amountRequested)} />
@@ -1090,15 +1138,26 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                   <SelectTrigger className="mt-1 h-11"><SelectValue placeholder={childrenLoading ? "Loading…" : "Select line item"} /></SelectTrigger>
                   <SelectContent>
                     {children?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.description}</SelectItem>)}
-                    <SelectItem value="__new__">Other / Not listed — create new line item</SelectItem>
+                    <SelectItem value="__new__">Not on SOW — add as missing line item</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             )}
+
+            {/* Price comparison badge (inline) */}
+            <AnimatePresence>
+              {childId && priceComparison && (
+                <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
+                  <PriceComparisonBadge comparison={priceComparison} amount={amountRequested} totalAuthorized={lineItemBudget?.totalAuthorized ?? 0} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* New line item fields */}
             <AnimatePresence>
               {isCreateNew && (
-                <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden space-y-3 border border-amber-200 bg-amber-50 rounded-xl p-4">
-                  <p className="text-xs font-semibold text-amber-800">This will create a new post-SOW line item on this job</p>
+                <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden space-y-3 border border-blue-200 bg-blue-50 rounded-xl p-4">
+                  <p className="text-xs font-semibold text-blue-800">Fill in the new line item details</p>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="col-span-2"><Label className="text-xs font-medium">Trade name</Label><Input value={newLi.trade} onChange={(e) => setNewLi({ ...newLi, trade: e.target.value })} placeholder="e.g. Electrical" className="mt-1 h-10 text-sm" /></div>
                     <div className="col-span-2"><Label className="text-xs font-medium">Description</Label><Input value={newLi.description} onChange={(e) => setNewLi({ ...newLi, description: e.target.value })} placeholder="e.g. Panel upgrade" className="mt-1 h-10 text-sm" /></div>
@@ -1121,11 +1180,19 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
         {step === 3 && (
           <div className="space-y-4">
             <div className="bg-slate-50 rounded-xl p-4 space-y-2">
-              <DetailRow label="Vendor" value={vpr.vendorName} />
+              <DetailRow label="Contractor" value={vpr.vendorName} />
               <DetailRow label="Amount" value={formatMoney(vpr.amountRequested)} />
-              {isCreateNew ? (<><DetailRow label="Action" value="Create new post-SOW line item" /><DetailRow label="Trade" value={newLi.trade} /><DetailRow label="Description" value={newLi.description} /><DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>) : (<><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line item" value={selectedChild?.description ?? "—"} /></>)}
+              {isCreateNew
+                ? (<><DetailRow label="Action" value="Create new post-SOW line item" /><DetailRow label="Trade" value={newLi.trade} /><DetailRow label="Description" value={newLi.description} /><DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
+                : (<><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line item" value={selectedChild?.description ?? "—"} /></>)}
             </div>
-            <p className="text-sm text-slate-600">Approving will update the budget tracker — the drawn-to-date total on this line item will increase by {formatMoney(vpr.amountRequested)}.</p>
+            {/* Color-coded price comparison result */}
+            {priceComparison && (
+              <PriceComparisonBadge comparison={priceComparison} amount={amountRequested} totalAuthorized={lineItemBudget?.totalAuthorized ?? 0} />
+            )}
+            {priceComparison === "over" && lineItemBudget && (
+              <p className="text-xs text-slate-500">Authorized budget: {formatMoney(lineItemBudget.totalAuthorized)} — Requesting: {formatMoney(amountRequested)}</p>
+            )}
             {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={() => { setStepError(""); setStep(2); }}>← Back</Button>
@@ -1209,13 +1276,21 @@ function VendorRequestCard({ vpr, onApprove, onReject }: { vpr: VendorPaymentReq
           {expanded && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
               <div className="border-t border-slate-100 px-4 py-4 space-y-3">
-                <DetailRow label="Email" value={vpr.vendorEmail} />
+                {vpr.vendorEmail && <DetailRow label="Email" value={vpr.vendorEmail} />}
                 {vpr.vendorPhone && <DetailRow label="Phone" value={vpr.vendorPhone} />}
                 <div>
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Work Description</p>
                   <p className="text-sm text-slate-800 whitespace-pre-wrap bg-slate-50 rounded-lg px-3 py-2">{vpr.description}</p>
                 </div>
                 {vpr.invoicePath && <DetailRow label="Invoice" value="Uploaded (stub — Google Drive pending)" />}
+                {vpr.priceComparison && vpr.status === "approved" && (
+                  <div className={`text-xs px-2.5 py-1.5 rounded-md border font-medium inline-flex items-center gap-1 ${vpr.priceComparison === "over" ? "bg-orange-50 border-orange-200 text-orange-800" : vpr.priceComparison === "missing" ? "bg-blue-50 border-blue-200 text-blue-800" : "bg-green-50 border-green-200 text-green-800"}`}>
+                    {vpr.priceComparison === "match" && "✓ matched budget"}
+                    {vpr.priceComparison === "under" && "✓ under budget"}
+                    {vpr.priceComparison === "over" && "⚠ over budget — CO created"}
+                    {vpr.priceComparison === "missing" && "● missing line item added"}
+                  </div>
+                )}
                 {vpr.rejectionReason && <DetailRow label="Rejection reason" value={vpr.rejectionReason} />}
                 {vpr.status === "pending" && (
                   <div className="flex gap-3 pt-2">
@@ -1232,27 +1307,38 @@ function VendorRequestCard({ vpr, onApprove, onReject }: { vpr: VendorPaymentReq
   );
 }
 
-// ─── Vendor List ──────────────────────────────────────────────────────────────
+// ─── Contractor List ──────────────────────────────────────────────────────────
 function VendorListSection() {
-  const { data: vendors, isLoading } = useVendorList();
+  const { data: contractors, isLoading } = useVendorList();
   if (isLoading) return <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
-  if (!vendors || vendors.length === 0) return <div className="text-center py-16 text-slate-500"><Users className="h-10 w-10 mx-auto mb-3 text-slate-300" /><p>No vendors yet.</p></div>;
+  if (!contractors || contractors.length === 0) return (
+    <div className="text-center py-16 text-slate-500">
+      <Users className="h-10 w-10 mx-auto mb-3 text-slate-300" />
+      <p className="font-medium">No contractor accounts yet.</p>
+      <p className="text-sm text-slate-400 mt-1">Contractors who register through the portal will appear here.</p>
+    </div>
+  );
   return (
     <div className="space-y-3">
-      {vendors.map((v: OneTimeVendor) => (
+      {contractors.map((v: ContractorAccount) => (
         <Card key={v.id} className="border border-slate-200 shadow-sm">
           <CardContent className="px-4 py-4">
             <div className="flex justify-between items-start gap-4">
               <div>
-                <p className="font-semibold text-slate-900">{v.name}</p>
+                <div className="flex items-center gap-2">
+                  <p className="font-semibold text-slate-900">{v.name}</p>
+                  {v.firstPaymentPending && (
+                    <Badge className="text-xs bg-amber-100 text-amber-800 border border-amber-200">First payment pending</Badge>
+                  )}
+                </div>
                 {v.companyName && <p className="text-sm text-slate-500">{v.companyName}</p>}
-                <p className="text-sm text-slate-500">{v.email}</p>
+                {v.email && <p className="text-sm text-slate-500">{v.email}</p>}
                 {v.phone && <p className="text-sm text-slate-400">{v.phone}</p>}
               </div>
               <div className="text-right shrink-0">
                 <p className="text-sm text-slate-500">{v.requestCount} request{v.requestCount !== 1 ? "s" : ""}</p>
                 <p className="text-sm font-semibold text-green-700">{formatMoney(v.totalApproved)} approved</p>
-                <p className="text-xs text-slate-400 mt-1">Added {formatDate(v.createdAt)}</p>
+                <p className="text-xs text-slate-400 mt-1">Joined {formatDate(v.createdAt)}</p>
               </div>
             </div>
           </CardContent>

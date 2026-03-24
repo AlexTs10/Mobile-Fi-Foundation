@@ -10,6 +10,7 @@ import {
   drawRequestLineItemsTable,
   auditLogTable,
   usersTable,
+  changeOrdersTable,
 } from "@workspace/db/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
@@ -19,52 +20,42 @@ const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage() });
 const guestRequestTokens = new Map<string, { jobId: number; createdAt: number }>();
 
-// Stubs for file upload — replace with real Google Drive integration later
-function uploadW9ToGoogleDrive(file: Express.Multer.File): string {
-  // TODO: Integrate with Google Drive API to upload W9 file
-  console.log(`[TODO] Upload W9 to Google Drive: ${file.originalname} (${file.size} bytes)`);
-  return `TODO:google-drive:w9:${Date.now()}-${file.originalname}`;
-}
-
 function uploadInvoiceToGoogleDrive(file: Express.Multer.File): string {
-  // TODO: Integrate with Google Drive API to upload invoice file
   console.log(`[TODO] Upload invoice to Google Drive: ${file.originalname} (${file.size} bytes)`);
   return `TODO:google-drive:invoice:${Date.now()}-${file.originalname}`;
 }
 
-// ─── PUBLIC ROUTES ───────────────────────────────────────────────────────────
+async function getLineItemAuthorized(lineItemId: number): Promise<number> {
+  const [li] = await db
+    .select({ totalBudgeted: lineItemsTable.totalBudgeted })
+    .from(lineItemsTable)
+    .where(eq(lineItemsTable.id, lineItemId))
+    .limit(1);
+  if (!li) return 0;
 
-// POST /api/vendor-payment-requests — public submission
+  const [coRow] = await db
+    .select({ total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)` })
+    .from(changeOrdersTable)
+    .where(and(eq(changeOrdersTable.lineItemId, lineItemId), eq(changeOrdersTable.status, "approved")));
+
+  return parseFloat(li.totalBudgeted) + parseFloat(coRow?.total ?? "0");
+}
+
+// ─── AUTHENTICATED CONTRACTOR ROUTE — payment request submission ─────────────
+
+// POST /api/vendor-payment-requests — authenticated contractor submits payment request
 router.post(
   "/",
-  upload.fields([
-    { name: "invoice", maxCount: 1 },
-    { name: "w9", maxCount: 1 },
-  ]),
+  authenticateToken,
+  upload.single("invoice"),
   async (req, res) => {
-    const {
-      email,
-      name,
-      company_name,
-      phone,
-      job_id,
-      description,
-      amount_requested,
-      ach_routing,
-      ach_account,
-      ach_account_type,
-    } = req.body;
+    const user = req.user!;
+    const { job_id, description, amount_requested } = req.body;
 
-    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
-    const invoiceFile = files?.invoice?.[0];
-    const w9File = files?.w9?.[0];
-
-    if (!email || !name || !job_id || !description || !amount_requested) {
-      res.status(400).json({ error: "email, name, job_id, description, and amount_requested are required" });
+    if (!job_id || !description || !amount_requested) {
+      res.status(400).json({ error: "job_id, description, and amount_requested are required" });
       return;
     }
-
-    const normalizedEmail = email.trim().toLowerCase();
 
     if (description.trim().length < 20) {
       res.status(400).json({ error: "Description must be at least 20 characters" });
@@ -94,59 +85,13 @@ router.post(
       return;
     }
 
-    // Look up vendor by email
-    const [existingVendor] = await db
-      .select()
-      .from(oneTimeVendorsTable)
-      .where(eq(oneTimeVendorsTable.email, normalizedEmail))
-      .limit(1);
-
-    let vendorId: number;
-
-    if (existingVendor) {
-      vendorId = existingVendor.id;
-    } else {
-      // New vendor — require ACH and W9
-      if (!ach_routing || !ach_account || !ach_account_type) {
-        res.status(400).json({
-          error: "New vendors must provide ach_routing, ach_account, and ach_account_type",
-        });
-        return;
-      }
-      if (!w9File) {
-        res.status(400).json({ error: "New vendors must upload a W9 document" });
-        return;
-      }
-      if (!phone) {
-        res.status(400).json({ error: "phone is required for new vendors" });
-        return;
-      }
-
-      const w9Path = uploadW9ToGoogleDrive(w9File);
-
-      const [newVendor] = await db
-        .insert(oneTimeVendorsTable)
-        .values({
-          name: name.trim(),
-          companyName: company_name?.trim() || null,
-          email: normalizedEmail,
-          phone: phone.trim(),
-          w9Path,
-          achRouting: ach_routing.trim(),
-          achAccount: ach_account.trim(),
-          achAccountType: ach_account_type.trim(),
-        })
-        .returning();
-
-      vendorId = newVendor.id;
-    }
-
-    const invoicePath = invoiceFile ? uploadInvoiceToGoogleDrive(invoiceFile) : null;
+    const invoicePath = req.file ? uploadInvoiceToGoogleDrive(req.file) : null;
 
     const [vpr] = await db
       .insert(vendorPaymentRequestsTable)
       .values({
-        vendorId,
+        submittedByUserId: user.id,
+        vendorId: null,
         jobId: parsedJobId,
         lineItemId: null,
         description: description.trim(),
@@ -170,10 +115,16 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
   const rows = await db
     .select({
       id: vendorPaymentRequestsTable.id,
-      vendorName: oneTimeVendorsTable.name,
-      vendorCompany: oneTimeVendorsTable.companyName,
-      vendorEmail: oneTimeVendorsTable.email,
-      vendorPhone: oneTimeVendorsTable.phone,
+      submittedByUserId: vendorPaymentRequestsTable.submittedByUserId,
+      vendorId: vendorPaymentRequestsTable.vendorId,
+      contractorName: usersTable.name,
+      contractorCompany: usersTable.companyName,
+      contractorEmail: usersTable.email,
+      contractorPhone: usersTable.phone,
+      legacyVendorName: oneTimeVendorsTable.name,
+      legacyVendorCompany: oneTimeVendorsTable.companyName,
+      legacyVendorEmail: oneTimeVendorsTable.email,
+      legacyVendorPhone: oneTimeVendorsTable.phone,
       jobId: vendorPaymentRequestsTable.jobId,
       jobAddress: jobsTable.address,
       description: vendorPaymentRequestsTable.description,
@@ -183,50 +134,74 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
       rejectionReason: vendorPaymentRequestsTable.rejectionReason,
       lineItemId: vendorPaymentRequestsTable.lineItemId,
       createdNewLineItem: vendorPaymentRequestsTable.createdNewLineItem,
+      priceComparison: vendorPaymentRequestsTable.priceComparison,
       createdAt: vendorPaymentRequestsTable.createdAt,
       approvedByUserId: vendorPaymentRequestsTable.approvedByUserId,
     })
     .from(vendorPaymentRequestsTable)
-    .innerJoin(oneTimeVendorsTable, eq(oneTimeVendorsTable.id, vendorPaymentRequestsTable.vendorId))
+    .leftJoin(usersTable, eq(usersTable.id, vendorPaymentRequestsTable.submittedByUserId))
+    .leftJoin(oneTimeVendorsTable, eq(oneTimeVendorsTable.id, vendorPaymentRequestsTable.vendorId))
     .innerJoin(jobsTable, eq(jobsTable.id, vendorPaymentRequestsTable.jobId))
     .orderBy(desc(vendorPaymentRequestsTable.createdAt));
 
-  const filtered =
-    status === "all" ? rows : rows.filter((r) => r.status === status);
+  const normalized = rows.map((r) => ({
+    id: r.id,
+    submittedByUserId: r.submittedByUserId,
+    vendorId: r.vendorId,
+    vendorName: r.contractorName ?? r.legacyVendorName ?? "Unknown",
+    vendorCompany: r.contractorCompany ?? r.legacyVendorCompany ?? null,
+    vendorEmail: r.contractorEmail ?? r.legacyVendorEmail ?? "",
+    vendorPhone: r.contractorPhone ?? r.legacyVendorPhone ?? null,
+    jobId: r.jobId,
+    jobAddress: r.jobAddress,
+    description: r.description,
+    amountRequested: r.amountRequested,
+    invoicePath: r.invoicePath,
+    status: r.status,
+    rejectionReason: r.rejectionReason,
+    lineItemId: r.lineItemId,
+    createdNewLineItem: r.createdNewLineItem,
+    priceComparison: r.priceComparison ?? null,
+    createdAt: r.createdAt,
+    approvedByUserId: r.approvedByUserId,
+  }));
 
+  const filtered = status === "all" ? normalized : normalized.filter((r) => r.status === status);
   res.json(filtered);
 });
 
-// GET /api/vendor-payment-requests/vendors/list — must be before /:id to avoid shadowing
+// GET /api/vendor-payment-requests/vendors/list — contractor accounts
 router.get("/vendors/list", authenticateToken, requireRole("pm", "ops", "owner"), async (req, res) => {
-  const vendors = await db
+  const contractors = await db
     .select({
-      id: oneTimeVendorsTable.id,
-      name: oneTimeVendorsTable.name,
-      companyName: oneTimeVendorsTable.companyName,
-      email: oneTimeVendorsTable.email,
-      phone: oneTimeVendorsTable.phone,
-      createdAt: oneTimeVendorsTable.createdAt,
+      id: usersTable.id,
+      name: usersTable.name,
+      companyName: usersTable.companyName,
+      email: usersTable.email,
+      phone: usersTable.phone,
+      firstPaymentPending: usersTable.firstPaymentPending,
+      createdAt: usersTable.createdAt,
       requestCount: sql<number>`count(${vendorPaymentRequestsTable.id})::int`,
       totalApproved: sql<number>`coalesce(sum(case when ${vendorPaymentRequestsTable.status} = 'approved' then ${vendorPaymentRequestsTable.amountRequested}::numeric else 0 end), 0)::float`,
     })
-    .from(oneTimeVendorsTable)
-    .leftJoin(vendorPaymentRequestsTable, eq(vendorPaymentRequestsTable.vendorId, oneTimeVendorsTable.id))
+    .from(usersTable)
+    .leftJoin(vendorPaymentRequestsTable, eq(vendorPaymentRequestsTable.submittedByUserId, usersTable.id))
+    .where(eq(usersTable.role, "contractor"))
     .groupBy(
-      oneTimeVendorsTable.id,
-      oneTimeVendorsTable.name,
-      oneTimeVendorsTable.companyName,
-      oneTimeVendorsTable.email,
-      oneTimeVendorsTable.phone,
-      oneTimeVendorsTable.createdAt
+      usersTable.id,
+      usersTable.name,
+      usersTable.companyName,
+      usersTable.email,
+      usersTable.phone,
+      usersTable.firstPaymentPending,
+      usersTable.createdAt
     )
-    .orderBy(desc(oneTimeVendorsTable.createdAt));
+    .orderBy(desc(usersTable.createdAt));
 
-  res.json(vendors);
+  res.json(contractors);
 });
 
-// POST /api/vendor-payment-requests/guest-link — create a shareable guest request link
-// jobId is optional — if provided the link pre-selects that job on the guest form
+// POST /api/vendor-payment-requests/guest-link — create a shareable portal link
 router.post("/guest-link", authenticateToken, requireRole("pm", "ops", "owner"), async (req, res) => {
   const rawJobId = req.body.jobId;
   const jobId = rawJobId !== undefined && rawJobId !== null && rawJobId !== "" ? Number(rawJobId) : null;
@@ -241,7 +216,7 @@ router.post("/guest-link", authenticateToken, requireRole("pm", "ops", "owner"),
 
   const baseUrl = `${req.protocol}://${req.get("host")}`;
   const jobParam = jobId ? `&job_id=${jobId}` : "";
-  res.json({ link: `${baseUrl}/vendor-pay?token=${token}${jobParam}`, token });
+  res.json({ link: `${baseUrl}/contractor-portal?token=${token}${jobParam}`, token });
 });
 
 // GET /api/vendor-payment-requests/:id
@@ -255,15 +230,20 @@ router.get("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (
   const [row] = await db
     .select({
       id: vendorPaymentRequestsTable.id,
+      submittedByUserId: vendorPaymentRequestsTable.submittedByUserId,
       vendorId: vendorPaymentRequestsTable.vendorId,
-      vendorName: oneTimeVendorsTable.name,
-      vendorCompany: oneTimeVendorsTable.companyName,
-      vendorEmail: oneTimeVendorsTable.email,
-      vendorPhone: oneTimeVendorsTable.phone,
-      vendorAchRouting: oneTimeVendorsTable.achRouting,
-      vendorAchAccount: oneTimeVendorsTable.achAccount,
-      vendorAchAccountType: oneTimeVendorsTable.achAccountType,
-      vendorW9Path: oneTimeVendorsTable.w9Path,
+      contractorName: usersTable.name,
+      contractorCompany: usersTable.companyName,
+      contractorEmail: usersTable.email,
+      contractorPhone: usersTable.phone,
+      legacyVendorName: oneTimeVendorsTable.name,
+      legacyVendorCompany: oneTimeVendorsTable.companyName,
+      legacyVendorEmail: oneTimeVendorsTable.email,
+      legacyVendorPhone: oneTimeVendorsTable.phone,
+      legacyVendorAchRouting: oneTimeVendorsTable.achRouting,
+      legacyVendorAchAccount: oneTimeVendorsTable.achAccount,
+      legacyVendorAchAccountType: oneTimeVendorsTable.achAccountType,
+      legacyVendorW9Path: oneTimeVendorsTable.w9Path,
       jobId: vendorPaymentRequestsTable.jobId,
       jobAddress: jobsTable.address,
       description: vendorPaymentRequestsTable.description,
@@ -273,11 +253,13 @@ router.get("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (
       rejectionReason: vendorPaymentRequestsTable.rejectionReason,
       lineItemId: vendorPaymentRequestsTable.lineItemId,
       createdNewLineItem: vendorPaymentRequestsTable.createdNewLineItem,
+      priceComparison: vendorPaymentRequestsTable.priceComparison,
       approvedByUserId: vendorPaymentRequestsTable.approvedByUserId,
       createdAt: vendorPaymentRequestsTable.createdAt,
     })
     .from(vendorPaymentRequestsTable)
-    .innerJoin(oneTimeVendorsTable, eq(oneTimeVendorsTable.id, vendorPaymentRequestsTable.vendorId))
+    .leftJoin(usersTable, eq(usersTable.id, vendorPaymentRequestsTable.submittedByUserId))
+    .leftJoin(oneTimeVendorsTable, eq(oneTimeVendorsTable.id, vendorPaymentRequestsTable.vendorId))
     .innerJoin(jobsTable, eq(jobsTable.id, vendorPaymentRequestsTable.jobId))
     .where(eq(vendorPaymentRequestsTable.id, id))
     .limit(1);
@@ -287,7 +269,31 @@ router.get("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (
     return;
   }
 
-  res.json(row);
+  res.json({
+    id: row.id,
+    submittedByUserId: row.submittedByUserId,
+    vendorId: row.vendorId,
+    vendorName: row.contractorName ?? row.legacyVendorName ?? "Unknown",
+    vendorCompany: row.contractorCompany ?? row.legacyVendorCompany ?? null,
+    vendorEmail: row.contractorEmail ?? row.legacyVendorEmail ?? "",
+    vendorPhone: row.contractorPhone ?? row.legacyVendorPhone ?? null,
+    vendorAchRouting: row.legacyVendorAchRouting ?? null,
+    vendorAchAccount: row.legacyVendorAchAccount ?? null,
+    vendorAchAccountType: row.legacyVendorAchAccountType ?? null,
+    vendorW9Path: row.legacyVendorW9Path ?? null,
+    jobId: row.jobId,
+    jobAddress: row.jobAddress,
+    description: row.description,
+    amountRequested: row.amountRequested,
+    invoicePath: row.invoicePath,
+    status: row.status,
+    rejectionReason: row.rejectionReason,
+    lineItemId: row.lineItemId,
+    createdNewLineItem: row.createdNewLineItem,
+    priceComparison: row.priceComparison ?? null,
+    approvedByUserId: row.approvedByUserId,
+    createdAt: row.createdAt,
+  });
 });
 
 // PATCH /api/vendor-payment-requests/:id/approve
@@ -327,8 +333,10 @@ router.patch(
       return;
     }
 
+    const amountRequested = parseFloat(vpr.amountRequested);
     let resolvedLineItemId: number;
     let createdNewLineItem = false;
+    let priceComparison: "match" | "over" | "under" | "missing";
 
     if (line_item_id) {
       const parsedLi = parseInt(String(line_item_id));
@@ -348,10 +356,36 @@ router.patch(
         return;
       }
 
+      const totalAuthorized = await getLineItemAuthorized(parsedLi);
+
+      if (amountRequested > totalAuthorized + 0.005) {
+        // Over budget — create auto-approved change order for the difference
+        priceComparison = "over";
+        const overAmount = amountRequested - totalAuthorized;
+
+        await db.insert(changeOrdersTable).values({
+          lineItemId: parsedLi,
+          jobId: vpr.jobId,
+          requestedByUserId: user.id,
+          amountRequested: overAmount.toFixed(2),
+          trade: li.trade,
+          description: `Auto change order: vendor payment request #${vpr.id} exceeds authorized budget by $${overAmount.toFixed(2)}`,
+          status: "approved",
+          adminInitiated: true,
+          adminInitiatedBy: user.id,
+          adminReason: `Vendor payment request #${vpr.id} approved by ${user.name} — amount exceeded authorized budget`,
+        });
+      } else if (Math.abs(amountRequested - totalAuthorized) <= 0.005) {
+        priceComparison = "match";
+      } else {
+        priceComparison = "under";
+      }
+
       resolvedLineItemId = parsedLi;
       createdNewLineItem = false;
     } else {
       // Create new post-SOW line item
+      priceComparison = "missing";
       const { trade, description, quantity, unit, price_per_unit, parent_line_item_id } = new_line_item;
 
       if (!trade || !description || quantity == null || !unit || price_per_unit == null) {
@@ -415,7 +449,6 @@ router.patch(
       approvedAmount: vpr.amountRequested,
     });
 
-    // Update the vendor payment request
     await db
       .update(vendorPaymentRequestsTable)
       .set({
@@ -423,6 +456,7 @@ router.patch(
         approvedByUserId: user.id,
         lineItemId: resolvedLineItemId,
         createdNewLineItem,
+        priceComparison,
       })
       .where(eq(vendorPaymentRequestsTable.id, id));
 
@@ -433,7 +467,7 @@ router.patch(
       recordId: id,
     });
 
-    res.json({ success: true });
+    res.json({ success: true, priceComparison });
   }
 );
 
@@ -483,6 +517,52 @@ router.patch(
     });
 
     res.json({ success: true });
+  }
+);
+
+// GET /api/vendor-payment-requests/line-item-budget/:lineItemId — budget info for price comparison
+router.get(
+  "/line-item-budget/:lineItemId",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const lineItemId = parseInt(req.params.lineItemId);
+    if (isNaN(lineItemId)) {
+      res.status(400).json({ error: "Invalid lineItemId" });
+      return;
+    }
+
+    const [li] = await db
+      .select()
+      .from(lineItemsTable)
+      .where(eq(lineItemsTable.id, lineItemId))
+      .limit(1);
+
+    if (!li) {
+      res.status(404).json({ error: "Line item not found" });
+      return;
+    }
+
+    const [coRow] = await db
+      .select({ total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)` })
+      .from(changeOrdersTable)
+      .where(and(eq(changeOrdersTable.lineItemId, lineItemId), eq(changeOrdersTable.status, "approved")));
+
+    const [drawnRow] = await db
+      .select({ total: sql<string>`coalesce(sum(${drawRequestLineItemsTable.approvedAmount}::numeric), 0)` })
+      .from(drawRequestLineItemsTable)
+      .where(and(
+        eq(drawRequestLineItemsTable.lineItemId, lineItemId),
+        eq(drawRequestLineItemsTable.approvalStatus, "approved")
+      ));
+
+    const totalBudgeted = parseFloat(li.totalBudgeted);
+    const approvedCOTotal = parseFloat(coRow?.total ?? "0");
+    const totalAuthorized = totalBudgeted + approvedCOTotal;
+    const totalDrawn = parseFloat(drawnRow?.total ?? "0");
+    const remaining = totalAuthorized - totalDrawn;
+
+    res.json({ totalBudgeted, approvedCOTotal, totalAuthorized, totalDrawn, remaining });
   }
 );
 
