@@ -109,7 +109,7 @@ export default function ContractorPortal() {
     }
   }, [authLoading, user, navigate]);
 
-  async function handleEmailBlur() {
+  async function handleEmailContinue() {
     const trimmed = email.trim().toLowerCase();
     if (!trimmed || emailChecked) return;
     setError("");
@@ -248,15 +248,26 @@ export default function ContractorPortal() {
                   placeholder="your@email.com"
                   value={email}
                   onChange={(e) => handleEmailChange(e.target.value)}
-                  onBlur={handleEmailBlur}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleEmailContinue(); } }}
                   autoFocus
                 />
-                {checkEmail.isPending && (
-                  <p className="text-xs text-slate-400 flex items-center gap-1">
-                    <Loader2 className="h-3 w-3 animate-spin" /> Checking…
-                  </p>
-                )}
               </div>
+
+              {/* Continue button — only shown before lookup resolves */}
+              {step === "email" && (
+                <Button
+                  type="button"
+                  className="w-full"
+                  disabled={!email.trim() || checkEmail.isPending}
+                  onClick={handleEmailContinue}
+                >
+                  {checkEmail.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Checking…</>
+                  ) : (
+                    "Continue"
+                  )}
+                </Button>
+              )}
 
               {/* ── Login form ──────────────────────────────────────── */}
               {step === "login" && (
