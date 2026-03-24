@@ -29,10 +29,15 @@ import MissingLineItemRequest from "@/pages/missing-line-item-request";
 import MissingLineItemRequests from "@/pages/missing-line-item-requests";
 import SowReport from "@/pages/sow-report";
 import VendorPay from "@/pages/vendor-pay";
-import VendorPayments from "@/pages/vendor-payments";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
+
+function RedirectTo({ href }: { href: string }) {
+  const [, navigate] = useLocation();
+  useEffect(() => { navigate(href); }, [href]);
+  return null;
+}
 
 // Protected Route Wrapper
 const ProtectedRoute = ({ component: Component }: { component: React.ComponentType }) => {
@@ -154,7 +159,7 @@ function Router() {
       <Route path="/missing-line-item-requests">{() => <ManagerRoute component={MissingLineItemRequests} />}</Route>
       <Route path="/sow-report">{() => <ManagerRoute component={SowReport} />}</Route>
       <Route path="/vendor/pay" component={VendorPay} />
-      <Route path="/vendor-payments">{() => <ManagerRoute component={VendorPayments} />}</Route>
+      <Route path="/vendor-payments">{() => <RedirectTo href="/draw-requests" />}</Route>
 
       <Route component={NotFound} />
     </Switch>
