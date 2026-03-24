@@ -107,7 +107,7 @@ const ManagerRoute = ({ component: Component }: { component: React.ComponentType
       if (!user) {
         setLocation("/");
       } else if (user.role === "contractor") {
-        setLocation("/jobs");
+        setLocation("/contractor-payment-request");
       }
     }
   }, [user, isLoading, setLocation]);

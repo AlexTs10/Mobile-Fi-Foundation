@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useJobs, useUpdateJobStatus, useDeleteJob } from "@/hooks/use-jobs";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
@@ -53,6 +53,10 @@ export default function JobsList() {
   const updateStatus = useUpdateJobStatus();
   const deleteJob = useDeleteJob();
   const isContractor = user?.role === "contractor";
+
+  useEffect(() => {
+    if (isContractor) navigate("/contractor-payment-request");
+  }, [isContractor]);
 
   const isPrivileged = user?.role === "pm" || user?.role === "owner";
   const isOwner = user?.role === "owner";

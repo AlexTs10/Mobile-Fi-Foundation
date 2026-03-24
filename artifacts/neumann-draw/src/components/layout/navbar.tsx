@@ -29,7 +29,7 @@ export function Navbar() {
 
         {/* Logo & Brand */}
         <div className="flex items-center gap-6">
-          <Link href="/jobs" className="flex items-center gap-2 transition-transform hover:scale-105">
+          <Link href={isContractor ? "/contractor-payment-request" : "/jobs"} className="flex items-center gap-2 transition-transform hover:scale-105">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
               <HardHat className="h-5 w-5" />
             </div>
