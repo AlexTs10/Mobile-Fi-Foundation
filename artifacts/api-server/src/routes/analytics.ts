@@ -1,0 +1,828 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import {
+  usersTable,
+  jobsTable,
+  lineItemsTable,
+  changeOrdersTable,
+  drawRequestsTable,
+  drawRequestLineItemsTable,
+  missingLineItemRequestsTable,
+  vendorPaymentRequestsTable,
+} from "@workspace/db/schema";
+import { eq, and, inArray, gte, sql } from "drizzle-orm";
+import { authenticateToken, requireRole } from "../middlewares/auth.js";
+
+const router: IRouter = Router();
+
+// ─── helpers ───────────────────────────────────────────────────────────────
+
+function periodStart(period: string): Date | null {
+  const now = new Date();
+  if (period === "3m") return new Date(now.setMonth(now.getMonth() - 3));
+  if (period === "6m") return new Date(now.setMonth(now.getMonth() - 6));
+  if (period === "12m") return new Date(now.setFullYear(now.getFullYear() - 1));
+  return null;
+}
+
+function monthKey(d: Date | string) {
+  const dt = typeof d === "string" ? new Date(d) : d;
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+}
+
+// ─── GET /api/analytics/scorecards ─────────────────────────────────────────
+router.get(
+  "/scorecards",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const contractorId = req.query.contractorId
+      ? parseInt(req.query.contractorId as string)
+      : null;
+
+    // All contractors (or one)
+    const contractors = await db
+      .select({
+        id: usersTable.id,
+        name: usersTable.name,
+        companyName: usersTable.companyName,
+        username: usersTable.username,
+      })
+      .from(usersTable)
+      .where(
+        contractorId
+          ? and(eq(usersTable.role, "contractor"), eq(usersTable.id, contractorId))
+          : eq(usersTable.role, "contractor")
+      );
+
+    if (contractors.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    const contractorIds = contractors.map((c) => c.id);
+
+    // All line items assigned to any of these contractors (leaf items only — parent items have no direct budget meaning)
+    const lineItems = await db
+      .select({
+        id: lineItemsTable.id,
+        jobId: lineItemsTable.jobId,
+        trade: lineItemsTable.trade,
+        description: lineItemsTable.description,
+        totalBudgeted: lineItemsTable.totalBudgeted,
+        assignedToUserId: lineItemsTable.assignedToUserId,
+        wasMissingFromSow: lineItemsTable.wasMissingFromSow,
+        parentLineItemId: lineItemsTable.parentLineItemId,
+        createdAt: lineItemsTable.createdAt,
+      })
+      .from(lineItemsTable)
+      .where(inArray(lineItemsTable.assignedToUserId, contractorIds));
+
+    // Draw requests submitted by these contractors
+    const drawRequests = await db
+      .select({
+        id: drawRequestsTable.id,
+        jobId: drawRequestsTable.jobId,
+        submittedByUserId: drawRequestsTable.submittedByUserId,
+        status: drawRequestsTable.status,
+        totalAmount: drawRequestsTable.totalAmount,
+        createdAt: drawRequestsTable.createdAt,
+      })
+      .from(drawRequestsTable)
+      .where(inArray(drawRequestsTable.submittedByUserId, contractorIds));
+
+    // Draw request line items — for paid amounts on their assigned line items
+    const lineItemIds = lineItems.map((li) => li.id);
+    const drLineItems =
+      lineItemIds.length > 0
+        ? await db
+            .select({
+              drawRequestId: drawRequestLineItemsTable.drawRequestId,
+              lineItemId: drawRequestLineItemsTable.lineItemId,
+              dollarAmount: drawRequestLineItemsTable.dollarAmount,
+              approvedAmount: drawRequestLineItemsTable.approvedAmount,
+              percentRequested: drawRequestLineItemsTable.percentRequested,
+              approvalStatus: drawRequestLineItemsTable.approvalStatus,
+            })
+            .from(drawRequestLineItemsTable)
+            .where(inArray(drawRequestLineItemsTable.lineItemId, lineItemIds))
+        : [];
+
+    // Change orders for these contractors
+    const changeOrders = await db
+      .select({
+        id: changeOrdersTable.id,
+        jobId: changeOrdersTable.jobId,
+        jobAddress: jobsTable.address,
+        jobCreatedAt: jobsTable.createdAt,
+        requestedByUserId: changeOrdersTable.requestedByUserId,
+        amountRequested: changeOrdersTable.amountRequested,
+        trade: changeOrdersTable.trade,
+        description: changeOrdersTable.description,
+        status: changeOrdersTable.status,
+        pmExplanation: changeOrdersTable.pmExplanation,
+        adminInitiated: changeOrdersTable.adminInitiated,
+        createdAt: changeOrdersTable.createdAt,
+      })
+      .from(changeOrdersTable)
+      .innerJoin(jobsTable, eq(jobsTable.id, changeOrdersTable.jobId))
+      .where(inArray(changeOrdersTable.requestedByUserId, contractorIds));
+
+    // Missing line item requests for these contractors
+    const missingRequests = await db
+      .select({
+        id: missingLineItemRequestsTable.id,
+        jobId: missingLineItemRequestsTable.jobId,
+        jobAddress: jobsTable.address,
+        requestedByUserId: missingLineItemRequestsTable.requestedByUserId,
+        trade: missingLineItemRequestsTable.trade,
+        description: missingLineItemRequestsTable.description,
+        quotedAmount: missingLineItemRequestsTable.quotedAmount,
+        pmAdjustedAmount: missingLineItemRequestsTable.pmAdjustedAmount,
+        status: missingLineItemRequestsTable.status,
+        createdAt: missingLineItemRequestsTable.createdAt,
+      })
+      .from(missingLineItemRequestsTable)
+      .innerJoin(jobsTable, eq(jobsTable.id, missingLineItemRequestsTable.jobId))
+      .where(inArray(missingLineItemRequestsTable.requestedByUserId, contractorIds));
+
+    // All jobs (for address lookup)
+    const jobIds = [...new Set([
+      ...lineItems.map((li) => li.jobId),
+      ...drawRequests.map((dr) => dr.jobId),
+      ...changeOrders.map((co) => co.jobId),
+      ...missingRequests.map((mr) => mr.jobId),
+    ])];
+
+    const jobs =
+      jobIds.length > 0
+        ? await db
+            .select({
+              id: jobsTable.id,
+              address: jobsTable.address,
+              createdAt: jobsTable.createdAt,
+            })
+            .from(jobsTable)
+            .where(inArray(jobsTable.id, jobIds))
+        : [];
+
+    const jobById = Object.fromEntries(jobs.map((j) => [j.id, j]));
+    const drById = Object.fromEntries(drawRequests.map((dr) => [dr.id, dr]));
+
+    // Build scorecard per contractor
+    const result = contractors.map((contractor) => {
+      const cId = contractor.id;
+
+      // Line items assigned to this contractor
+      const myLineItems = lineItems.filter((li) => li.assignedToUserId === cId);
+
+      // Jobs where they have line items
+      const myJobIds = [...new Set(myLineItems.map((li) => li.jobId))];
+
+      // Budget: sum of totalBudgeted for their assigned line items (original, non-missing)
+      const totalBudgeted = myLineItems
+        .filter((li) => !li.wasMissingFromSow)
+        .reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
+
+      // Total paid: sum of approvedAmount on draw_request_line_items for their line items
+      // where the draw request is approved or paid
+      const myLineItemIds = new Set(myLineItems.map((li) => li.id));
+      const myDrLineItems = drLineItems.filter((dl) => myLineItemIds.has(dl.lineItemId));
+      const paidDrLineItems = myDrLineItems.filter((dl) => {
+        const dr = drById[dl.drawRequestId];
+        return dr && (dr.status === "approved" || dr.status === "paid");
+      });
+      const totalPaid = paidDrLineItems.reduce(
+        (s, dl) => s + parseFloat(dl.approvedAmount ?? dl.dollarAmount),
+        0
+      );
+      const budgetVariancePct = totalBudgeted > 0
+        ? ((totalPaid - totalBudgeted) / totalBudgeted) * 100
+        : 0;
+
+      // Change orders for this contractor
+      const myCOs = changeOrders.filter((co) => co.requestedByUserId === cId);
+      const coRate = myJobIds.length > 0 ? myCOs.length / myJobIds.length : 0;
+
+      // Missing line item requests for this contractor
+      const myMRs = missingRequests.filter((mr) => mr.requestedByUserId === cId);
+      const mrRate = myJobIds.length > 0 ? myMRs.length / myJobIds.length : 0;
+
+      // Draw request stats
+      const myDrawRequests = drawRequests.filter((dr) => dr.submittedByUserId === cId);
+      const approvedDRs = myDrawRequests.filter((dr) => dr.status === "approved" || dr.status === "paid");
+      const rejectedDRs = myDrawRequests.filter((dr) => dr.status === "rejected");
+      const drRejectionRate = myDrawRequests.length > 0
+        ? (rejectedDRs.length / myDrawRequests.length) * 100
+        : 0;
+
+      // Average percent requested per draw submission
+      const myDrLineItemsByDr: Record<number, typeof drLineItems> = {};
+      for (const dl of myDrLineItems) {
+        if (!myDrLineItemsByDr[dl.drawRequestId]) myDrLineItemsByDr[dl.drawRequestId] = [];
+        myDrLineItemsByDr[dl.drawRequestId].push(dl);
+      }
+      const avgPercentPerDraw = myDrawRequests.length > 0
+        ? myDrawRequests.reduce((sum, dr) => {
+            const items = myDrLineItemsByDr[dr.id] ?? [];
+            const avg = items.length > 0
+              ? items.reduce((s, dl) => s + parseFloat(dl.percentRequested), 0) / items.length
+              : 0;
+            return sum + avg;
+          }, 0) / myDrawRequests.length
+        : 0;
+
+      // Per job breakdown for bar chart (budgeted vs paid per job)
+      const jobBreakdown = myJobIds.map((jId) => {
+        const job = jobById[jId];
+        const jobLineItems = myLineItems.filter(
+          (li) => li.jobId === jId && !li.wasMissingFromSow
+        );
+        const jBudgeted = jobLineItems.reduce(
+          (s, li) => s + parseFloat(li.totalBudgeted),
+          0
+        );
+        const jLineItemIds = new Set(jobLineItems.map((li) => li.id));
+        const jPaidDrLineItems = paidDrLineItems.filter((dl) =>
+          jLineItemIds.has(dl.lineItemId)
+        );
+        const jPaid = jPaidDrLineItems.reduce(
+          (s, dl) => s + parseFloat(dl.approvedAmount ?? dl.dollarAmount),
+          0
+        );
+        return {
+          jobId: jId,
+          jobAddress: job?.address ?? `Job #${jId}`,
+          budgeted: jBudgeted,
+          paid: jPaid,
+          createdAt: job?.createdAt?.toISOString() ?? "",
+        };
+      }).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+      // CO summary by job
+      const coBudget = myCOs.reduce((s, co) => {
+        if (co.status === "approved") return s + parseFloat(co.amountRequested);
+        return s;
+      }, 0);
+
+      // Trade frequency for missing items
+      const tradeCounts: Record<string, number> = {};
+      for (const mr of myMRs) {
+        tradeCounts[mr.trade] = (tradeCounts[mr.trade] ?? 0) + 1;
+      }
+      const topMissingTrades = Object.entries(tradeCounts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([trade, count]) => ({ trade, count }));
+
+      // Overall rating
+      let ratingScore = 0;
+      if (budgetVariancePct > 10) ratingScore += 2;
+      else if (budgetVariancePct > 0) ratingScore += 1;
+      if (coRate > 2) ratingScore += 2;
+      else if (coRate > 1) ratingScore += 1;
+      if (mrRate > 2) ratingScore += 2;
+      else if (mrRate > 1) ratingScore += 1;
+      const overallRating: "green" | "yellow" | "red" =
+        ratingScore >= 4 ? "red" : ratingScore >= 2 ? "yellow" : "green";
+
+      return {
+        contractorId: cId,
+        name: contractor.name,
+        companyName: contractor.companyName,
+        username: contractor.username,
+        jobCount: myJobIds.length,
+        totalBudgeted,
+        totalPaid,
+        budgetVariancePct,
+        coRate,
+        mrRate,
+        overallRating,
+        // detailed
+        changeOrders: myCOs.map((co) => ({
+          id: co.id,
+          jobId: co.jobId,
+          jobAddress: co.jobAddress,
+          trade: co.trade,
+          description: co.description,
+          amount: parseFloat(co.amountRequested),
+          status: co.status,
+          pmExplanation: co.pmExplanation,
+          adminInitiated: co.adminInitiated,
+          createdAt: co.createdAt?.toISOString() ?? "",
+        })),
+        missingRequests: myMRs.map((mr) => ({
+          id: mr.id,
+          jobId: mr.jobId,
+          jobAddress: mr.jobAddress,
+          trade: mr.trade,
+          description: mr.description,
+          quotedAmount: parseFloat(mr.quotedAmount),
+          pmAdjustedAmount: mr.pmAdjustedAmount ? parseFloat(mr.pmAdjustedAmount) : null,
+          status: mr.status,
+          createdAt: mr.createdAt?.toISOString() ?? "",
+        })),
+        drawRequests: myDrawRequests.map((dr) => ({
+          id: dr.id,
+          jobId: dr.jobId,
+          status: dr.status,
+          totalAmount: parseFloat(dr.totalAmount),
+          createdAt: dr.createdAt?.toISOString() ?? "",
+        })),
+        drawStats: {
+          total: myDrawRequests.length,
+          approved: approvedDRs.length,
+          rejected: rejectedDRs.length,
+          pending: myDrawRequests.filter((dr) => dr.status === "pending").length,
+          rejectionRatePct: drRejectionRate,
+          avgPercentPerDraw,
+          avgDrawsPerJob: myJobIds.length > 0 ? myDrawRequests.length / myJobIds.length : 0,
+        },
+        coStats: {
+          total: myCOs.length,
+          approved: myCOs.filter((co) => co.status === "approved").length,
+          rejected: myCOs.filter((co) => co.status === "rejected").length,
+          approvalRatePct:
+            myCOs.length > 0
+              ? (myCOs.filter((co) => co.status === "approved").length / myCOs.length) * 100
+              : 0,
+          totalApprovedValue: coBudget,
+          avgAmount:
+            myCOs.length > 0
+              ? myCOs.reduce((s, co) => s + parseFloat(co.amountRequested), 0) / myCOs.length
+              : 0,
+          avgPerJob: coRate,
+        },
+        mrStats: {
+          total: myMRs.length,
+          approved: myMRs.filter((mr) => mr.status === "approved").length,
+          rejected: myMRs.filter((mr) => mr.status === "rejected").length,
+          avgPerJob: mrRate,
+          topTrades: topMissingTrades,
+        },
+        budgetPercentBreakdown: {
+          underBudget: jobBreakdown.filter(
+            (j) => j.budgeted > 0 && j.paid < j.budgeted
+          ).length,
+          atBudget: jobBreakdown.filter((j) => j.paid === j.budgeted).length,
+          overBudget: jobBreakdown.filter(
+            (j) => j.budgeted > 0 && j.paid > j.budgeted
+          ).length,
+        },
+        jobBreakdown,
+      };
+    });
+
+    res.json(result);
+  }
+);
+
+// ─── GET /api/analytics/portfolio-trends?period=3m|6m|12m|all ─────────────
+router.get(
+  "/portfolio-trends",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const period = (req.query.period as string) ?? "all";
+    const since = periodStart(period);
+
+    // All jobs (optionally filtered by date)
+    const jobs = since
+      ? await db
+          .select({ id: jobsTable.id, address: jobsTable.address, createdAt: jobsTable.createdAt })
+          .from(jobsTable)
+          .where(gte(jobsTable.createdAt, since))
+      : await db
+          .select({ id: jobsTable.id, address: jobsTable.address, createdAt: jobsTable.createdAt })
+          .from(jobsTable);
+
+    if (jobs.length === 0) {
+      res.json({
+        period,
+        jobCount: 0,
+        totalBudgeted: 0,
+        totalAuthorized: 0,
+        totalVariancePct: 0,
+        avgVariancePerJob: 0,
+        jobVarianceSeries: [],
+        coByMonth: [],
+        mrByMonth: [],
+        contractorSpend: [],
+        vendorByMonth: [],
+      });
+      return;
+    }
+
+    const jobIds = jobs.map((j) => j.id);
+
+    // Line items for these jobs
+    const lineItems = await db
+      .select({
+        id: lineItemsTable.id,
+        jobId: lineItemsTable.jobId,
+        totalBudgeted: lineItemsTable.totalBudgeted,
+        wasMissingFromSow: lineItemsTable.wasMissingFromSow,
+        assignedToUserId: lineItemsTable.assignedToUserId,
+      })
+      .from(lineItemsTable)
+      .where(inArray(lineItemsTable.jobId, jobIds));
+
+    // Approved change orders for these jobs
+    const approvedCOs = await db
+      .select({
+        id: changeOrdersTable.id,
+        jobId: changeOrdersTable.jobId,
+        amountRequested: changeOrdersTable.amountRequested,
+        createdAt: changeOrdersTable.createdAt,
+      })
+      .from(changeOrdersTable)
+      .where(
+        and(
+          inArray(changeOrdersTable.jobId, jobIds),
+          eq(changeOrdersTable.status, "approved")
+        )
+      );
+
+    // ALL change orders (for monthly trend)
+    const allCOs = since
+      ? await db
+          .select({
+            id: changeOrdersTable.id,
+            jobId: changeOrdersTable.jobId,
+            amountRequested: changeOrdersTable.amountRequested,
+            createdAt: changeOrdersTable.createdAt,
+          })
+          .from(changeOrdersTable)
+          .where(
+            and(
+              inArray(changeOrdersTable.jobId, jobIds),
+              gte(changeOrdersTable.createdAt, since)
+            )
+          )
+      : await db
+          .select({
+            id: changeOrdersTable.id,
+            jobId: changeOrdersTable.jobId,
+            amountRequested: changeOrdersTable.amountRequested,
+            createdAt: changeOrdersTable.createdAt,
+          })
+          .from(changeOrdersTable)
+          .where(inArray(changeOrdersTable.jobId, jobIds));
+
+    // Missing line item requests
+    const allMRs = since
+      ? await db
+          .select({
+            id: missingLineItemRequestsTable.id,
+            jobId: missingLineItemRequestsTable.jobId,
+            quotedAmount: missingLineItemRequestsTable.quotedAmount,
+            createdAt: missingLineItemRequestsTable.createdAt,
+          })
+          .from(missingLineItemRequestsTable)
+          .where(
+            and(
+              inArray(missingLineItemRequestsTable.jobId, jobIds),
+              gte(missingLineItemRequestsTable.createdAt, since)
+            )
+          )
+      : await db
+          .select({
+            id: missingLineItemRequestsTable.id,
+            jobId: missingLineItemRequestsTable.jobId,
+            quotedAmount: missingLineItemRequestsTable.quotedAmount,
+            createdAt: missingLineItemRequestsTable.createdAt,
+          })
+          .from(missingLineItemRequestsTable)
+          .where(inArray(missingLineItemRequestsTable.jobId, jobIds));
+
+    // Paid draw requests for contractor spend distribution
+    const paidDRs = await db
+      .select({
+        submittedByUserId: drawRequestsTable.submittedByUserId,
+        totalAmount: drawRequestsTable.totalAmount,
+        contractorName: usersTable.name,
+      })
+      .from(drawRequestsTable)
+      .innerJoin(usersTable, eq(usersTable.id, drawRequestsTable.submittedByUserId))
+      .where(
+        and(
+          inArray(drawRequestsTable.jobId, jobIds),
+          inArray(drawRequestsTable.status, ["approved", "paid"])
+        )
+      );
+
+    // Vendor payments
+    const vendorPayments = since
+      ? await db
+          .select({
+            amountRequested: vendorPaymentRequestsTable.amountRequested,
+            createdAt: vendorPaymentRequestsTable.createdAt,
+          })
+          .from(vendorPaymentRequestsTable)
+          .where(
+            and(
+              inArray(vendorPaymentRequestsTable.jobId, jobIds),
+              gte(vendorPaymentRequestsTable.createdAt, since)
+            )
+          )
+      : await db
+          .select({
+            amountRequested: vendorPaymentRequestsTable.amountRequested,
+            createdAt: vendorPaymentRequestsTable.createdAt,
+          })
+          .from(vendorPaymentRequestsTable)
+          .where(inArray(vendorPaymentRequestsTable.jobId, jobIds));
+
+    // Portfolio budget health
+    const jobById = Object.fromEntries(jobs.map((j) => [j.id, j]));
+    const jobVarianceSeries = jobs.map((job) => {
+      const jLineItems = lineItems.filter((li) => li.jobId === job.id);
+      const original = jLineItems
+        .filter((li) => !li.wasMissingFromSow)
+        .reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
+      const missing = jLineItems
+        .filter((li) => li.wasMissingFromSow)
+        .reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
+      const coTotal = approvedCOs
+        .filter((co) => co.jobId === job.id)
+        .reduce((s, co) => s + parseFloat(co.amountRequested), 0);
+      const variance = missing + coTotal;
+      const variancePct = original > 0 ? (variance / original) * 100 : 0;
+      return {
+        jobId: job.id,
+        jobAddress: job.address,
+        budgeted: original,
+        authorized: original + variance,
+        variancePct,
+        month: monthKey(job.createdAt),
+        createdAt: job.createdAt.toISOString(),
+      };
+    }).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+    const totalBudgeted = jobVarianceSeries.reduce((s, j) => s + j.budgeted, 0);
+    const totalAuthorized = jobVarianceSeries.reduce((s, j) => s + j.authorized, 0);
+    const totalVariancePct = totalBudgeted > 0
+      ? ((totalAuthorized - totalBudgeted) / totalBudgeted) * 100
+      : 0;
+    const avgVariancePerJob =
+      jobs.length > 0 ? totalAuthorized - totalBudgeted / jobs.length : 0;
+
+    // Change orders by month
+    const coMonths: Record<string, { count: number; value: number }> = {};
+    for (const co of allCOs) {
+      const key = monthKey(co.createdAt);
+      if (!coMonths[key]) coMonths[key] = { count: 0, value: 0 };
+      coMonths[key].count++;
+      coMonths[key].value += parseFloat(co.amountRequested);
+    }
+    const coByMonth = Object.entries(coMonths)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([month, v]) => ({ month, ...v }));
+
+    // Missing requests by month
+    const mrMonths: Record<string, { count: number }> = {};
+    for (const mr of allMRs) {
+      const key = monthKey(mr.createdAt);
+      if (!mrMonths[key]) mrMonths[key] = { count: 0 };
+      mrMonths[key].count++;
+    }
+    const mrByMonth = Object.entries(mrMonths)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([month, v]) => ({ month, ...v }));
+
+    // Contractor spend distribution
+    const contractorSpendMap: Record<number, { name: string; total: number }> = {};
+    for (const dr of paidDRs) {
+      const uid = dr.submittedByUserId;
+      if (!contractorSpendMap[uid]) contractorSpendMap[uid] = { name: dr.contractorName, total: 0 };
+      contractorSpendMap[uid].total += parseFloat(dr.totalAmount);
+    }
+    const contractorSpend = Object.values(contractorSpendMap).sort(
+      (a, b) => b.total - a.total
+    );
+
+    // Vendor payments by month
+    const vMonths: Record<string, { count: number; value: number }> = {};
+    for (const vp of vendorPayments) {
+      const key = monthKey(vp.createdAt);
+      if (!vMonths[key]) vMonths[key] = { count: 0, value: 0 };
+      vMonths[key].count++;
+      vMonths[key].value += parseFloat(vp.amountRequested);
+    }
+    const vendorByMonth = Object.entries(vMonths)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([month, v]) => ({ month, ...v }));
+
+    res.json({
+      period,
+      jobCount: jobs.length,
+      totalBudgeted,
+      totalAuthorized,
+      totalVariancePct,
+      avgVariancePerJob,
+      jobVarianceSeries,
+      coByMonth,
+      mrByMonth,
+      contractorSpend,
+      vendorByMonth,
+    });
+  }
+);
+
+// ─── GET /api/analytics/trades ─────────────────────────────────────────────
+router.get(
+  "/trades",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (_req, res) => {
+    // All line items
+    const lineItems = await db
+      .select({
+        id: lineItemsTable.id,
+        jobId: lineItemsTable.jobId,
+        trade: lineItemsTable.trade,
+        totalBudgeted: lineItemsTable.totalBudgeted,
+        wasMissingFromSow: lineItemsTable.wasMissingFromSow,
+        assignedToUserId: lineItemsTable.assignedToUserId,
+        createdAt: lineItemsTable.createdAt,
+        jobAddress: jobsTable.address,
+        jobCreatedAt: jobsTable.createdAt,
+      })
+      .from(lineItemsTable)
+      .innerJoin(jobsTable, eq(jobsTable.id, lineItemsTable.jobId));
+
+    // All change orders
+    const changeOrders = await db
+      .select({
+        id: changeOrdersTable.id,
+        jobId: changeOrdersTable.jobId,
+        jobAddress: jobsTable.address,
+        trade: changeOrdersTable.trade,
+        description: changeOrdersTable.description,
+        amountRequested: changeOrdersTable.amountRequested,
+        status: changeOrdersTable.status,
+        pmExplanation: changeOrdersTable.pmExplanation,
+        contractorName: usersTable.name,
+        requestedByUserId: changeOrdersTable.requestedByUserId,
+        createdAt: changeOrdersTable.createdAt,
+      })
+      .from(changeOrdersTable)
+      .innerJoin(jobsTable, eq(jobsTable.id, changeOrdersTable.jobId))
+      .innerJoin(usersTable, eq(usersTable.id, changeOrdersTable.requestedByUserId));
+
+    // All missing line item requests
+    const missingRequests = await db
+      .select({
+        id: missingLineItemRequestsTable.id,
+        jobId: missingLineItemRequestsTable.jobId,
+        jobAddress: jobsTable.address,
+        trade: missingLineItemRequestsTable.trade,
+        description: missingLineItemRequestsTable.description,
+        quotedAmount: missingLineItemRequestsTable.quotedAmount,
+        status: missingLineItemRequestsTable.status,
+        contractorName: usersTable.name,
+        requestedByUserId: missingLineItemRequestsTable.requestedByUserId,
+        createdAt: missingLineItemRequestsTable.createdAt,
+      })
+      .from(missingLineItemRequestsTable)
+      .innerJoin(jobsTable, eq(jobsTable.id, missingLineItemRequestsTable.jobId))
+      .innerJoin(usersTable, eq(usersTable.id, missingLineItemRequestsTable.requestedByUserId));
+
+    // Group by trade
+    const tradeSet = new Set([
+      ...lineItems.map((li) => li.trade),
+      ...changeOrders.map((co) => co.trade),
+      ...missingRequests.map((mr) => mr.trade),
+    ]);
+
+    const tradeRows = Array.from(tradeSet).map((trade) => {
+      const tradeLineItems = lineItems.filter(
+        (li) => li.trade === trade && !li.wasMissingFromSow
+      );
+      const tradeJobIds = [...new Set(tradeLineItems.map((li) => li.jobId))];
+      const totalBudgeted = tradeLineItems.reduce(
+        (s, li) => s + parseFloat(li.totalBudgeted),
+        0
+      );
+
+      const tradeCOs = changeOrders.filter((co) => co.trade === trade);
+      const approvedCOs = tradeCOs.filter((co) => co.status === "approved");
+      const totalCoValue = approvedCOs.reduce(
+        (s, co) => s + parseFloat(co.amountRequested),
+        0
+      );
+      const totalAuthorized = totalBudgeted + totalCoValue;
+
+      const tradeMRs = missingRequests.filter((mr) => mr.trade === trade);
+
+      // Variance percent (across jobs that have this trade)
+      const variances = tradeJobIds.map((jId) => {
+        const jLineItems = tradeLineItems.filter((li) => li.jobId === jId);
+        const jBudgeted = jLineItems.reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
+        const jCOs = approvedCOs.filter((co) => co.jobId === jId);
+        const jCoValue = jCOs.reduce((s, co) => s + parseFloat(co.amountRequested), 0);
+        return jBudgeted > 0 ? (jCoValue / jBudgeted) * 100 : 0;
+      });
+      const avgVariancePct =
+        variances.length > 0
+          ? variances.reduce((s, v) => s + v, 0) / variances.length
+          : 0;
+
+      const coRatePerJob =
+        tradeJobIds.length > 0 ? tradeCOs.length / tradeJobIds.length : 0;
+      const mrRatePerJob =
+        tradeJobIds.length > 0 ? tradeMRs.length / tradeJobIds.length : 0;
+
+      // Normalize each metric to 0-100 and compute problem score
+      // Variance: 0% = 0, 20%+ = 100
+      const normVariance = Math.min((avgVariancePct / 20) * 100, 100);
+      // CO rate: 0 = 0, 3+ = 100
+      const normCO = Math.min((coRatePerJob / 3) * 100, 100);
+      // MR rate: 0 = 0, 3+ = 100
+      const normMR = Math.min((mrRatePerJob / 3) * 100, 100);
+      const problemScore = normVariance * 0.4 + normCO * 0.3 + normMR * 0.3;
+
+      // Per job breakdown
+      const jobBreakdown = tradeJobIds.map((jId) => {
+        const jLIs = tradeLineItems.filter((li) => li.jobId === jId);
+        const jBudgeted = jLIs.reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
+        const jCOValue = approvedCOs
+          .filter((co) => co.jobId === jId)
+          .reduce((s, co) => s + parseFloat(co.amountRequested), 0);
+        const jAuthorized = jBudgeted + jCOValue;
+        const jVariancePct = jBudgeted > 0 ? (jCOValue / jBudgeted) * 100 : 0;
+        const jobInfo = jLIs[0];
+        return {
+          jobId: jId,
+          jobAddress: jobInfo?.jobAddress ?? `Job #${jId}`,
+          budgeted: jBudgeted,
+          authorized: jAuthorized,
+          variancePct: jVariancePct,
+          createdAt: jobInfo?.jobCreatedAt?.toISOString() ?? "",
+        };
+      }).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+      return {
+        trade,
+        jobCount: tradeJobIds.length,
+        totalBudgeted,
+        totalAuthorized,
+        avgVariancePct,
+        totalChangeOrders: tradeCOs.length,
+        totalMissingRequests: tradeMRs.length,
+        problemScore,
+        coRatePerJob,
+        mrRatePerJob,
+        changeOrders: tradeCOs.map((co) => ({
+          id: co.id,
+          jobId: co.jobId,
+          jobAddress: co.jobAddress,
+          contractorName: co.contractorName,
+          trade: co.trade,
+          description: co.description,
+          amount: parseFloat(co.amountRequested),
+          status: co.status,
+          pmExplanation: co.pmExplanation,
+          createdAt: co.createdAt?.toISOString() ?? "",
+        })),
+        missingRequests: tradeMRs.map((mr) => ({
+          id: mr.id,
+          jobId: mr.jobId,
+          jobAddress: mr.jobAddress,
+          contractorName: mr.contractorName,
+          trade: mr.trade,
+          description: mr.description,
+          quotedAmount: parseFloat(mr.quotedAmount),
+          status: mr.status,
+          createdAt: mr.createdAt?.toISOString() ?? "",
+        })),
+        jobBreakdown,
+      };
+    });
+
+    // Sort by problem score descending
+    tradeRows.sort((a, b) => b.problemScore - a.problemScore);
+
+    // SOW weakness summary
+    const top3ByCO = [...tradeRows]
+      .sort((a, b) => b.coRatePerJob - a.coRatePerJob)
+      .slice(0, 3)
+      .map((t) => ({ trade: t.trade, value: t.coRatePerJob }));
+
+    const top3ByMR = [...tradeRows]
+      .sort((a, b) => b.mrRatePerJob - a.mrRatePerJob)
+      .slice(0, 3)
+      .map((t) => ({ trade: t.trade, value: t.mrRatePerJob }));
+
+    const top3ByVariance = [...tradeRows]
+      .sort((a, b) => b.avgVariancePct - a.avgVariancePct)
+      .slice(0, 3)
+      .map((t) => ({ trade: t.trade, value: t.avgVariancePct }));
+
+    res.json({
+      trades: tradeRows,
+      weakness: { top3ByCO, top3ByMR, top3ByVariance },
+    });
+  }
+);
+
+export default router;

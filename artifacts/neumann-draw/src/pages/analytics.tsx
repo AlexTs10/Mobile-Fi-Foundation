@@ -1,0 +1,1201 @@
+import { useState } from "react";
+import { Navbar } from "@/components/layout/navbar";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { SowGapsContent } from "./sow-report";
+import {
+  useScorecards,
+  usePortfolioTrends,
+  useTradeAnalysis,
+  type ContractorScorecard,
+  type TradeRow,
+  type OverallRating,
+} from "@/hooks/use-analytics";
+import {
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+  Legend,
+} from "recharts";
+import {
+  Loader2,
+  ChevronDown,
+  ChevronRight,
+  TrendingUp,
+  AlertTriangle,
+  CheckCircle2,
+  Users,
+  BarChart3,
+  FileText,
+  Wrench,
+  ArrowUpDown,
+} from "lucide-react";
+
+// ─── Formatters ──────────────────────────────────────────────────────────────
+
+const fmt = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(n);
+
+const fmtFull = (n: number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+
+function pct(n: number) {
+  return `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`;
+}
+
+// ─── Rating helpers ───────────────────────────────────────────────────────────
+
+function ratingColor(r: OverallRating | "green" | "yellow" | "red") {
+  return r === "green"
+    ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+    : r === "yellow"
+    ? "bg-amber-100 text-amber-800 border-amber-200"
+    : "bg-red-100 text-red-800 border-red-200";
+}
+
+function varRatingColor(pctVal: number) {
+  if (pctVal <= 0) return "text-emerald-600";
+  if (pctVal <= 10) return "text-amber-600";
+  return "text-red-600";
+}
+
+function rateRatingColor(rate: number) {
+  if (rate < 1) return "text-emerald-600";
+  if (rate <= 2) return "text-amber-600";
+  return "text-red-600";
+}
+
+function scoreColor(score: number) {
+  if (score < 25) return "text-emerald-600 bg-emerald-50";
+  if (score < 60) return "text-amber-600 bg-amber-50";
+  return "text-red-600 bg-red-50";
+}
+
+// ─── Tab definitions ──────────────────────────────────────────────────────────
+
+type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades";
+
+const TABS: { value: AnalyticsTab; label: string; icon: typeof BarChart3 }[] = [
+  { value: "sow-gaps", label: "SOW Gaps", icon: FileText },
+  { value: "scorecards", label: "Contractor Scorecards", icon: Users },
+  { value: "portfolio", label: "Portfolio Trends", icon: TrendingUp },
+  { value: "trades", label: "Trade Group Analysis", icon: Wrench },
+];
+
+// ─── Empty state ──────────────────────────────────────────────────────────────
+
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 text-center">
+      <BarChart3 className="w-12 h-12 text-slate-300 mb-4" />
+      <p className="text-slate-500 max-w-sm">{message}</p>
+    </div>
+  );
+}
+
+// ─── Stat card ────────────────────────────────────────────────────────────────
+
+function StatCard({
+  label,
+  value,
+  sub,
+  valueClass = "text-slate-900",
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  valueClass?: string;
+}) {
+  return (
+    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">{label}</div>
+      <div className={`text-xl font-bold font-display ${valueClass}`}>{value}</div>
+      {sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}
+    </div>
+  );
+}
+
+// ─── Section header ───────────────────────────────────────────────────────────
+
+function SectionHeader({ children }: { children: React.ReactNode }) {
+  return (
+    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-1.5">
+      {children}
+    </h3>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  TAB 2 — CONTRACTOR SCORECARDS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+type SortKey = "name" | "jobCount" | "variance" | "coRate" | "mrRate";
+
+function ContractorSummaryCard({
+  sc,
+  onExpand,
+}: {
+  sc: ContractorScorecard;
+  onExpand: () => void;
+}) {
+  return (
+    <Card
+      className={`border-slate-200 shadow-sm cursor-pointer hover:shadow-md transition-shadow`}
+      onClick={onExpand}
+    >
+      <CardContent className="p-5">
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div>
+            <div className="font-display font-bold text-slate-900 text-base">{sc.name}</div>
+            {sc.companyName && (
+              <div className="text-sm text-slate-500">{sc.companyName}</div>
+            )}
+          </div>
+          <Badge
+            variant="outline"
+            className={`text-xs font-medium ${ratingColor(sc.overallRating)}`}
+          >
+            {sc.overallRating === "green"
+              ? "Good"
+              : sc.overallRating === "yellow"
+              ? "Watch"
+              : "At Risk"}
+          </Badge>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+          <div>
+            <div className="text-xs text-slate-400 mb-0.5">Jobs</div>
+            <div className="font-semibold text-slate-900">{sc.jobCount}</div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-400 mb-0.5">Total Paid</div>
+            <div className="font-semibold text-slate-900">{fmt(sc.totalPaid)}</div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-400 mb-0.5">Avg Variance</div>
+            <div className={`font-semibold ${varRatingColor(sc.budgetVariancePct)}`}>
+              {pct(sc.budgetVariancePct)}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-400 mb-0.5">CO Rate</div>
+            <div className={`font-semibold ${rateRatingColor(sc.coRate)}`}>
+              {sc.coRate.toFixed(1)}/job
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+          <span>
+            MR rate:{" "}
+            <span className={`font-semibold ${rateRatingColor(sc.mrRate)}`}>
+              {sc.mrRate.toFixed(1)}/job
+            </span>
+          </span>
+          <span className="flex items-center gap-1">
+            View scorecard <ChevronRight className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function DetailScorecard({ sc, onBack }: { sc: ContractorScorecard; onBack: () => void }) {
+  const [coSort, setCoSort] = useState<"date" | "amount">("date");
+  const [showAllCOs, setShowAllCOs] = useState(false);
+  const [showAllMRs, setShowAllMRs] = useState(false);
+
+  const sortedCOs = [...sc.changeOrders].sort((a, b) =>
+    coSort === "date"
+      ? b.createdAt.localeCompare(a.createdAt)
+      : b.amount - a.amount
+  );
+
+  const chartData = sc.jobBreakdown.map((j) => ({
+    name: j.jobAddress.split(" ").slice(0, 2).join(" "),
+    fullAddress: j.jobAddress,
+    Budgeted: j.budgeted,
+    Paid: j.paid,
+  }));
+
+  const visibleCOs = showAllCOs ? sortedCOs : sortedCOs.slice(0, 5);
+  const visibleMRs = showAllMRs ? sc.missingRequests : sc.missingRequests.slice(0, 5);
+
+  return (
+    <div>
+      <button
+        onClick={onBack}
+        className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 mb-6 transition-colors"
+      >
+        <ChevronRight className="w-4 h-4 rotate-180" /> Back to all contractors
+      </button>
+
+      {/* Header */}
+      <div className="flex items-start gap-4 mb-6">
+        <div className="flex-1">
+          <h2 className="text-2xl font-display font-bold text-slate-900">{sc.name}</h2>
+          {sc.companyName && (
+            <p className="text-slate-500">{sc.companyName}</p>
+          )}
+        </div>
+        <Badge
+          variant="outline"
+          className={`text-sm font-medium ${ratingColor(sc.overallRating)}`}
+        >
+          {sc.overallRating === "green"
+            ? "Good Standing"
+            : sc.overallRating === "yellow"
+            ? "Watch"
+            : "At Risk"}
+        </Badge>
+      </div>
+
+      {/* Budget Performance */}
+      <Card className="border-slate-200 shadow-sm mb-6">
+        <CardContent className="p-5">
+          <SectionHeader>
+            <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
+            Budget Performance
+          </SectionHeader>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-5">
+            <StatCard label="Jobs Worked" value={String(sc.jobCount)} />
+            <StatCard label="Total Budgeted" value={fmt(sc.totalBudgeted)} />
+            <StatCard label="Total Paid" value={fmt(sc.totalPaid)} />
+            <StatCard
+              label="Variance"
+              value={pct(sc.budgetVariancePct)}
+              sub={`${fmtFull(sc.totalPaid - sc.totalBudgeted)} overall`}
+              valueClass={varRatingColor(sc.budgetVariancePct)}
+            />
+          </div>
+
+          <div className="flex gap-4 text-sm text-slate-500 mb-5">
+            <span>
+              <span className="font-semibold text-emerald-600">{sc.budgetPercentBreakdown.underBudget}</span> under budget
+            </span>
+            <span>
+              <span className="font-semibold text-slate-900">{sc.budgetPercentBreakdown.atBudget}</span> at budget
+            </span>
+            <span>
+              <span className="font-semibold text-red-600">{sc.budgetPercentBreakdown.overBudget}</span> over budget
+            </span>
+          </div>
+
+          {chartData.length > 0 ? (
+            <div className="h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 11 }} />
+                  <Tooltip
+                    formatter={(v: number) => fmtFull(v)}
+                    labelFormatter={(_, payload) =>
+                      (payload?.[0]?.payload as { fullAddress?: string } | undefined)?.fullAddress ?? ""
+                    }
+                  />
+                  <Legend />
+                  <Bar dataKey="Budgeted" fill="#94a3b8" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="Paid" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="text-slate-400 text-sm text-center py-6">Not enough data yet</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Change Orders */}
+      <Card className="border-slate-200 shadow-sm mb-6">
+        <CardContent className="p-5">
+          <SectionHeader>
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+            Change Orders
+          </SectionHeader>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+            <StatCard label="Total Requested" value={String(sc.coStats.total)} />
+            <StatCard label="Approved" value={String(sc.coStats.approved)} valueClass="text-emerald-600" />
+            <StatCard label="Rejected" value={String(sc.coStats.rejected)} valueClass="text-red-600" />
+            <StatCard
+              label="Approval Rate"
+              value={`${sc.coStats.approvalRatePct.toFixed(0)}%`}
+              valueClass={sc.coStats.approvalRatePct >= 70 ? "text-emerald-600" : "text-amber-600"}
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
+            <StatCard label="Total Approved Value" value={fmt(sc.coStats.totalApprovedValue)} />
+            <StatCard label="Avg Amount" value={fmt(sc.coStats.avgAmount)} />
+            <StatCard label="Avg per Job" value={`${sc.coStats.avgPerJob.toFixed(1)}`} />
+          </div>
+
+          {sc.changeOrders.length > 0 ? (
+            <>
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs text-slate-500">
+                  {sc.changeOrders.length} change order{sc.changeOrders.length !== 1 ? "s" : ""}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setCoSort("date")}
+                    className={`text-xs px-2 py-1 rounded transition-colors ${
+                      coSort === "date"
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    Date
+                  </button>
+                  <button
+                    onClick={() => setCoSort("amount")}
+                    className={`text-xs px-2 py-1 rounded transition-colors ${
+                      coSort === "amount"
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    Amount
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {visibleCOs.map((co) => (
+                  <div
+                    key={co.id}
+                    className="flex items-start justify-between gap-3 p-3 bg-slate-50 border border-slate-100 rounded-lg text-sm"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                        <span className="font-semibold text-slate-900">{co.trade}</span>
+                        <Badge
+                          variant="outline"
+                          className={`text-xs ${
+                            co.status === "approved"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : co.status === "rejected"
+                              ? "bg-red-50 text-red-700 border-red-200"
+                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          }`}
+                        >
+                          {co.status}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-500 truncate">{co.description}</p>
+                      <p className="text-xs text-slate-400 mt-0.5">{co.jobAddress}</p>
+                      {co.pmExplanation && (
+                        <p className="text-xs text-slate-400 italic mt-0.5">PM: "{co.pmExplanation}"</p>
+                      )}
+                    </div>
+                    <div className="font-bold text-slate-900 flex-shrink-0">{fmtFull(co.amount)}</div>
+                  </div>
+                ))}
+              </div>
+              {sortedCOs.length > 5 && (
+                <button
+                  onClick={() => setShowAllCOs((v) => !v)}
+                  className="mt-2 text-xs text-primary hover:underline"
+                >
+                  {showAllCOs ? "Show less" : `Show all ${sortedCOs.length}`}
+                </button>
+              )}
+            </>
+          ) : (
+            <p className="text-slate-400 text-sm text-center py-4">No change orders submitted</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Missing Line Items */}
+      <Card className="border-slate-200 shadow-sm mb-6">
+        <CardContent className="p-5">
+          <SectionHeader>
+            <FileText className="w-3.5 h-3.5 text-blue-500" />
+            Missing Line Item Requests
+          </SectionHeader>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+            <StatCard label="Total Submitted" value={String(sc.mrStats.total)} />
+            <StatCard label="Approved" value={String(sc.mrStats.approved)} valueClass="text-emerald-600" />
+            <StatCard label="Rejected" value={String(sc.mrStats.rejected)} valueClass="text-red-600" />
+            <StatCard
+              label="Avg per Job"
+              value={sc.mrStats.avgPerJob.toFixed(1)}
+              valueClass={rateRatingColor(sc.mrStats.avgPerJob)}
+            />
+          </div>
+
+          {sc.mrStats.topTrades.length > 0 && (
+            <div className="mb-4">
+              <p className="text-xs text-slate-400 mb-2">Most common trades for missing items:</p>
+              <div className="flex flex-wrap gap-2">
+                {sc.mrStats.topTrades.slice(0, 5).map(({ trade, count }) => (
+                  <span
+                    key={trade}
+                    className="text-xs px-2 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-full"
+                  >
+                    {trade} ({count})
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {sc.missingRequests.length > 0 ? (
+            <>
+              <div className="space-y-2">
+                {visibleMRs.map((mr) => (
+                  <div
+                    key={mr.id}
+                    className="flex items-start justify-between gap-3 p-3 bg-amber-50 border border-amber-100 rounded-lg text-sm"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                        <span className="font-semibold text-slate-900">{mr.trade}</span>
+                        <Badge
+                          variant="outline"
+                          className={`text-xs ${
+                            mr.status === "approved"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : mr.status === "rejected"
+                              ? "bg-red-50 text-red-700 border-red-200"
+                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          }`}
+                        >
+                          {mr.status}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-500 truncate">{mr.description}</p>
+                      <p className="text-xs text-slate-400 mt-0.5">{mr.jobAddress}</p>
+                    </div>
+                    <div className="font-bold text-amber-800 flex-shrink-0">
+                      {fmtFull(mr.pmAdjustedAmount ?? mr.quotedAmount)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {sc.missingRequests.length > 5 && (
+                <button
+                  onClick={() => setShowAllMRs((v) => !v)}
+                  className="mt-2 text-xs text-primary hover:underline"
+                >
+                  {showAllMRs ? "Show less" : `Show all ${sc.missingRequests.length}`}
+                </button>
+              )}
+            </>
+          ) : (
+            <p className="text-slate-400 text-sm text-center py-4">No missing line item requests submitted</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Draw Requests */}
+      <Card className="border-slate-200 shadow-sm mb-6">
+        <CardContent className="p-5">
+          <SectionHeader>
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+            Draw Requests
+          </SectionHeader>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <StatCard label="Total Submitted" value={String(sc.drawStats.total)} />
+            <StatCard label="Approved / Paid" value={String(sc.drawStats.approved)} valueClass="text-emerald-600" />
+            <StatCard label="Rejected" value={String(sc.drawStats.rejected)} valueClass="text-red-600" />
+            <StatCard
+              label="Rejection Rate"
+              value={`${sc.drawStats.rejectionRatePct.toFixed(0)}%`}
+              valueClass={sc.drawStats.rejectionRatePct > 20 ? "text-red-600" : "text-emerald-600"}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4 mt-4">
+            <StatCard
+              label="Avg % Requested per Draw"
+              value={`${sc.drawStats.avgPercentPerDraw.toFixed(1)}%`}
+            />
+            <StatCard
+              label="Avg Draws per Job"
+              value={sc.drawStats.avgDrawsPerJob.toFixed(1)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function ScorecardTab() {
+  const { data, isLoading } = useScorecards();
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortAsc, setSortAsc] = useState(true);
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+        <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+        <p>Loading scorecards…</p>
+      </div>
+    );
+  }
+
+  if (!data || data.length === 0) {
+    return <EmptyState message="No contractor data yet. Add contractors and job line items to see scorecards." />;
+  }
+
+  const selected = data.find((sc) => sc.contractorId === selectedId);
+
+  if (selected) {
+    return (
+      <DetailScorecard
+        sc={selected}
+        onBack={() => setSelectedId(null)}
+      />
+    );
+  }
+
+  const sorted = [...data].sort((a, b) => {
+    let av = 0, bv = 0;
+    if (sortKey === "name") return sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+    if (sortKey === "jobCount") { av = a.jobCount; bv = b.jobCount; }
+    if (sortKey === "variance") { av = a.budgetVariancePct; bv = b.budgetVariancePct; }
+    if (sortKey === "coRate") { av = a.coRate; bv = b.coRate; }
+    if (sortKey === "mrRate") { av = a.mrRate; bv = b.mrRate; }
+    return sortAsc ? av - bv : bv - av;
+  });
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortAsc((v) => !v);
+    else { setSortKey(key); setSortAsc(true); }
+  }
+
+  function SortBtn({ label, k }: { label: string; k: SortKey }) {
+    return (
+      <button
+        onClick={() => toggleSort(k)}
+        className={`flex items-center gap-1 text-xs px-2 py-1 rounded transition-colors ${
+          sortKey === k
+            ? "bg-slate-900 text-white"
+            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+        }`}
+      >
+        {label}
+        <ArrowUpDown className="w-3 h-3" />
+      </button>
+    );
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2 mb-5">
+        <span className="text-xs text-slate-400 self-center">Sort:</span>
+        <SortBtn label="Name" k="name" />
+        <SortBtn label="Jobs" k="jobCount" />
+        <SortBtn label="Variance" k="variance" />
+        <SortBtn label="CO Rate" k="coRate" />
+        <SortBtn label="MR Rate" k="mrRate" />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {sorted.map((sc) => (
+          <ContractorSummaryCard
+            key={sc.contractorId}
+            sc={sc}
+            onExpand={() => setSelectedId(sc.contractorId)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  TAB 3 — PORTFOLIO TRENDS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+type Period = "3m" | "6m" | "12m" | "all";
+
+const PERIODS: { value: Period; label: string }[] = [
+  { value: "3m", label: "Last 3 months" },
+  { value: "6m", label: "Last 6 months" },
+  { value: "12m", label: "Last 12 months" },
+  { value: "all", label: "All time" },
+];
+
+function PortfolioTab() {
+  const [period, setPeriod] = useState<Period>("all");
+  const { data, isLoading } = usePortfolioTrends(period);
+
+  return (
+    <div>
+      {/* Period selector */}
+      <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl w-fit overflow-x-auto">
+        {PERIODS.map((p) => (
+          <button
+            key={p.value}
+            onClick={() => setPeriod(p.value)}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+              period === p.value
+                ? "bg-white text-slate-900 shadow-sm"
+                : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+          <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+          <p>Loading trends…</p>
+        </div>
+      ) : !data || data.jobCount === 0 ? (
+        <EmptyState message="No job data found for this time period." />
+      ) : (
+        <div className="space-y-6">
+          {/* Budget health summary */}
+          <Card className="border-slate-200 shadow-sm bg-slate-900 text-white">
+            <CardContent className="p-5">
+              <div className="flex items-center gap-2 mb-4">
+                <TrendingUp className="w-5 h-5 text-amber-400" />
+                <h3 className="font-display font-bold text-lg text-white">Overall Budget Health</h3>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div>
+                  <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Jobs</div>
+                  <div className="text-xl font-bold text-white font-display">{data.jobCount}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Total Budgeted</div>
+                  <div className="text-xl font-bold text-white font-display">{fmt(data.totalBudgeted)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Total Authorized</div>
+                  <div className="text-xl font-bold text-amber-400 font-display">{fmt(data.totalAuthorized)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Variance</div>
+                  <div
+                    className={`text-xl font-bold font-display ${
+                      data.totalVariancePct > 10 ? "text-red-400" : "text-emerald-400"
+                    }`}
+                  >
+                    {pct(data.totalVariancePct)}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Variance % per job line chart */}
+          <Card className="border-slate-200 shadow-sm">
+            <CardContent className="p-5">
+              <SectionHeader>
+                <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
+                Variance % Per Job Over Time
+              </SectionHeader>
+              {data.jobVarianceSeries.length < 2 ? (
+                <p className="text-slate-400 text-sm text-center py-8">Not enough data yet</p>
+              ) : (
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart
+                      data={data.jobVarianceSeries.map((j) => ({
+                        name: j.jobAddress.split(" ").slice(0, 2).join(" "),
+                        fullAddress: j.jobAddress,
+                        "Variance %": parseFloat(j.variancePct.toFixed(1)),
+                      }))}
+                      margin={{ top: 5, right: 10, left: 5, bottom: 5 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(v: number) => [`${v.toFixed(1)}%`, "Variance"]}
+                        labelFormatter={(_, payload) =>
+                          (payload?.[0]?.payload as { fullAddress?: string } | undefined)?.fullAddress ?? ""
+                        }
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="Variance %"
+                        stroke="#f59e0b"
+                        strokeWidth={2}
+                        dot={{ r: 4 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* CO trends */}
+          <Card className="border-slate-200 shadow-sm">
+            <CardContent className="p-5">
+              <SectionHeader>
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                Change Order Volume by Month
+              </SectionHeader>
+              {data.coByMonth.length === 0 ? (
+                <p className="text-slate-400 text-sm text-center py-8">No change orders in this period</p>
+              ) : (
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.coByMonth} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                      <YAxis yAxisId="count" orientation="left" tick={{ fontSize: 11 }} />
+                      <YAxis
+                        yAxisId="value"
+                        orientation="right"
+                        tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                        tick={{ fontSize: 11 }}
+                      />
+                      <Tooltip formatter={(v: number, name) => name === "count" ? [v, "# COs"] : [fmtFull(v), "Total Value"]} />
+                      <Legend />
+                      <Bar yAxisId="count" dataKey="count" name="# COs" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+                      <Bar yAxisId="value" dataKey="value" name="Total Value" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Missing item trends */}
+          <Card className="border-slate-200 shadow-sm">
+            <CardContent className="p-5">
+              <SectionHeader>
+                <FileText className="w-3.5 h-3.5 text-purple-500" />
+                Missing Line Item Requests by Month
+              </SectionHeader>
+              {data.mrByMonth.length === 0 ? (
+                <p className="text-slate-400 text-sm text-center py-8">No missing requests in this period</p>
+              ) : (
+                <div className="h-44">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data.mrByMonth} margin={{ top: 5, right: 10, left: 5, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={(v: number) => [v, "Requests"]} />
+                      <Line type="monotone" dataKey="count" name="Requests" stroke="#8b5cf6" strokeWidth={2} dot={{ r: 4 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Contractor spend distribution */}
+          {data.contractorSpend.length > 0 && (
+            <Card className="border-slate-200 shadow-sm">
+              <CardContent className="p-5">
+                <SectionHeader>
+                  <Users className="w-3.5 h-3.5 text-slate-500" />
+                  Total Paid Out by Contractor
+                </SectionHeader>
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={data.contractorSpend}
+                      layout="vertical"
+                      margin={{ top: 5, right: 50, left: 10, bottom: 5 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis type="number" tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 11 }} />
+                      <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={80} />
+                      <Tooltip formatter={(v: number) => fmtFull(v)} />
+                      <Bar dataKey="total" name="Paid Out" fill="#10b981" radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Vendor payments */}
+          <Card className="border-slate-200 shadow-sm">
+            <CardContent className="p-5">
+              <SectionHeader>
+                <Wrench className="w-3.5 h-3.5 text-slate-500" />
+                Vendor Payment Requests by Month
+              </SectionHeader>
+              {data.vendorByMonth.length === 0 ? (
+                <p className="text-slate-400 text-sm text-center py-8">No vendor payments in this period</p>
+              ) : (
+                <div className="h-44">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.vendorByMonth} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                      <YAxis tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={(v: number, name) => name === "count" ? [v, "# Payments"] : [fmtFull(v), "Total Value"]} />
+                      <Legend />
+                      <Bar dataKey="count" name="# Payments" fill="#64748b" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="value" name="Total Value" fill="#f97316" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  TAB 4 — TRADE GROUP ANALYSIS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+type TradeSort = "problemScore" | "trade" | "jobCount" | "totalBudgeted" | "avgVariancePct" | "totalChangeOrders" | "totalMissingRequests";
+
+function TradeDetailPanel({ row, onClose }: { row: TradeRow; onClose: () => void }) {
+  const chartData = row.jobBreakdown.map((j) => ({
+    name: j.jobAddress.split(" ").slice(0, 2).join(" "),
+    fullAddress: j.jobAddress,
+    Budgeted: j.budgeted,
+    Authorized: j.authorized,
+  }));
+
+  const trendData = row.jobBreakdown.map((j) => ({
+    name: j.jobAddress.split(" ").slice(0, 2).join(" "),
+    fullAddress: j.jobAddress,
+    "Variance %": parseFloat(j.variancePct.toFixed(1)),
+  }));
+
+  return (
+    <div className="border border-slate-200 rounded-xl p-5 bg-slate-50 mt-2">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="font-display font-bold text-slate-900">{row.trade}</h3>
+        <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xs">
+          Close
+        </button>
+      </div>
+
+      {/* Per-job breakdown chart */}
+      {chartData.length > 0 && (
+        <div className="mb-5">
+          <p className="text-xs text-slate-400 mb-2 uppercase tracking-wider">Budgeted vs Authorized per Job</p>
+          <div className="h-44">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                <YAxis tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 10 }} />
+                <Tooltip
+                  formatter={(v: number) => fmtFull(v)}
+                  labelFormatter={(_, pl) => (pl?.[0]?.payload as { fullAddress?: string } | undefined)?.fullAddress ?? ""}
+                />
+                <Legend />
+                <Bar dataKey="Budgeted" fill="#94a3b8" radius={[2, 2, 0, 0]} />
+                <Bar dataKey="Authorized" fill="#f59e0b" radius={[2, 2, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
+      {/* Variance trend */}
+      {trendData.length >= 2 && (
+        <div className="mb-5">
+          <p className="text-xs text-slate-400 mb-2 uppercase tracking-wider">Variance % Trend</p>
+          <div className="h-36">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={trendData} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                <YAxis tickFormatter={(v) => `${v}%`} tick={{ fontSize: 10 }} />
+                <Tooltip formatter={(v: number) => [`${v.toFixed(1)}%`, "Variance"]} />
+                <Line type="monotone" dataKey="Variance %" stroke="#f59e0b" strokeWidth={2} dot={{ r: 3 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
+      {/* Change orders list */}
+      {row.changeOrders.length > 0 && (
+        <div className="mb-4">
+          <p className="text-xs text-slate-400 mb-2 uppercase tracking-wider">Change Orders ({row.changeOrders.length})</p>
+          <div className="space-y-1.5">
+            {row.changeOrders.slice(0, 5).map((co) => (
+              <div key={co.id} className="flex justify-between items-start p-2.5 bg-white border border-slate-100 rounded-lg text-xs">
+                <div>
+                  <span className="font-semibold text-slate-800">{co.jobAddress}</span>
+                  <span className="text-slate-400 mx-1">—</span>
+                  <span className="text-slate-600">{co.contractorName}</span>
+                  <p className="text-slate-500 mt-0.5">{co.description}</p>
+                  {co.pmExplanation && <p className="text-slate-400 italic">PM: "{co.pmExplanation}"</p>}
+                </div>
+                <span className="font-bold text-slate-900 flex-shrink-0 ml-3">{fmtFull(co.amount)}</span>
+              </div>
+            ))}
+            {row.changeOrders.length > 5 && (
+              <p className="text-xs text-slate-400">+ {row.changeOrders.length - 5} more</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Missing requests list */}
+      {row.missingRequests.length > 0 && (
+        <div>
+          <p className="text-xs text-slate-400 mb-2 uppercase tracking-wider">Missing Item Requests ({row.missingRequests.length})</p>
+          <div className="space-y-1.5">
+            {row.missingRequests.slice(0, 5).map((mr) => (
+              <div key={mr.id} className="flex justify-between items-start p-2.5 bg-amber-50 border border-amber-100 rounded-lg text-xs">
+                <div>
+                  <span className="font-semibold text-slate-800">{mr.jobAddress}</span>
+                  <span className="text-slate-400 mx-1">—</span>
+                  <span className="text-slate-600">{mr.contractorName}</span>
+                  <p className="text-slate-500 mt-0.5">{mr.description}</p>
+                </div>
+                <span className="font-bold text-amber-800 flex-shrink-0 ml-3">{fmtFull(mr.quotedAmount)}</span>
+              </div>
+            ))}
+            {row.missingRequests.length > 5 && (
+              <p className="text-xs text-slate-400">+ {row.missingRequests.length - 5} more</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TradeTab() {
+  const { data, isLoading } = useTradeAnalysis();
+  const [tradeSort, setTradeSort] = useState<TradeSort>("problemScore");
+  const [tradeAsc, setTradeAsc] = useState(false);
+  const [expandedTrade, setExpandedTrade] = useState<string | null>(null);
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+        <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+        <p>Loading trade analysis…</p>
+      </div>
+    );
+  }
+
+  if (!data || data.trades.length === 0) {
+    return <EmptyState message="No trade data yet. Add line items to jobs to start seeing trade analysis." />;
+  }
+
+  const sorted = [...data.trades].sort((a, b) => {
+    const av = a[tradeSort] as number | string;
+    const bv = b[tradeSort] as number | string;
+    if (typeof av === "string") {
+      return tradeAsc ? (av as string).localeCompare(bv as string) : (bv as string).localeCompare(av as string);
+    }
+    return tradeAsc ? (av as number) - (bv as number) : (bv as number) - (av as number);
+  });
+
+  function toggleSort(k: TradeSort) {
+    if (tradeSort === k) setTradeAsc((v) => !v);
+    else { setTradeSort(k); setTradeAsc(k === "trade"); }
+  }
+
+  function ColHeader({
+    label,
+    k,
+    align = "left",
+  }: {
+    label: string;
+    k: TradeSort;
+    align?: "left" | "right";
+  }) {
+    return (
+      <th
+        className={`px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400 cursor-pointer hover:text-slate-700 select-none ${align === "right" ? "text-right" : "text-left"}`}
+        onClick={() => toggleSort(k)}
+      >
+        <span className="inline-flex items-center gap-1">
+          {label}
+          {tradeSort === k && <ArrowUpDown className="w-3 h-3" />}
+        </span>
+      </th>
+    );
+  }
+
+  const { weakness } = data;
+
+  return (
+    <div>
+      {/* SOW Weakness Summary */}
+      <Card className="border-slate-200 shadow-sm mb-6 bg-amber-50 border-amber-200">
+        <CardContent className="p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <AlertTriangle className="w-5 h-5 text-amber-600" />
+            <h3 className="font-display font-bold text-slate-900">SOW Weakness Summary</h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Top CO Rate</p>
+              {weakness.top3ByCO.map((t) => (
+                <div key={t.trade} className="flex justify-between text-sm mb-1">
+                  <span className="text-slate-700">{t.trade}</span>
+                  <span className={`font-semibold ${rateRatingColor(t.value)}`}>{t.value.toFixed(1)}/job</span>
+                </div>
+              ))}
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Top Missing Request Rate</p>
+              {weakness.top3ByMR.map((t) => (
+                <div key={t.trade} className="flex justify-between text-sm mb-1">
+                  <span className="text-slate-700">{t.trade}</span>
+                  <span className={`font-semibold ${rateRatingColor(t.value)}`}>{t.value.toFixed(1)}/job</span>
+                </div>
+              ))}
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Top Variance %</p>
+              {weakness.top3ByVariance.map((t) => (
+                <div key={t.trade} className="flex justify-between text-sm mb-1">
+                  <span className="text-slate-700">{t.trade}</span>
+                  <span className={`font-semibold ${varRatingColor(t.value)}`}>{t.value.toFixed(1)}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          {weakness.top3ByCO.length > 0 && (
+            <p className="text-sm text-slate-600 italic">
+              {weakness.top3ByCO[0]?.trade} has the highest change order rate at{" "}
+              {weakness.top3ByCO[0]?.value.toFixed(1)} per job.
+              {weakness.top3ByMR[0]?.trade !== weakness.top3ByCO[0]?.trade &&
+                ` ${weakness.top3ByMR[0]?.trade} has the most missing line item requests.`}
+              {" "}These trades may need more detailed SOW templates.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Trade Table */}
+      <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 border-b border-slate-200">
+            <tr>
+              <ColHeader label="Trade" k="trade" />
+              <ColHeader label="Jobs" k="jobCount" align="right" />
+              <ColHeader label="Budgeted" k="totalBudgeted" align="right" />
+              <ColHeader label="Authorized" k="totalBudgeted" align="right" />
+              <ColHeader label="Avg Var %" k="avgVariancePct" align="right" />
+              <ColHeader label="COs" k="totalChangeOrders" align="right" />
+              <ColHeader label="MRs" k="totalMissingRequests" align="right" />
+              <ColHeader label="Problem Score" k="problemScore" align="right" />
+              <th className="px-3 py-2 w-8" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {sorted.map((row) => {
+              const isExpanded = expandedTrade === row.trade;
+              return (
+                <>
+                  <tr
+                    key={row.trade}
+                    className="hover:bg-slate-50 cursor-pointer transition-colors"
+                    onClick={() => setExpandedTrade(isExpanded ? null : row.trade)}
+                  >
+                    <td className="px-3 py-3 font-medium text-slate-900">{row.trade}</td>
+                    <td className="px-3 py-3 text-right text-slate-600">{row.jobCount}</td>
+                    <td className="px-3 py-3 text-right text-slate-600">{fmt(row.totalBudgeted)}</td>
+                    <td className="px-3 py-3 text-right text-slate-600">{fmt(row.totalAuthorized)}</td>
+                    <td className={`px-3 py-3 text-right font-semibold ${varRatingColor(row.avgVariancePct)}`}>
+                      {pct(row.avgVariancePct)}
+                    </td>
+                    <td className="px-3 py-3 text-right text-slate-600">{row.totalChangeOrders}</td>
+                    <td className="px-3 py-3 text-right text-slate-600">{row.totalMissingRequests}</td>
+                    <td className="px-3 py-3 text-right">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${scoreColor(row.problemScore)}`}
+                      >
+                        {row.problemScore.toFixed(0)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-center">
+                      {isExpanded ? (
+                        <ChevronDown className="w-4 h-4 text-slate-400" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                      )}
+                    </td>
+                  </tr>
+                  {isExpanded && (
+                    <tr key={`${row.trade}-detail`}>
+                      <td colSpan={9} className="px-3 pb-3">
+                        <TradeDetailPanel
+                          row={row}
+                          onClose={() => setExpandedTrade(null)}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MAIN PAGE
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export default function AnalyticsPage() {
+  const [tab, setTab] = useState<AnalyticsTab>("sow-gaps");
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <Navbar />
+
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <div className="mb-6">
+          <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">Analytics</h1>
+          <p className="mt-2 text-slate-600">
+            Portfolio performance, contractor scorecards, and SOW quality analysis.
+          </p>
+        </div>
+
+        {/* Tab bar */}
+        <div className="flex gap-1 mb-8 border-b border-slate-200 overflow-x-auto">
+          {TABS.map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              onClick={() => setTab(value)}
+              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
+                tab === value
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "sow-gaps" && <SowGapsContent />}
+        {tab === "scorecards" && <ScorecardTab />}
+        {tab === "portfolio" && <PortfolioTab />}
+        {tab === "trades" && <TradeTab />}
+      </main>
+    </div>
+  );
+}

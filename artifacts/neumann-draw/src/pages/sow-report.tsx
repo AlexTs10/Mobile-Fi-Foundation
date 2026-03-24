@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -316,87 +317,88 @@ function PortfolioVarianceSummary({ data }: { data: JobVariance[] }) {
   );
 }
 
-export default function SowReport() {
+export function SowGapsContent() {
   const { data, isLoading, error } = useVariance();
 
   const jobsWithVariance = (data || []).filter((j) => j.variance > 0);
   const jobsOnBudget = (data || []).filter((j) => j.variance === 0);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar />
-
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        <div className="flex items-start justify-between mb-8 gap-4">
-          <div>
-            <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
-              SOW Gap Report
-            </h1>
-            <p className="mt-2 text-slate-600">
-              Track variance between original scope of work and total authorized amounts across all jobs.
-            </p>
-          </div>
-          {data && data.length > 0 && (
-            <Button
-              variant="outline"
-              onClick={() => exportCsv(data)}
-              className="flex-shrink-0 shadow-sm"
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Export CSV
-            </Button>
-          )}
-        </div>
-
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-            <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
-            <p>Loading variance data…</p>
-          </div>
-        ) : error ? (
-          <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
-            Failed to load variance data.
-          </div>
-        ) : !data || data.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <TrendingUp className="w-12 h-12 text-slate-300 mb-4" />
-            <h3 className="text-xl font-bold text-slate-900 mb-2">No jobs yet</h3>
-            <p className="text-slate-500 max-w-sm">Create jobs and add line items to start tracking SOW variance.</p>
-          </div>
-        ) : (
-          <>
-            <PortfolioVarianceSummary data={data} />
-
-            {jobsWithVariance.length > 0 && (
-              <div className="mb-8">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-500" />
-                  Jobs with Variance ({jobsWithVariance.length})
-                </h2>
-                <div className="space-y-4">
-                  {jobsWithVariance.map((job, i) => (
-                    <JobVarianceCard key={job.jobId} job={job} index={i} />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {jobsOnBudget.length > 0 && (
-              <div>
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                  On Budget ({jobsOnBudget.length})
-                </h2>
-                <div className="space-y-3">
-                  {jobsOnBudget.map((job, i) => (
-                    <JobVarianceCard key={job.jobId} job={job} index={i} />
-                  ))}
-                </div>
-              </div>
-            )}
-          </>
+    <>
+      <div className="flex items-start justify-between mb-6 gap-4">
+        <p className="text-slate-600">
+          Track variance between original scope of work and total authorized amounts across all jobs.
+        </p>
+        {data && data.length > 0 && (
+          <Button
+            variant="outline"
+            onClick={() => exportCsv(data)}
+            className="flex-shrink-0 shadow-sm"
+          >
+            <Download className="w-4 h-4 mr-2" />
+            Export CSV
+          </Button>
         )}
-      </main>
-    </div>
+      </div>
+
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+          <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+          <p>Loading variance data…</p>
+        </div>
+      ) : error ? (
+        <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
+          Failed to load variance data.
+        </div>
+      ) : !data || data.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 text-center">
+          <TrendingUp className="w-12 h-12 text-slate-300 mb-4" />
+          <h3 className="text-xl font-bold text-slate-900 mb-2">No jobs yet</h3>
+          <p className="text-slate-500 max-w-sm">Create jobs and add line items to start tracking SOW variance.</p>
+        </div>
+      ) : (
+        <>
+          <PortfolioVarianceSummary data={data} />
+
+          {jobsWithVariance.length > 0 && (
+            <div className="mb-8">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
+                Jobs with Variance ({jobsWithVariance.length})
+              </h2>
+              <div className="space-y-4">
+                {jobsWithVariance.map((job, i) => (
+                  <JobVarianceCard key={job.jobId} job={job} index={i} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {jobsOnBudget.length > 0 && (
+            <div>
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                On Budget ({jobsOnBudget.length})
+              </h2>
+              <div className="space-y-3">
+                {jobsOnBudget.map((job, i) => (
+                  <JobVarianceCard key={job.jobId} job={job} index={i} />
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </>
   );
+}
+
+export default function SowReport() {
+  return <RedirectTo href="/analytics" />;
+}
+
+function RedirectTo({ href }: { href: string }) {
+  const [, navigate] = useLocation();
+  useEffect(() => { navigate(href); }, [href]);
+  return null;
 }

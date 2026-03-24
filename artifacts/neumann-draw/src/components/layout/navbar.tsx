@@ -80,10 +80,10 @@ export function Navbar() {
                       Budget
                     </Button>
                   </Link>
-                  <Link href="/sow-report">
-                    <Button variant={location.startsWith("/sow-report") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                  <Link href="/analytics">
+                    <Button variant={location.startsWith("/analytics") ? "secondary" : "ghost"} size="sm" className="font-medium">
                       <BarChart3 className="w-4 h-4 mr-2" />
-                      SOW Report
+                      Analytics
                     </Button>
                   </Link>
                 </>

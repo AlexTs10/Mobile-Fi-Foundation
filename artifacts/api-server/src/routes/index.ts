@@ -15,6 +15,7 @@ import missingLineItemRequestsRouter from "./missing-line-item-requests.js";
 import varianceRouter from "./variance.js";
 import vendorRouter from "./vendor.js";
 import vendorPaymentRequestsRouter from "./vendor-payment-requests.js";
+import analyticsRouter from "./analytics.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -32,6 +33,7 @@ router.use("/missing-line-item-requests", missingLineItemRequestsRouter);
 router.use("/variance", varianceRouter);
 router.use("/vendor", vendorRouter);
 router.use("/vendor-payment-requests", vendorPaymentRequestsRouter);
+router.use("/analytics", analyticsRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(

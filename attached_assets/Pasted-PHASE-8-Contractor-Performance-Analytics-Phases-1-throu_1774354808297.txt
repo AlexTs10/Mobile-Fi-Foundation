@@ -1,0 +1,219 @@
+PHASE 8 — Contractor Performance Analytics
+
+Phases 1 through 7 are already built. Do not rebuild anything existing. No external integrations. Internal UI and data only.
+
+WHAT THIS PHASE BUILDS
+
+Rename existing "SOW Report" navbar item to "Analytics"
+Move existing SOW Report content to a tab inside the Analytics page
+Add three new tabs: Contractor Scorecards, Portfolio Trends, Trade Group Analysis
+All data is derived from existing records — no new database tables required
+
+
+NAVBAR CHANGE
+Rename "SOW Report" to "Analytics" in PM, ops, and owner navbar. All existing SOW Report content moves to a tab called "SOW Gaps" inside the Analytics page. No functionality changes to existing SOW Report content.
+
+ANALYTICS PAGE — FOUR TABS
+
+SOW Gaps (existing content, moved here unchanged)
+Contractor Scorecards
+Portfolio Trends
+Trade Group Analysis
+
+
+TAB 1 — CONTRACTOR SCORECARDS
+Top of screen:
+
+Dropdown to select a specific contractor or "All Contractors"
+When "All Contractors" selected: show summary cards for every contractor side by side, sortable
+When specific contractor selected: show full detailed scorecard for that contractor
+
+Summary card per contractor (All Contractors view):
+
+Contractor name and company
+Jobs completed
+Total paid out
+Average budget variance % — green if negative or zero, yellow if 0–10%, red if over 10%
+Change order rate (change orders per job) — green if under 1, yellow if 1–2, red if over 2
+Missing line item rate (missing requests per job) — green if under 1, yellow if 1–2, red if over 2
+Overall rating: green / yellow / red based on combined scores
+Tap card to expand full scorecard
+
+Full scorecard (individual contractor view):
+Budget Performance section:
+
+Total jobs worked
+Total budgeted across all jobs
+Total paid out across all jobs
+Overall variance amount and percent
+Breakdown: % of jobs finished under budget, at budget, over budget
+Bar chart showing budgeted vs actual per job — each job is one bar group, sorted chronologically
+
+Change Order section:
+
+Total change orders requested
+Total change orders approved
+Total change orders rejected
+Approval rate %
+Total dollar value of approved change orders
+Average change order amount
+Average change orders per job
+List of all change orders with job address, trade, amount, status, PM explanation — sortable by date and amount
+
+Missing Line Item section:
+
+Total missing line item requests submitted
+Total approved, total rejected
+Average missing requests per job
+Which trades they most commonly submit missing requests for — ranked list
+Full list of all missing line item requests with job address, trade, amount, status
+
+Draw Request section:
+
+Total draw requests submitted
+Total approved, rejected
+Rejection rate %
+Average percentage requested per draw submission
+Average number of draw requests per job
+
+
+TAB 2 — PORTFOLIO TRENDS
+Time filter at top: Last 3 months | Last 6 months | Last 12 months | All time
+Overall budget health:
+
+Total jobs in period
+Total budgeted vs total authorized (including change orders and missing line items)
+Total variance amount and percent
+Average variance per job
+Line chart: variance percent per job over time — shows if SOW quality is improving or degrading
+
+Change order trends:
+
+Total change orders in period
+Total change order dollar value
+Average change orders per job
+Line chart: change orders per job over time
+Bar chart: change order volume by month
+
+Missing line item trends:
+
+Total missing line item requests in period
+Average per job
+Line chart: missing requests per job over time
+Are these trending down as your SOW improves? This chart answers that directly
+
+Contractor distribution:
+
+Pie or bar chart: total paid out by contractor in period
+Shows concentration risk — if one contractor is getting 60% of your spend that's worth knowing
+
+Vendor payment trends:
+
+Total one-time vendor payments in period
+Average per job
+Total dollar value
+Are one-time vendor payments increasing over time — could indicate scope gaps
+
+
+TAB 3 — TRADE GROUP ANALYSIS
+This tab answers: where does your SOW consistently break down by trade?
+Trade group rankings table:
+One row per trade group across all jobs, columns:
+
+Trade name
+Total jobs it appeared on
+Total budgeted across all jobs
+Total authorized (with change orders)
+Average variance percent
+Total change orders on this trade
+Total missing line item requests on this trade
+Combined problem score — weighted sum of variance percent, change order rate, missing line item rate
+Color coded: green / yellow / red per row
+
+Sortable by any column. Default sort: combined problem score descending so worst trades appear first.
+Trade detail — tap any trade to expand:
+
+Per job breakdown showing budgeted, authorized, variance for that trade across every job it appeared on
+List of all change orders on that trade with job, amount, PM explanation
+List of all missing line item requests on that trade with job, contractor, amount
+Trend line: variance percent for this trade over time — is it getting better or worse
+
+SOW weakness summary at top of tab:
+
+Top 3 trades by change order rate
+Top 3 trades by missing line item rate
+Top 3 trades by average variance percent
+Plain language summary: "Plumbing has the highest change order rate at 2.3 per job. Electrical has the most missing line item requests. These trades may need more detailed SOW templates."
+
+
+CHARTS AND DATA VISUALIZATION
+Use recharts for all charts — it is already available in the React environment.
+Chart types:
+
+Bar charts for comparisons (budgeted vs actual, volume by month)
+Line charts for trends over time
+Simple stat cards with color coding for scorecard summaries
+No pie charts except for contractor spend distribution in Portfolio Trends
+
+All charts must:
+
+Have clear axis labels
+Have tooltips on hover showing exact values
+Be responsive and work on mobile width
+Handle empty data gracefully — show "Not enough data yet" message instead of a broken chart
+
+
+DATA QUERIES
+All analytics are derived from existing tables. Key calculations:
+Budget variance per contractor per job:
+
+Sum of total_budgeted on their assigned line items = original budget
+Sum of approved draw amounts on their line items = total paid
+Variance = total paid - original budget
+
+Change order rate:
+
+Count of change orders where requested_by_user_id = contractor, grouped by job
+Average across all jobs
+
+Missing line item rate:
+
+Count of missing_line_item_requests where requested_by_user_id = contractor, grouped by job
+Average across all jobs
+
+Trade group problem score:
+
+Variance percent (weighted 40%) + change orders per job on that trade (weighted 30%) + missing requests per job on that trade (weighted 30%)
+Normalize each metric to 0-100 scale before weighting
+
+
+VERIFICATION
+When Phase 8 is complete the following should work:
+Navbar:
+
+"SOW Report" is now "Analytics"
+Clicking Analytics opens page with four tabs
+SOW Gaps tab shows all existing SOW report content unchanged
+
+Contractor Scorecards:
+
+All Contractors view shows summary card for Marcus and Derek
+Cards show correct job counts, variance, change order rate, missing line item rate
+Color coding reflects their actual performance from seed data
+Tapping a card opens full scorecard
+Full scorecard shows correct budget performance, change order history, missing line item history
+Bar chart shows budgeted vs actual per job
+
+Portfolio Trends:
+
+Time filter changes data shown
+Line charts render correctly with seed data
+Empty states show gracefully where insufficient data exists
+
+Trade Group Analysis:
+
+Table shows all trade groups from seed data
+Sorted by combined problem score by default
+Color coding applies correctly
+Tapping a trade expands detail view
+SOW weakness summary at top shows correct top 3 for each category
