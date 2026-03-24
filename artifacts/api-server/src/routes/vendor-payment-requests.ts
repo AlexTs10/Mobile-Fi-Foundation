@@ -322,19 +322,18 @@ router.patch(
       return;
     }
 
-    // Resolve job ID: use existing vpr.jobId if set, otherwise require job_id from body
+    // Resolve job ID: prefer job_id from body (PM re-match), fall back to vpr.jobId
     let resolvedJobId: number;
-    if (vpr.jobId !== null) {
+    const parsedBodyJobId = parseInt(String(bodyJobId ?? ""));
+    if (bodyJobId && !isNaN(parsedBodyJobId) && parsedBodyJobId > 0) {
+      resolvedJobId = parsedBodyJobId;
+    } else if (vpr.jobId !== null) {
       resolvedJobId = vpr.jobId;
     } else {
-      const parsedBodyJobId = parseInt(String(bodyJobId ?? ""));
-      if (!bodyJobId || isNaN(parsedBodyJobId) || parsedBodyJobId <= 0) {
-        res.status(400).json({
-          error: "job_id is required when the payment request has no job assigned",
-        });
-        return;
-      }
-      resolvedJobId = parsedBodyJobId;
+      res.status(400).json({
+        error: "job_id is required when the payment request has no job assigned",
+      });
+      return;
     }
 
     const amountRequested = parseFloat(vpr.amountRequested);

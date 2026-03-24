@@ -39,6 +39,7 @@ import {
   useContractorRequests,
   type ContractorRequest,
 } from "@/hooks/use-contractor-requests";
+import { useJobs } from "@/hooks/use-jobs";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Badge } from "@/components/ui/badge";
@@ -1306,11 +1307,13 @@ function PriceComparisonBadge({ comparison, amount, totalAuthorized }: { compari
 
 function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClose: () => void }) {
   const [step, setStep] = useState<VendorApproveStep>(1);
+  const [matchedJobId, setMatchedJobId] = useState<number | null>(vpr.jobId);
   const [parentId, setParentId] = useState<number | null>(null);
   const [childId, setChildId] = useState<string>("");
   const [newLi, setNewLi] = useState<NewLineItemForm>({ trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
   const [stepError, setStepError] = useState("");
-  const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(vpr.jobId);
+  const { data: allJobs } = useJobs();
+  const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(matchedJobId);
   const { data: children, isLoading: childrenLoading } = usePublicChildLineItems(parentId);
   const selectedLineItemId = childId && childId !== "__new__" ? parseInt(childId) : null;
   const { data: lineItemBudget } = useLineItemBudget(selectedLineItemId);
@@ -1342,9 +1345,9 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
     setStepError("");
     try {
       if (isCreateNew) {
-        await approve.mutateAsync({ id: vpr.id, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: newLi.trade.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: newLi.trade.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
       } else {
-        await approve.mutateAsync({ id: vpr.id, line_item_id: parseInt(childId) });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, line_item_id: parseInt(childId) });
       }
       const desc = priceComparison === "over"
         ? "Change order created automatically. Budget updated."
@@ -1368,24 +1371,49 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
           <div className="space-y-4">
             <DetailRow label="Contractor" value={vpr.vendorName} />
             {vpr.vendorCompany && <DetailRow label="Company" value={vpr.vendorCompany} />}
-            <DetailRow label="Job" value={vpr.jobAddress} />
             <DetailRow label="Amount" value={formatMoney(vpr.amountRequested)} />
             <DetailRow label="Submitted" value={formatDate(vpr.createdAt)} />
             <div>
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Work Description</p>
               <p className="text-sm text-slate-800 whitespace-pre-wrap bg-slate-50 rounded-lg px-3 py-2">{vpr.description}</p>
             </div>
+            {vpr.jobAddress && (
+              <div className="text-xs text-slate-500 italic bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                Contractor indicated: <span className="font-medium not-italic text-slate-700">{vpr.jobAddress}</span>
+              </div>
+            )}
+            <div>
+              <Label className="text-sm font-medium">Match to project <span className="text-destructive">*</span></Label>
+              <Select
+                value={matchedJobId ? String(matchedJobId) : ""}
+                onValueChange={(v) => { setMatchedJobId(Number(v)); setParentId(null); setChildId(""); }}
+              >
+                <SelectTrigger className="mt-1 h-11">
+                  <SelectValue placeholder="Select a project…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(allJobs ?? []).map((j) => (
+                    <SelectItem key={j.id} value={String(j.id)}>{j.address}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {vpr.invoicePath && <DetailRow label="Invoice" value="Uploaded (stub — Google Drive pending)" />}
+            {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button onClick={() => { setStepError(""); setStep(2); }}>Assign to Budget →</Button>
+              <Button onClick={() => {
+                if (!matchedJobId) { setStepError("Please select a project"); return; }
+                setStepError("");
+                setStep(2);
+              }}>Assign to Budget →</Button>
             </DialogFooter>
           </div>
         )}
 
         {step === 2 && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">Assign this {formatMoney(vpr.amountRequested)} payment to a budget line item on <strong>{vpr.jobAddress}</strong>.</p>
+            <p className="text-sm text-slate-600">Assign this {formatMoney(vpr.amountRequested)} payment to a budget line item on <strong>{allJobs?.find((j) => j.id === matchedJobId)?.address ?? vpr.jobAddress}</strong>.</p>
             <div>
               <Label className="text-sm font-medium">Trade group</Label>
               <Select value={parentId ? String(parentId) : ""} onValueChange={(v) => { setParentId(Number(v)); setChildId(""); }}>
