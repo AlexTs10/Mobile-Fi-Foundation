@@ -33,6 +33,7 @@ async function seed() {
     .insert(usersTable)
     .values({
       name: "Ethan",
+      email: "ethan@neumann.com",
       username: "ethan",
       passwordHash: password,
       role: "owner",
@@ -44,6 +45,7 @@ async function seed() {
     .insert(usersTable)
     .values({
       name: "Judson",
+      email: "judson@neumann.com",
       username: "judson",
       passwordHash: password,
       role: "pm",
@@ -55,6 +57,7 @@ async function seed() {
     .insert(usersTable)
     .values({
       name: "Napoleon",
+      email: "napoleon@neumann.com",
       username: "napoleon",
       passwordHash: password,
       role: "ops",
@@ -88,7 +91,7 @@ async function seed() {
     })
     .returning();
 
-  console.log(`Created users: ${[ethan, judson, napoleon, marcus, derek].map((u) => u.username).join(", ")}`);
+  console.log(`Created users: ${[ethan, judson, napoleon, marcus, derek].map((u) => u.email).join(", ")}`);
 
   console.log("Creating jobs...");
   const [job1] = await db
@@ -288,7 +291,8 @@ async function seed() {
   ]);
 
   console.log("✅ Seed complete!");
-  console.log(`  Users: ethan (owner), judson (pm), napoleon (ops), marcus (contractor), derek (contractor)`);
+  console.log(`  Users: ethan@neumann.com (owner), judson@neumann.com (pm), napoleon@neumann.com (ops), marcus@example.com (contractor), derek@example.com (contractor)`);
+  console.log(`  All passwords: password123`);
   console.log(`  Jobs: ${job1.address} (id: ${job1.id}), ${job2.address} (id: ${job2.id})`);
   console.log(`  Line items: 8 for Birchwood, 8 for Maple Ridge`);
 }

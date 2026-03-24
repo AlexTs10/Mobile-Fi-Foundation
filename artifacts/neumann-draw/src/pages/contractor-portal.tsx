@@ -56,15 +56,18 @@ export default function ContractorPortal() {
   const [error, setError] = useState("");
 
   // Login
-  const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
 
   // Register
   const [regName, setRegName] = useState("");
   const [regCompany, setRegCompany] = useState("");
   const [regPhone, setRegPhone] = useState("");
-  const [regUsername, setRegUsername] = useState("");
   const [regPassword, setRegPassword] = useState("");
+  const [regPasswordConfirm, setRegPasswordConfirm] = useState("");
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [showRegPasswordConfirm, setShowRegPasswordConfirm] = useState(false);
+  const [regPasswordError, setRegPasswordError] = useState("");
   const [regAchRouting, setRegAchRouting] = useState("");
   const [regAchAccount, setRegAchAccount] = useState("");
   const [regAchType, setRegAchType] = useState<"checking" | "savings">("checking");
@@ -129,12 +132,12 @@ export default function ContractorPortal() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!loginUsername.trim() || !loginPassword) {
-      setError("Username and password are required");
+    if (!email.trim() || !loginPassword) {
+      setError("Email and password are required");
       return;
     }
     try {
-      const result = await loginPortal.mutateAsync({ username: loginUsername.trim(), password: loginPassword });
+      const result = await loginPortal.mutateAsync({ email: email.trim().toLowerCase(), password: loginPassword });
       if (result.user.role !== "contractor") {
         setError("This portal is for contractors only. Please use the main login.");
         return;
@@ -149,8 +152,13 @@ export default function ContractorPortal() {
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!regName.trim() || !regPhone.trim() || !regUsername.trim() || !regPassword) {
-      setError("Name, phone, username, and password are required");
+    setRegPasswordError("");
+    if (!regName.trim() || !regPhone.trim() || !regPassword) {
+      setError("Name, phone, and password are required");
+      return;
+    }
+    if (regPassword !== regPasswordConfirm) {
+      setRegPasswordError("Passwords do not match");
       return;
     }
     if (!regAchRouting.trim() || !regAchAccount.trim()) {
@@ -166,7 +174,6 @@ export default function ContractorPortal() {
       companyName: regCompany.trim(),
       email: email.trim().toLowerCase(),
       phone: regPhone.trim(),
-      username: regUsername.trim(),
       password: regPassword,
       achRouting: regAchRouting.trim(),
       achAccount: regAchAccount.trim(),
@@ -258,24 +265,26 @@ export default function ContractorPortal() {
                     Welcome back! We found an account with this email.
                   </p>
                   <div className="space-y-1.5">
-                    <Label htmlFor="login-username">Username</Label>
-                    <Input
-                      id="login-username"
-                      value={loginUsername}
-                      onChange={(e) => setLoginUsername(e.target.value)}
-                      placeholder="Your username"
-                      autoFocus
-                    />
-                  </div>
-                  <div className="space-y-1.5">
                     <Label htmlFor="login-password">Password</Label>
-                    <Input
-                      id="login-password"
-                      type="password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="••••••••"
-                    />
+                    <div className="relative">
+                      <Input
+                        id="login-password"
+                        type={showLoginPassword ? "text" : "password"}
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="pr-10"
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        onClick={() => setShowLoginPassword((s) => !s)}
+                      >
+                        {showLoginPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
                   </div>
                   {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
                   <Button type="submit" className="w-full" disabled={loginPortal.isPending}>
@@ -305,12 +314,40 @@ export default function ContractorPortal() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="reg-username">Username <span className="text-red-500">*</span></Label>
-                      <Input id="reg-username" value={regUsername} onChange={(e) => setRegUsername(e.target.value)} placeholder="jsmith" />
+                      <Label htmlFor="reg-password">Password <span className="text-red-500">*</span></Label>
+                      <div className="relative">
+                        <Input
+                          id="reg-password"
+                          type={showRegPassword ? "text" : "password"}
+                          value={regPassword}
+                          onChange={(e) => setRegPassword(e.target.value)}
+                          placeholder="••••••••"
+                          className="pr-10"
+                          autoComplete="new-password"
+                        />
+                        <button type="button" tabIndex={-1} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" onClick={() => setShowRegPassword((s) => !s)}>
+                          {showRegPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="reg-password">Password <span className="text-red-500">*</span></Label>
-                      <Input id="reg-password" type="password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} placeholder="••••••••" />
+                      <Label htmlFor="reg-password-confirm">Confirm Password <span className="text-red-500">*</span></Label>
+                      <div className="relative">
+                        <Input
+                          id="reg-password-confirm"
+                          type={showRegPasswordConfirm ? "text" : "password"}
+                          value={regPasswordConfirm}
+                          onChange={(e) => { setRegPasswordConfirm(e.target.value); setRegPasswordError(""); }}
+                          onBlur={() => { if (regPasswordConfirm && regPassword !== regPasswordConfirm) setRegPasswordError("Passwords do not match"); }}
+                          placeholder="••••••••"
+                          className="pr-10"
+                          autoComplete="new-password"
+                        />
+                        <button type="button" tabIndex={-1} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" onClick={() => setShowRegPasswordConfirm((s) => !s)}>
+                          {showRegPasswordConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                      {regPasswordError && <p className="text-xs text-red-600">{regPasswordError}</p>}
                     </div>
                   </div>
 

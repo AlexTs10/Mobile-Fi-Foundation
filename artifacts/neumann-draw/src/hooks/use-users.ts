@@ -19,7 +19,6 @@ export function useUsers() {
         companyName: string | null;
         email: string | null;
         phone: string | null;
-        username: string;
         role: string;
         createdAt: string;
       }[]>;
@@ -33,9 +32,8 @@ export function useCreateUser() {
     mutationFn: async (body: {
       name: string;
       companyName?: string;
-      email?: string;
+      email: string;
       phone?: string;
-      username: string;
       password: string;
       role: "pm" | "ops" | "owner";
     }) => {

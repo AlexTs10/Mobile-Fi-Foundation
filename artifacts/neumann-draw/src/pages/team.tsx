@@ -79,7 +79,7 @@ export default function Team() {
                     </div>
 
                     <h3 className="text-lg font-bold text-slate-900 mb-1">{user.name}</h3>
-                    <p className="text-sm text-slate-500 font-mono mb-4">@{user.username}</p>
+                    {user.email && <p className="text-sm text-slate-500 mb-4 truncate">{user.email}</p>}
 
                     <div className="space-y-2 text-sm text-slate-600">
                       {user.companyName && (

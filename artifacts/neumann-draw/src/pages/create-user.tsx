@@ -14,8 +14,54 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Loader2, UserPlus } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, UserPlus } from "lucide-react";
 import { Link } from "wouter";
+
+function PasswordInput({
+  id,
+  placeholder,
+  value,
+  onChange,
+  onBlur,
+  autoComplete,
+  required,
+  minLength,
+}: {
+  id: string;
+  placeholder?: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: () => void;
+  autoComplete?: string;
+  required?: boolean;
+  minLength?: number;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type={show ? "text" : "password"}
+        placeholder={placeholder ?? "••••••••"}
+        value={value}
+        onChange={onChange}
+        onBlur={onBlur}
+        autoComplete={autoComplete}
+        required={required}
+        minLength={minLength}
+        className="pr-10"
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        onClick={() => setShow((s) => !s)}
+      >
+        {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    </div>
+  );
+}
 
 export default function CreateUser() {
   const [, setLocation] = useLocation();
@@ -27,16 +73,31 @@ export default function CreateUser() {
     companyName: "",
     email: "",
     phone: "",
-    username: "",
     password: "",
+    confirmPassword: "",
     role: "" as "pm" | "ops" | "owner" | "",
   });
   const [error, setError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const set = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setForm(prev => ({ ...prev, [field]: e.target.value }));
+    setForm((prev) => ({ ...prev, [field]: e.target.value }));
     setError(null);
+    if (field === "password" || field === "confirmPassword") {
+      setPasswordError(null);
+    }
   };
+
+  const handleConfirmBlur = () => {
+    if (form.confirmPassword && form.password !== form.confirmPassword) {
+      setPasswordError("Passwords do not match");
+    } else {
+      setPasswordError(null);
+    }
+  };
+
+  const passwordsMatch = form.password === form.confirmPassword;
+  const canSubmit = !createUser.isPending && passwordsMatch && form.confirmPassword.length > 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,13 +108,17 @@ export default function CreateUser() {
       return;
     }
 
+    if (!passwordsMatch) {
+      setPasswordError("Passwords do not match");
+      return;
+    }
+
     try {
       await createUser.mutateAsync({
         name: form.name,
         companyName: form.companyName || undefined,
-        email: form.email || undefined,
+        email: form.email,
         phone: form.phone || undefined,
-        username: form.username,
         password: form.password,
         role: form.role as "pm" | "ops" | "owner",
       });
@@ -114,13 +179,15 @@ export default function CreateUser() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email">Email <span className="text-destructive">*</span></Label>
                   <Input
                     id="email"
                     type="email"
                     placeholder="jane@example.com"
                     value={form.email}
                     onChange={set("email")}
+                    required
+                    autoComplete="off"
                   />
                 </div>
 
@@ -136,22 +203,9 @@ export default function CreateUser() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="username">Username <span className="text-destructive">*</span></Label>
-                  <Input
-                    id="username"
-                    placeholder="janesmith"
-                    value={form.username}
-                    onChange={set("username")}
-                    required
-                    autoComplete="off"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
                   <Label htmlFor="password">Password <span className="text-destructive">*</span></Label>
-                  <Input
+                  <PasswordInput
                     id="password"
-                    type="password"
                     placeholder="Minimum 8 characters"
                     value={form.password}
                     onChange={set("password")}
@@ -160,6 +214,22 @@ export default function CreateUser() {
                     autoComplete="new-password"
                   />
                 </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="confirmPassword">Confirm Password <span className="text-destructive">*</span></Label>
+                  <PasswordInput
+                    id="confirmPassword"
+                    placeholder="••••••••"
+                    value={form.confirmPassword}
+                    onChange={set("confirmPassword")}
+                    onBlur={handleConfirmBlur}
+                    required
+                    autoComplete="new-password"
+                  />
+                  {passwordError && (
+                    <p className="text-sm text-destructive">{passwordError}</p>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -167,7 +237,7 @@ export default function CreateUser() {
                 <Select
                   value={form.role}
                   onValueChange={(val) => {
-                    setForm(prev => ({ ...prev, role: val as "pm" | "ops" | "owner" }));
+                    setForm((prev) => ({ ...prev, role: val as "pm" | "ops" | "owner" }));
                     setError(null);
                   }}
                 >
@@ -181,7 +251,7 @@ export default function CreateUser() {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-slate-500 mt-1">
-                  Contractors register through invite links — they cannot be created here.
+                  Contractors register through the Create Account page — they cannot be created here.
                 </p>
               </div>
 
@@ -200,16 +270,9 @@ export default function CreateUser() {
                 <Button
                   type="submit"
                   className="flex-1"
-                  disabled={createUser.isPending}
+                  disabled={!canSubmit}
                 >
-                  {createUser.isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Creating...
-                    </>
-                  ) : (
-                    "Save"
-                  )}
+                  Save
                 </Button>
               </div>
             </form>

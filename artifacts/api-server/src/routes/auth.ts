@@ -9,7 +9,7 @@ import {
   jobAssignmentsTable,
   lineItemsTable,
 } from "@workspace/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, or, and } from "drizzle-orm";
 import { JWT_SECRET, authenticateToken } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -22,28 +22,44 @@ function encryptTaxId(plaintext: string): string {
   return `${iv.toString("hex")}:${encrypted.toString("hex")}`;
 }
 
-router.post("/login", async (req, res) => {
-  const { username, password } = req.body;
+function deriveUsername(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "_");
+}
 
-  if (!username || !password) {
-    res.status(400).json({ error: "Username and password are required" });
+router.post("/login", async (req, res) => {
+  const { email, username, password } = req.body;
+  const identifier = (email || username || "").trim();
+
+  if (!identifier || !password) {
+    res.status(400).json({ error: "Email and password are required" });
     return;
   }
 
-  const [user] = await db
-    .select()
-    .from(usersTable)
-    .where(eq(usersTable.username, username))
-    .limit(1);
+  const isEmail = identifier.includes("@");
+
+  let user;
+  if (isEmail) {
+    [user] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.email, identifier.toLowerCase()))
+      .limit(1);
+  } else {
+    [user] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.username, identifier))
+      .limit(1);
+  }
 
   if (!user) {
-    res.status(401).json({ error: "Invalid username or password" });
+    res.status(401).json({ error: "Invalid email or password" });
     return;
   }
 
   const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) {
-    res.status(401).json({ error: "Invalid username or password" });
+    res.status(401).json({ error: "Invalid email or password" });
     return;
   }
 
@@ -58,7 +74,6 @@ router.post("/login", async (req, res) => {
     user: {
       id: user.id,
       name: user.name,
-      username: user.username,
       email: user.email,
       role: user.role,
       companyName: user.companyName,
@@ -82,7 +97,6 @@ router.get("/me", authenticateToken, async (req, res) => {
   res.json({
     id: user.id,
     name: user.name,
-    username: user.username,
     email: user.email,
     role: user.role,
     companyName: user.companyName,
@@ -94,19 +108,14 @@ router.get("/me", authenticateToken, async (req, res) => {
 // MUST be defined before /register/:token so Express does not treat "portal" as a token value
 router.post("/register/portal", async (req, res) => {
   const {
-    name, companyName, email, phone, username, password,
+    name, companyName, email, phone, password,
     achRouting, achAccount, achAccountType,
     legalName, taxIdType, taxId,
     w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
   } = req.body as Record<string, string>;
 
-  if (!name || !username || !password || !email || !phone) {
-    res.status(400).json({ error: "name, username, password, email, and phone are required" });
-    return;
-  }
-
-  if (!achRouting || !achAccount || !achAccountType) {
-    res.status(400).json({ error: "ACH routing, account, and account type are required" });
+  if (!name || !password || !email || !phone) {
+    res.status(400).json({ error: "name, email, phone, and password are required" });
     return;
   }
 
@@ -128,19 +137,19 @@ router.post("/register/portal", async (req, res) => {
     return;
   }
 
+  const passwordHash = await bcrypt.hash(password, 10);
+  const encryptedTaxId = encryptTaxId(taxId.trim());
+
+  const derivedUsername = deriveUsername(normalizedEmail);
+  let finalUsername = derivedUsername;
   const [existingUsername] = await db
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(eq(usersTable.username, username.trim()))
+    .where(eq(usersTable.username, derivedUsername))
     .limit(1);
-
   if (existingUsername) {
-    res.status(400).json({ error: "Username already taken" });
-    return;
+    finalUsername = `${derivedUsername}_${Date.now()}`;
   }
-
-  const passwordHash = await bcrypt.hash(password, 10);
-  const encryptedTaxId = encryptTaxId(taxId.trim());
 
   const [user] = await db
     .insert(usersTable)
@@ -149,13 +158,13 @@ router.post("/register/portal", async (req, res) => {
       companyName: companyName?.trim() || null,
       email: normalizedEmail,
       phone: phone.trim(),
-      username: username.trim(),
+      username: finalUsername,
       passwordHash,
       role: "contractor",
       firstPaymentPending: true,
-      achRouting: achRouting.trim(),
-      achAccount: achAccount.trim(),
-      achAccountType: achAccountType.trim(),
+      achRouting: achRouting?.trim() || null,
+      achAccount: achAccount?.trim() || null,
+      achAccountType: achAccountType?.trim() || null,
       legalName: legalName.trim(),
       taxIdType: taxIdType.trim(),
       taxId: encryptedTaxId,
@@ -178,7 +187,6 @@ router.post("/register/portal", async (req, res) => {
     user: {
       id: user.id,
       name: user.name,
-      username: user.username,
       email: user.email,
       role: user.role,
       companyName: user.companyName,
@@ -191,14 +199,14 @@ router.post("/register/portal", async (req, res) => {
 router.post("/register/:token", async (req, res) => {
   const { token } = req.params;
   const {
-    name, companyName, email, phone, username, password,
+    name, companyName, email, phone, password,
     achRouting, achAccount, achAccountType,
     legalName, taxIdType, taxId,
     w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
   } = req.body as Record<string, string>;
 
-  if (!name || !username || !password) {
-    res.status(400).json({ error: "name, username, and password are required" });
+  if (!name || !email || !password) {
+    res.status(400).json({ error: "name, email, and password are required" });
     return;
   }
 
@@ -219,29 +227,42 @@ router.post("/register/:token", async (req, res) => {
     return;
   }
 
-  // Check username uniqueness
-  const [existing] = await db
-    .select()
+  const normalizedEmail = email.trim().toLowerCase();
+
+  // Check email uniqueness
+  const [existingEmail] = await db
+    .select({ id: usersTable.id })
     .from(usersTable)
-    .where(eq(usersTable.username, username))
+    .where(eq(usersTable.email, normalizedEmail))
     .limit(1);
 
-  if (existing) {
-    res.status(400).json({ error: "Username already taken" });
+  if (existingEmail) {
+    res.status(400).json({ error: "An account with this email already exists" });
     return;
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
   const encryptedTaxId = encryptTaxId(taxId.trim());
 
+  const derivedUsername = deriveUsername(normalizedEmail);
+  let finalUsername = derivedUsername;
+  const [existingUsername] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.username, derivedUsername))
+    .limit(1);
+  if (existingUsername) {
+    finalUsername = `${derivedUsername}_${Date.now()}`;
+  }
+
   const [user] = await db
     .insert(usersTable)
     .values({
       name,
       companyName: companyName || null,
-      email: email || null,
+      email: normalizedEmail,
       phone: phone || null,
-      username,
+      username: finalUsername,
       passwordHash,
       role: "contractor",
       firstPaymentPending: true,
@@ -278,7 +299,6 @@ router.post("/register/:token", async (req, res) => {
       });
     }
 
-    // If invite has a line_item_id: assign user to that line item, clear placeholder
     if (invite.lineItemId) {
       await db
         .update(lineItemsTable)
@@ -293,7 +313,6 @@ router.post("/register/:token", async (req, res) => {
     .set({ used: true })
     .where(eq(invitesTable.id, invite.id));
 
-  // Issue JWT
   const jwtToken = jwt.sign(
     { id: user.id, name: user.name, role: user.role },
     JWT_SECRET,
@@ -305,7 +324,6 @@ router.post("/register/:token", async (req, res) => {
     user: {
       id: user.id,
       name: user.name,
-      username: user.username,
       email: user.email,
       role: user.role,
       companyName: user.companyName,

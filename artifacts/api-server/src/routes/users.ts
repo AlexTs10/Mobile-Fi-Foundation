@@ -9,6 +9,10 @@ const router: IRouter = Router();
 
 const INTERNAL_ROLES = ["pm", "ops", "owner"] as const;
 
+function deriveUsername(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "_");
+}
+
 // GET /api/users — all users, owner only, never returns password_hash
 router.get(
   "/",
@@ -22,7 +26,6 @@ router.get(
         companyName: usersTable.companyName,
         email: usersTable.email,
         phone: usersTable.phone,
-        username: usersTable.username,
         role: usersTable.role,
         createdAt: usersTable.createdAt,
       })
@@ -39,10 +42,10 @@ router.post(
   authenticateToken,
   requireRole("owner"),
   async (req, res) => {
-    const { name, companyName, email, phone, username, password, role } = req.body;
+    const { name, companyName, email, phone, password, role } = req.body;
 
-    if (!name || !username || !password || !role) {
-      res.status(400).json({ error: "name, username, password, and role are required" });
+    if (!name || !email || !password || !role) {
+      res.status(400).json({ error: "name, email, password, and role are required" });
       return;
     }
 
@@ -51,28 +54,41 @@ router.post(
       return;
     }
 
-    // Check username uniqueness
-    const [existing] = await db
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Check email uniqueness
+    const [existingEmail] = await db
       .select({ id: usersTable.id })
       .from(usersTable)
-      .where(eq(usersTable.username, username))
+      .where(eq(usersTable.email, normalizedEmail))
       .limit(1);
 
-    if (existing) {
-      res.status(409).json({ error: "Username already taken" });
+    if (existingEmail) {
+      res.status(409).json({ error: "An account with this email already exists" });
       return;
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
+
+    const derivedUsername = deriveUsername(normalizedEmail);
+    let finalUsername = derivedUsername;
+    const [existingUsername] = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.username, derivedUsername))
+      .limit(1);
+    if (existingUsername) {
+      finalUsername = `${derivedUsername}_${Date.now()}`;
+    }
 
     const [user] = await db
       .insert(usersTable)
       .values({
         name,
         companyName: companyName || null,
-        email: email || null,
+        email: normalizedEmail,
         phone: phone || null,
-        username,
+        username: finalUsername,
         passwordHash,
         role,
         firstPaymentPending: false,
@@ -83,7 +99,6 @@ router.post(
         companyName: usersTable.companyName,
         email: usersTable.email,
         phone: usersTable.phone,
-        username: usersTable.username,
         role: usersTable.role,
         createdAt: usersTable.createdAt,
       });

@@ -62,7 +62,6 @@ export interface PortalAuthResult {
   user: {
     id: number;
     name: string;
-    username: string;
     email: string | null;
     role: "contractor";
     companyName: string | null;
@@ -75,7 +74,6 @@ export interface PortalRegisterPayload {
   companyName: string;
   email: string;
   phone: string;
-  username: string;
   password: string;
   achRouting: string;
   achAccount: string;
@@ -106,12 +104,12 @@ export function usePortalRegister() {
 }
 
 export function usePortalLogin() {
-  return useMutation<PortalAuthResult, Error, { username: string; password: string }>({
-    mutationFn: async ({ username, password }) => {
+  return useMutation<PortalAuthResult, Error, { email: string; password: string }>({
+    mutationFn: async ({ email, password }) => {
       const res = await fetch(`${BASE}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Login failed");

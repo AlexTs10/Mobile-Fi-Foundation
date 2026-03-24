@@ -6,93 +6,32 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { HardHat, ArrowRight, Loader2, AlertCircle, Link2, Eye, EyeOff } from "lucide-react";
+import { HardHat, ArrowRight, Loader2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
+import { useAuth } from "@/hooks/use-auth";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-
-function TokenEntry() {
-  const [, setLocation] = useLocation();
-  const [value, setValue] = useState("");
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = value.trim();
-    if (!trimmed) return;
-    // Accept either a full URL (extract last path segment) or a bare token
-    const token = trimmed.includes("/") ? trimmed.split("/").filter(Boolean).pop()! : trimmed;
-    setLocation(`/register/${token}`);
-  };
-
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md">
-        <div className="flex flex-col items-center mb-8 text-center">
-          <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center mb-4 shadow-lg">
-            <HardHat className="w-8 h-8 text-primary-foreground" />
-          </div>
-          <h1 className="text-2xl font-display font-bold text-slate-900">Contractor Registration</h1>
-          <p className="mt-2 text-slate-500 text-sm max-w-xs">
-            Paste your invite link or token below to create your account.
-          </p>
-        </div>
-
-        <Card className="border-slate-200 shadow-xl">
-          <CardContent className="pt-6">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-token">Invite Link or Token</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="invite-token"
-                    placeholder="Paste your invite link here…"
-                    value={value}
-                    onChange={e => setValue(e.target.value)}
-                    autoFocus
-                    className="flex-1"
-                  />
-                  <Button type="submit" disabled={!value.trim()}>
-                    <ArrowRight className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-              <p className="text-xs text-slate-400 flex items-start gap-1.5">
-                <Link2 className="w-3 h-3 mt-0.5 flex-shrink-0" />
-                Your project manager will send you the link via email or text.
-              </p>
-            </form>
-          </CardContent>
-        </Card>
-
-        <p className="text-center text-sm text-slate-500 mt-6">
-          Already have an account?{" "}
-          <a href="/" className="text-primary font-medium hover:underline">Sign in</a>
-        </p>
-      </div>
-    </div>
-  );
-}
 
 export default function ContractorRegister() {
   const [, params] = useRoute("/register/:token");
   const token = params?.token || "";
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-
-  // No token in URL — show token-entry screen
-  if (!token) return <TokenEntry />;
+  const { setSession } = useAuth();
 
   const { data: invite, isLoading: isInviteLoading, error: inviteError } = useInviteContext(token);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
   const [formData, setFormData] = useState({
     name: "",
     companyName: "",
     email: "",
     phone: "",
-    username: "",
     password: "",
+    confirmPassword: "",
     achRouting: "",
     achAccount: "",
     achAccountType: "checking" as "checking" | "savings",
@@ -106,20 +45,44 @@ export default function ContractorRegister() {
   });
   const [taxIdType, setTaxIdType] = useState<"ssn" | "ein">("ssn");
   const [showTaxId, setShowTaxId] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData(prev => ({ ...prev, [e.target.id]: e.target.value }));
+    const { id, value } = e.target;
+    setFormData((prev) => ({ ...prev, [id]: value }));
+    if (id === "password" || id === "confirmPassword") {
+      setPasswordError(null);
+    }
   };
+
+  const handleConfirmBlur = () => {
+    if (formData.confirmPassword && formData.password !== formData.confirmPassword) {
+      setPasswordError("Passwords do not match");
+    } else {
+      setPasswordError(null);
+    }
+  };
+
+  const passwordsMatch = formData.password === formData.confirmPassword;
+  const canSubmit = !isLoading && passwordsMatch && formData.confirmPassword.length > 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!passwordsMatch) {
+      setPasswordError("Passwords do not match");
+      return;
+    }
+
     setIsLoading(true);
 
     try {
+      const { confirmPassword: _, ...submitData } = formData;
       const res = await fetch(`${BASE}/api/auth/register/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...formData, taxIdType }),
+        body: JSON.stringify({ ...submitData, taxIdType }),
       });
 
       if (!res.ok) {
@@ -128,14 +91,31 @@ export default function ContractorRegister() {
       }
 
       const result = await res.json();
-      localStorage.setItem("neumann_token", result.token);
+      setSession(result.token, result.user);
       toast({ title: "Registration Successful", description: "Welcome to NeumannDraw!" });
-      window.location.href = "/jobs"; // Force reload to pick up auth context
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      setLocation("/contractor-payment-request");
+    } catch (err: unknown) {
+      toast({ title: "Error", description: err instanceof Error ? err.message : "Registration failed", variant: "destructive" });
       setIsLoading(false);
     }
   };
+
+  if (!token) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
+        <div className="w-full max-w-md text-center">
+          <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg">
+            <HardHat className="w-8 h-8 text-primary-foreground" />
+          </div>
+          <h1 className="text-2xl font-display font-bold text-slate-900 mb-2">Invite Link Required</h1>
+          <p className="text-slate-500 mb-6">This page is for invite-link registrations. To create an account without an invite, go to the main sign-in page.</p>
+          <Button asChild>
+            <a href="/">Go to Sign In</a>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (isInviteLoading) {
     return (
@@ -158,8 +138,7 @@ export default function ContractorRegister() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 pb-20">
       <header className="bg-primary text-primary-foreground py-16 px-4 text-center relative overflow-hidden">
-        {/* landing page hero scenic mountain landscape */}
-        <img 
+        <img
           src="https://pixabay.com/get/g55e51618d47c3990ae301b839eb4aaf56089b0fe3c28b22763ed8729df3d9d9c6218be02b8e18be5660fdfc5b8aa11a4c6e442b2878c813d56014a04775f7c34_1280.jpg"
           alt="Construction site"
           className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-20"
@@ -179,7 +158,7 @@ export default function ContractorRegister() {
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-20">
         <form onSubmit={handleSubmit}>
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-            
+
             {/* Basic Info */}
             <Card className="border-slate-200 shadow-xl shadow-slate-200/50">
               <CardHeader className="bg-slate-50/50 border-b">
@@ -195,8 +174,8 @@ export default function ContractorRegister() {
                   <Input id="companyName" value={formData.companyName} onChange={handleChange} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" value={formData.email} onChange={handleChange} />
+                  <Label htmlFor="email">Email *</Label>
+                  <Input id="email" type="email" value={formData.email} onChange={handleChange} required autoComplete="email" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="phone">Phone Number</Label>
@@ -209,16 +188,56 @@ export default function ContractorRegister() {
             <Card className="border-slate-200 shadow-xl shadow-slate-200/50">
               <CardHeader className="bg-slate-50/50 border-b">
                 <CardTitle className="text-xl font-display">Login Credentials</CardTitle>
-                <CardDescription>Setup your username and password for future access.</CardDescription>
+                <CardDescription>Your email will be used to sign in.</CardDescription>
               </CardHeader>
               <CardContent className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <Label htmlFor="username">Username *</Label>
-                  <Input id="username" value={formData.username} onChange={handleChange} required />
+                  <Label htmlFor="password">Password *</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      value={formData.password}
+                      onChange={handleChange}
+                      required
+                      autoComplete="new-password"
+                      className="pr-10"
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      onClick={() => setShowPassword((s) => !s)}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="password">Password *</Label>
-                  <Input id="password" type="password" value={formData.password} onChange={handleChange} required />
+                  <Label htmlFor="confirmPassword">Confirm Password *</Label>
+                  <div className="relative">
+                    <Input
+                      id="confirmPassword"
+                      type={showConfirmPassword ? "text" : "password"}
+                      value={formData.confirmPassword}
+                      onChange={handleChange}
+                      onBlur={handleConfirmBlur}
+                      required
+                      autoComplete="new-password"
+                      className="pr-10"
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      onClick={() => setShowConfirmPassword((s) => !s)}
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  {passwordError && (
+                    <p className="text-sm text-red-600">{passwordError}</p>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -244,9 +263,9 @@ export default function ContractorRegister() {
 
                 <div className="space-y-3">
                   <Label>Account Type</Label>
-                  <RadioGroup 
-                    value={formData.achAccountType} 
-                    onValueChange={(val) => setFormData(p => ({ ...p, achAccountType: val as any }))}
+                  <RadioGroup
+                    value={formData.achAccountType}
+                    onValueChange={(val) => setFormData((p) => ({ ...p, achAccountType: val as "checking" | "savings" }))}
                     className="flex gap-6"
                   >
                     <div className="flex items-center space-x-2">
@@ -259,7 +278,6 @@ export default function ContractorRegister() {
                     </div>
                   </RadioGroup>
                 </div>
-
               </CardContent>
             </Card>
 
@@ -356,10 +374,10 @@ export default function ContractorRegister() {
               </CardContent>
             </Card>
 
-            <Button 
-              type="submit" 
-              className="w-full h-14 text-lg shadow-lg hover:shadow-xl transition-all" 
-              disabled={isLoading}
+            <Button
+              type="submit"
+              className="w-full h-14 text-lg shadow-lg hover:shadow-xl transition-all"
+              disabled={!canSubmit}
             >
               {isLoading ? <Loader2 className="w-6 h-6 animate-spin mr-2" /> : "Complete Registration"}
               {!isLoading && <ArrowRight className="w-5 h-5 ml-2" />}
