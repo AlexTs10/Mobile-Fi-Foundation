@@ -2,11 +2,22 @@ import { useState, useEffect } from "react";
 import { useRoute, useLocation, Link } from "wouter";
 import { useJob } from "@/hooks/use-jobs";
 import { useLineItemBudgets, type LineItemBudget } from "@/hooks/use-draw-requests";
+import { useSubmitContractorRequest } from "@/hooks/use-contractor-requests";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Loader2, AlertCircle, FilePlus } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { ArrowLeft, Loader2, AlertCircle, FilePlus, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 
@@ -19,6 +30,113 @@ const formatMoney = (n: number | string) =>
 interface LineItemState {
   type: "full" | "custom" | "none";
   customInput: string;
+}
+
+// ─── Change Order Modal ────────────────────────────────────────────────────────
+function ChangeOrderModal({
+  jobId,
+  budget,
+  onClose,
+  onSuccess,
+}: {
+  jobId: number;
+  budget: LineItemBudget;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const { toast } = useToast();
+  const submit = useSubmitContractorRequest();
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+
+  const descLen = description.trim().length;
+  const amountNum = parseFloat(amount);
+  const canSubmit = descLen >= 20 && !isNaN(amountNum) && amountNum > 0 && !submit.isPending;
+
+  const handleSubmit = async () => {
+    if (!canSubmit) return;
+    try {
+      await submit.mutateAsync({
+        jobId,
+        lineItemId: budget.lineItemId,
+        description: description.trim(),
+        amountRequested: amountNum,
+      });
+      toast({
+        title: "Request submitted",
+        description: "Your request has been submitted for review.",
+      });
+      onSuccess();
+      onClose();
+    } catch (err: unknown) {
+      toast({
+        title: "Submission failed",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Request Change Order</DialogTitle>
+          <DialogDescription>
+            {budget.trade} — {budget.description.slice(0, 50)}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-sm font-semibold text-slate-700">
+                Description <span className="text-destructive">*</span>
+              </Label>
+              <span className={`text-xs ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+                {descLen >= 20 ? "✓" : `${20 - descLen} more chars needed`}
+              </span>
+            </div>
+            <Textarea
+              placeholder="Describe what you need and why…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="min-h-[100px] resize-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-sm font-semibold text-slate-700">
+              Amount requested <span className="text-destructive">*</span>
+            </Label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">$</span>
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="pl-7"
+              />
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose} disabled={submit.isPending}>Cancel</Button>
+          <Button disabled={!canSubmit} onClick={handleSubmit}>
+            {submit.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Submitting…</>
+            ) : (
+              <><Send className="w-4 h-4 mr-2" /> Submit Request</>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function resolveAmount(state: LineItemState, budget: LineItemBudget): number {
@@ -173,14 +291,11 @@ export default function DrawRequestBuilder() {
   const { data: budgets, isLoading: budgetLoading } = useLineItemBudgets(jobId);
 
   const [states, setStates] = useState<Record<number, LineItemState>>({});
+  const [modalBudget, setModalBudget] = useState<LineItemBudget | null>(null);
 
   useEffect(() => {
     if (sessionStorage.getItem(CO_RETURN_FLAG)) {
       sessionStorage.removeItem(CO_RETURN_FLAG);
-      toast({
-        title: "Change order submitted",
-        description: "Once approved you can include this amount in a payment request.",
-      });
     }
   }, []);
 
@@ -289,11 +404,7 @@ export default function DrawRequestBuilder() {
               budget={budget}
               state={getState(budget.lineItemId)}
               onChange={(s) => setItemState(budget.lineItemId, s)}
-              onChangeOrder={() => {
-                setLocation(
-                  `/contractor-requests?tab=submit&jobId=${jobId}&lineItemId=${budget.lineItemId}`
-                );
-              }}
+              onChangeOrder={() => setModalBudget(budget)}
               index={index}
             />
           ))}
@@ -321,6 +432,15 @@ export default function DrawRequestBuilder() {
           )}
         </div>
       </main>
+
+      {modalBudget && (
+        <ChangeOrderModal
+          jobId={jobId}
+          budget={modalBudget}
+          onClose={() => setModalBudget(null)}
+          onSuccess={() => {}}
+        />
+      )}
     </div>
   );
 }

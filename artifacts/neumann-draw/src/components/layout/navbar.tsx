@@ -64,12 +64,6 @@ export function Navbar() {
                       My Requests
                     </Button>
                   </Link>
-                  <Link href="/contractor-requests">
-                    <Button variant={location.startsWith("/contractor-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
-                      <RefreshCw className="w-4 h-4 mr-2" />
-                      Requests
-                    </Button>
-                  </Link>
                 </>
               )}
 
@@ -184,12 +178,6 @@ export function Navbar() {
                 <Button variant="ghost" className={navLinkClass(location.startsWith("/draw-requests"))}>
                   <ClipboardList className="w-4 h-4 mr-2" />
                   My Requests
-                </Button>
-              </Link>
-              <Link href="/contractor-requests" onClick={() => setMobileOpen(false)}>
-                <Button variant="ghost" className={navLinkClass(location.startsWith("/contractor-requests"))}>
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  Requests
                 </Button>
               </Link>
             </>

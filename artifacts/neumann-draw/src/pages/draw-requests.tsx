@@ -33,6 +33,10 @@ import {
   type ContractorAccount,
   type PriceComparison,
 } from "@/hooks/use-vendor-payments";
+import {
+  useContractorRequests,
+  type ContractorRequest,
+} from "@/hooks/use-contractor-requests";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Badge } from "@/components/ui/badge";
@@ -1521,6 +1525,62 @@ function VendorPaymentsSection() {
   );
 }
 
+// ─── Contractor Change Order Card ──────────────────────────────────────────────
+function ContractorChangeOrderCard({ req }: { req: ContractorRequest }) {
+  const statusColors: Record<ContractorRequest["status"], string> = {
+    pending: "bg-yellow-50 border-yellow-200",
+    approved: "bg-emerald-50 border-emerald-200",
+    rejected: "bg-red-50 border-red-200",
+  };
+  const statusBadge: Record<ContractorRequest["status"], string> = {
+    pending: "bg-yellow-100 text-yellow-800",
+    approved: "bg-emerald-100 text-emerald-800",
+    rejected: "bg-red-100 text-red-800",
+  };
+  const classifiedLabel: Record<NonNullable<ContractorRequest["classifiedAs"]>, string> = {
+    change_order: "Change Order",
+    missing_line_item: "New Line Item",
+  };
+
+  return (
+    <Card className={`border ${statusColors[req.status]}`}>
+      <CardContent className="p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-800 truncate">{req.jobAddress}</p>
+            {req.lineItemTrade && (
+              <p className="text-xs text-slate-500">{req.lineItemTrade}</p>
+            )}
+          </div>
+          <span className={`shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full capitalize ${statusBadge[req.status]}`}>
+            {req.status}
+          </span>
+        </div>
+
+        <p className="text-sm text-slate-700 leading-relaxed">{req.description}</p>
+
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-semibold text-slate-900">
+            {formatMoney(parseFloat(req.amountRequested))}
+          </span>
+          <span className="text-slate-400 text-xs">{new Date(req.createdAt).toLocaleDateString()}</span>
+        </div>
+
+        {req.classifiedAs && (
+          <div className="text-xs text-slate-500 border-t border-slate-100 pt-2">
+            Classified as: <span className="font-medium text-slate-700">{classifiedLabel[req.classifiedAs]}</span>
+          </div>
+        )}
+        {req.status === "rejected" && req.rejectionReason && (
+          <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2 mt-1">
+            <span className="font-semibold">Reason: </span>{req.rejectionReason}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Main filter types ─────────────────────────────────────────────────────────
 type FilterTab = "all" | Status;
 
@@ -1538,8 +1598,12 @@ export default function DrawRequestsPage() {
   const { user } = useAuth();
   const { data: requests, isLoading: drawsLoading } = useDrawRequests();
   const { data: missingItems, isLoading: missingLoading } = useMissingLineItemRequests();
+  const { data: contractorRequests, isLoading: contractorRequestsLoading } = useContractorRequests();
   const [filter, setFilter] = useState<FilterTab>("pending");
   const [section, setSection] = useState<PageSection>("contractor");
+  const [contractorTab, setContractorTab] = useState<"payment" | "change-order">("payment");
+  const [paymentFilter, setPaymentFilter] = useState<FilterTab>("pending");
+  const [changeOrderFilter, setChangeOrderFilter] = useState<FilterTab>("pending");
 
   const isContractor = user?.role === "contractor";
   const isManager = !isContractor;
@@ -1554,17 +1618,28 @@ export default function DrawRequestsPage() {
     ...(missingItems ?? []).map((r): UnifiedItem => ({ kind: "missing", item: r, date: r.createdAt })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  const filtered = isManager
-    ? allItems.filter(({ kind, item }) => {
-        if (filter === "all") return true;
-        if (filter === "paid") return kind === "draw" && item.status === "paid";
-        return item.status === filter;
-      })
-    : allItems;
+  const filtered = allItems.filter(({ kind, item }) => {
+    if (filter === "all") return true;
+    if (filter === "paid") return kind === "draw" && item.status === "paid";
+    return item.status === filter;
+  });
+
+  // Contractor tab filtered lists
+  const filteredPayments = (requests ?? []).filter((r) => {
+    if (paymentFilter === "all") return true;
+    return r.status === paymentFilter;
+  });
+  const filteredChangeOrders = (contractorRequests ?? []).filter((r) => {
+    if (changeOrderFilter === "all") return true;
+    return r.status === changeOrderFilter;
+  });
 
   const pendingCount =
     (requests?.filter((r) => r.status === "pending").length ?? 0) +
     (missingItems?.filter((r) => r.status === "pending").length ?? 0);
+
+  const pendingPayments = requests?.filter((r) => r.status === "pending").length ?? 0;
+  const pendingChangeOrders = contractorRequests?.filter((r) => r.status === "pending").length ?? 0;
 
   const isLoading = drawsLoading || missingLoading;
 
@@ -1615,31 +1690,152 @@ export default function DrawRequestsPage() {
         {/* ── Vendor section ── */}
         {isManager && section === "vendor" ? (
           <VendorPaymentsSection />
-        ) : (
+        ) : isContractor ? (
+          /* ── Contractor two-tab view ── */
           <>
-            {/* Status filter pills (manager only) */}
-            {isManager && (
-              <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl overflow-x-auto">
-                {TABS.map((tab) => (
+            {/* Sub-tabs */}
+            <div className="flex gap-1 mb-5 border-b border-slate-200">
+              {(["payment", "change-order"] as const).map((tab) => {
+                const badge = tab === "payment" ? pendingPayments : pendingChangeOrders;
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => setContractorTab(tab)}
+                    className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                      contractorTab === tab
+                        ? "border-primary text-primary"
+                        : "border-transparent text-slate-500 hover:text-slate-700"
+                    }`}
+                  >
+                    {tab === "payment" ? "Payment Requests" : "Change Order Requests"}
+                    {badge > 0 && (
+                      <span className="bg-yellow-500 text-white text-xs px-1.5 py-0.5 rounded-full leading-none min-w-[20px] text-center">
+                        {badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Filter pills */}
+            <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl overflow-x-auto">
+              {TABS.map((tab) => {
+                const activeFilter = contractorTab === "payment" ? paymentFilter : changeOrderFilter;
+                const setActiveFilter = contractorTab === "payment" ? setPaymentFilter : setChangeOrderFilter;
+                const pendingBadge = contractorTab === "payment" ? pendingPayments : pendingChangeOrders;
+                return (
                   <button
                     key={tab.value}
-                    onClick={() => setFilter(tab.value)}
+                    onClick={() => setActiveFilter(tab.value)}
                     className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-                      filter === tab.value
+                      activeFilter === tab.value
                         ? "bg-white text-slate-900 shadow-sm"
                         : "text-slate-500 hover:text-slate-700"
                     }`}
                   >
                     {tab.label}
-                    {tab.value === "pending" && pendingCount > 0 && (
+                    {tab.value === "pending" && pendingBadge > 0 && (
                       <span className="bg-yellow-500 text-white text-xs px-1.5 py-0.5 rounded-full min-w-[20px] text-center leading-none">
-                        {pendingCount}
+                        {pendingBadge}
                       </span>
                     )}
                   </button>
-                ))}
-              </div>
+                );
+              })}
+            </div>
+
+            {/* Content */}
+            {contractorTab === "payment" ? (
+              drawsLoading ? (
+                <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+                  <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+                  <p>Loading…</p>
+                </div>
+              ) : filteredPayments.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-center">
+                  <FileText className="w-12 h-12 text-slate-300 mb-4" />
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">
+                    {paymentFilter === "all" ? "No payment requests yet" : `No ${paymentFilter} payment requests`}
+                  </h3>
+                  <p className="text-slate-500 max-w-sm">
+                    {paymentFilter === "pending"
+                      ? "All your payment requests have been reviewed."
+                      : 'Open a job and tap "Submit Payment Request" to get started.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredPayments.map((dr, i) => (
+                    <motion.div
+                      key={dr.id}
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25, delay: i * 0.05 }}
+                    >
+                      <DrawRequestCard dr={dr} isManager={false} isOwner={false} />
+                    </motion.div>
+                  ))}
+                </div>
+              )
+            ) : (
+              contractorRequestsLoading ? (
+                <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+                  <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+                  <p>Loading…</p>
+                </div>
+              ) : filteredChangeOrders.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-center">
+                  <FileText className="w-12 h-12 text-slate-300 mb-4" />
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">
+                    {changeOrderFilter === "all" ? "No change order requests yet" : `No ${changeOrderFilter} change order requests`}
+                  </h3>
+                  <p className="text-slate-500 max-w-sm">
+                    {changeOrderFilter === "pending"
+                      ? "All your change order requests have been reviewed."
+                      : 'Tap "Request Change Order" on a line item when building a payment request.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredChangeOrders.map((req, i) => (
+                    <motion.div
+                      key={req.id}
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25, delay: i * 0.05 }}
+                    >
+                      <ContractorChangeOrderCard req={req} />
+                    </motion.div>
+                  ))}
+                </div>
+              )
             )}
+          </>
+        ) : (
+          /* ── Manager contractor section ── */
+          <>
+            {/* Status filter pills */}
+            <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl overflow-x-auto">
+              {TABS.map((tab) => (
+                <button
+                  key={tab.value}
+                  onClick={() => setFilter(tab.value)}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                    filter === tab.value
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  {tab.label}
+                  {tab.value === "pending" && pendingCount > 0 && (
+                    <span className="bg-yellow-500 text-white text-xs px-1.5 py-0.5 rounded-full min-w-[20px] text-center leading-none">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
 
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-20 text-slate-500">
@@ -1650,12 +1846,10 @@ export default function DrawRequestsPage() {
               <div className="flex flex-col items-center justify-center py-20 text-center">
                 <FileText className="w-12 h-12 text-slate-300 mb-4" />
                 <h3 className="text-xl font-bold text-slate-900 mb-2">
-                  {filter === "all" || isContractor ? "No requests yet" : `No ${filter} requests`}
+                  {filter === "all" ? "No requests yet" : `No ${filter} requests`}
                 </h3>
                 <p className="text-slate-500 max-w-sm">
-                  {isContractor
-                    ? 'Open a job and tap "Submit Payment Request" to request payment for completed work.'
-                    : filter === "pending"
+                  {filter === "pending"
                     ? "All payment requests have been reviewed."
                     : "No requests match this filter."}
                 </p>
