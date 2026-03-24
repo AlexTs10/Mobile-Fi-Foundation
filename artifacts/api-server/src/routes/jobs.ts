@@ -377,23 +377,33 @@ router.post(
       postSowReason,
     } = req.body;
 
-    if (!trade || !description || quantity == null || !unit || pricePerUnit == null) {
+    const isCategory = !parentLineItemId;
+
+    if (!trade) {
       res.status(400).json({ error: "Missing required fields" });
       return;
     }
 
-    if (!assignedToUserId && !placeholderName) {
-      res.status(400).json({
-        error: "Either assignedToUserId or placeholderName is required",
-      });
-      return;
-    }
+    if (!isCategory) {
+      // Sub-items require all budget fields and an assignment
+      if (!description || quantity == null || !unit || pricePerUnit == null) {
+        res.status(400).json({ error: "Missing required fields" });
+        return;
+      }
 
-    if (assignedToUserId && placeholderName) {
-      res.status(400).json({
-        error: "Cannot set both assignedToUserId and placeholderName",
-      });
-      return;
+      if (!assignedToUserId && !placeholderName) {
+        res.status(400).json({
+          error: "Either assignedToUserId or placeholderName is required",
+        });
+        return;
+      }
+
+      if (assignedToUserId && placeholderName) {
+        res.status(400).json({
+          error: "Cannot set both assignedToUserId and placeholderName",
+        });
+        return;
+      }
     }
 
     // Fetch the job to check status for post-SOW detection
