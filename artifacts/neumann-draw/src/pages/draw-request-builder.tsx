@@ -5,7 +5,6 @@ import { useLineItemBudgets, type LineItemBudget } from "@/hooks/use-draw-reques
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { ArrowLeft, Loader2, AlertCircle, FilePlus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -174,7 +173,6 @@ export default function DrawRequestBuilder() {
   const { data: budgets, isLoading: budgetLoading } = useLineItemBudgets(jobId);
 
   const [states, setStates] = useState<Record<number, LineItemState>>({});
-  const [description, setDescription] = useState("");
 
   useEffect(() => {
     if (sessionStorage.getItem(CO_RETURN_FLAG)) {
@@ -205,8 +203,7 @@ export default function DrawRequestBuilder() {
     return amt > 0 && !exceedsBalance;
   });
 
-  const descriptionValid = description.trim().length >= 20;
-  const canReview = hasValidAmount && descriptionValid;
+  const canReview = hasValidAmount;
 
   const handleReview = () => {
     if (!job || !budgets) return;
@@ -220,7 +217,7 @@ export default function DrawRequestBuilder() {
     const draft = {
       jobId,
       jobAddress: job.address,
-      workCompletedDescription: description.trim(),
+      workCompletedDescription: "",
       selections,
       budgets,
     };
@@ -284,24 +281,6 @@ export default function DrawRequestBuilder() {
           <p className="text-slate-500 mt-1">{job.address}</p>
         </div>
 
-        {/* Work description — first step */}
-        <div className="mb-6">
-          <label className="block text-sm font-semibold text-slate-700 mb-2">
-            Describe the work completed <span className="text-destructive">*</span>
-          </label>
-          <Textarea
-            placeholder="Describe the work that has been completed for this payment request…"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="min-h-[120px] resize-none"
-          />
-          {description.trim().length > 0 && description.trim().length < 20 && (
-            <p className="text-xs text-slate-400 mt-1.5">
-              {20 - description.trim().length} more character{20 - description.trim().length !== 1 ? "s" : ""} required
-            </p>
-          )}
-        </div>
-
         {/* Line item cards */}
         <div className="space-y-4">
           {budgets.map((budget, index) => (
@@ -340,11 +319,6 @@ export default function DrawRequestBuilder() {
           {!hasValidAmount && (
             <p className="text-center text-sm text-slate-400">
               Choose an amount for at least one line item to continue.
-            </p>
-          )}
-          {hasValidAmount && !descriptionValid && (
-            <p className="text-center text-sm text-slate-400">
-              Work description must be at least 20 characters.
             </p>
           )}
         </div>
