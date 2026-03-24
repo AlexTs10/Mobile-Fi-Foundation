@@ -660,7 +660,7 @@ function DrawRequestCard({ dr, isManager, isOwner }: { dr: DrawRequest; isManage
 }
 
 // ─── Missing Item Card ────────────────────────────────────────────────────────
-function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isManager: boolean }) {
+function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequest; isManager: boolean; isOwner: boolean }) {
   const { toast } = useToast();
   const [expanded, setExpanded] = useState(false);
   const [approveOpen, setApproveOpen] = useState(false);
@@ -829,7 +829,7 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
                     </Button>
                   </div>
                 )}
-                {isManager && req.status === "approved" && (
+                {isOwner && req.status === "approved" && (
                   <div className="px-5 pb-5 flex flex-wrap gap-2 border-t border-amber-100 pt-4">
                     <Button
                       size="sm"
@@ -1100,7 +1100,7 @@ export default function DrawRequestsPage() {
                 {kind === "draw" ? (
                   <DrawRequestCard dr={item as DrawRequest} isManager={isManager} isOwner={isOwner} />
                 ) : (
-                  <MissingItemCard req={item as MissingLineItemRequest} isManager={isManager} />
+                  <MissingItemCard req={item as MissingLineItemRequest} isManager={isManager} isOwner={isOwner} />
                 )}
               </motion.div>
             ))}
