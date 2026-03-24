@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import {
   useDrawRequests,
   useApproveDrawRequest,
   useRejectDrawRequest,
   usePaidDrawRequest,
   useOverrideDrawRequest,
+  useEditApprovalDrawRequest,
   type DrawRequest,
+  type DrawRequestLineItem,
 } from "@/hooks/use-draw-requests";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
@@ -19,9 +22,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 
@@ -41,7 +45,14 @@ const formatMoney = (n: string | number) =>
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-type ModalType = "approve" | "reject" | "paid" | "override" | null;
+type ModalType = "approve" | "reject" | "paid" | "override" | "edit-approval" | null;
+
+// Per-line-item state in the edit-approval modal
+interface LineItemApprovalState {
+  approvalStatus: "approved" | "partial" | "denied";
+  customAmount: string;
+  reason: string;
+}
 
 interface ActionModalsProps {
   dr: DrawRequest;
@@ -56,10 +67,55 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
   const rejectMut = useRejectDrawRequest();
   const paidMut = usePaidDrawRequest();
   const overrideMut = useOverrideDrawRequest();
+  const editApprovalMut = useEditApprovalDrawRequest();
   const [overrideStatus, setOverrideStatus] = useState<Status>(dr.status);
   const [rejectReason, setRejectReason] = useState("");
 
-  const loading = approveMut.isPending || rejectMut.isPending || paidMut.isPending || overrideMut.isPending;
+  // Build initial state for edit-approval: all line items start as fully approved
+  const buildInitialApprovals = (lineItems: DrawRequestLineItem[]): Record<number, LineItemApprovalState> => {
+    return Object.fromEntries(
+      lineItems.map((li) => [
+        li.lineItemId,
+        {
+          approvalStatus: "approved" as const,
+          customAmount: Number(li.dollarAmount).toFixed(2),
+          reason: "",
+        },
+      ])
+    );
+  };
+
+  const [approvals, setApprovals] = useState<Record<number, LineItemApprovalState>>(() =>
+    buildInitialApprovals(dr.lineItems)
+  );
+
+  // Reset approvals when the modal opens
+  useEffect(() => {
+    if (open === "edit-approval") {
+      setApprovals(buildInitialApprovals(dr.lineItems));
+    }
+  }, [open]);
+
+  const updateApproval = (lineItemId: number, patch: Partial<LineItemApprovalState>) => {
+    setApprovals((prev) => ({ ...prev, [lineItemId]: { ...prev[lineItemId], ...patch } }));
+  };
+
+  const editApprovalTotal = dr.lineItems.reduce((sum, li) => {
+    const state = approvals[li.lineItemId];
+    if (!state || state.approvalStatus === "denied") return sum;
+    if (state.approvalStatus === "partial") return sum + (parseFloat(state.customAmount) || 0);
+    return sum + Number(li.dollarAmount);
+  }, 0);
+
+  const hasValidationError = dr.lineItems.some((li) => {
+    const state = approvals[li.lineItemId];
+    if (!state) return false;
+    if ((state.approvalStatus === "partial" || state.approvalStatus === "denied") && !state.reason.trim()) return true;
+    if (state.approvalStatus === "partial" && (parseFloat(state.customAmount) || 0) <= 0) return true;
+    return false;
+  });
+
+  const loading = approveMut.isPending || rejectMut.isPending || paidMut.isPending || overrideMut.isPending || editApprovalMut.isPending;
 
   const handleApprove = async () => {
     await approveMut.mutateAsync(dr.id);
@@ -83,6 +139,32 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
   const handleOverride = async () => {
     await overrideMut.mutateAsync({ id: dr.id, status: overrideStatus });
     toast({ title: "Status overridden", description: `Status set to ${overrideStatus}.` });
+    onClose();
+  };
+
+  const handleEditApproval = async () => {
+    const lineItems = dr.lineItems.map((li) => {
+      const state = approvals[li.lineItemId];
+      const approvedAmount =
+        state.approvalStatus === "denied"
+          ? 0
+          : state.approvalStatus === "partial"
+          ? parseFloat(state.customAmount) || 0
+          : Number(li.dollarAmount);
+      return {
+        lineItemId: li.lineItemId,
+        approvalStatus: state.approvalStatus,
+        approvedAmount,
+        approvalReason: state.reason.trim() || undefined,
+      };
+    });
+
+    await editApprovalMut.mutateAsync({ id: dr.id, lineItems });
+    const approvedTotal = lineItems.reduce((s, li) => s + li.approvedAmount, 0);
+    toast({
+      title: "Approval saved",
+      description: `${formatMoney(approvedTotal)} approved for ${dr.contractorName}.`,
+    });
     onClose();
   };
 
@@ -219,6 +301,156 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Edit Approval — per-line-item partial/deny */}
+      <Dialog open={open === "edit-approval"} onOpenChange={(v) => { if (!v) onClose(); }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <SlidersHorizontal className="w-5 h-5 text-primary" />
+              Edit Approval Amounts
+            </DialogTitle>
+            <DialogDescription>
+              Set the approved amount for each line item. Partial approvals and denials require a reason.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-1 py-2 text-sm text-slate-600">
+            <p><span className="font-semibold text-slate-800">Job:</span> {dr.jobAddress}</p>
+            <p><span className="font-semibold text-slate-800">Contractor:</span> {dr.contractorName}{dr.contractorCompany ? ` · ${dr.contractorCompany}` : ""}</p>
+            <p><span className="font-semibold text-slate-800">Requested total:</span> {formatMoney(dr.totalAmount)}</p>
+          </div>
+
+          <div className="space-y-4 py-2">
+            {dr.lineItems.map((li) => {
+              const state = approvals[li.lineItemId];
+              if (!state) return null;
+              const requestedAmount = Number(li.dollarAmount);
+
+              return (
+                <div key={li.lineItemId} className="border border-slate-200 rounded-xl p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-slate-900 text-sm">{li.trade}</div>
+                      <div className="text-xs text-slate-500 mt-0.5">{li.description}</div>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      <div className="text-xs text-slate-400">Requested</div>
+                      <div className="font-bold text-slate-900">{formatMoney(requestedAmount)}</div>
+                    </div>
+                  </div>
+
+                  {/* Approval mode toggle */}
+                  <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium">
+                    {(["approved", "partial", "denied"] as const).map((mode) => {
+                      const labels = { approved: "Full Approve", partial: "Partial", denied: "Deny" };
+                      const activeColors = {
+                        approved: "bg-emerald-600 text-white border-emerald-600",
+                        partial: "bg-amber-500 text-white border-amber-500",
+                        denied: "bg-red-600 text-white border-red-600",
+                      };
+                      const isActive = state.approvalStatus === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`flex-1 py-2 transition-colors border-r last:border-r-0 border-slate-200 ${isActive ? activeColors[mode] : "bg-white text-slate-600 hover:bg-slate-50"}`}
+                          onClick={() => {
+                            const patch: Partial<LineItemApprovalState> = { approvalStatus: mode };
+                            if (mode === "denied") patch.customAmount = "0";
+                            if (mode === "approved") patch.customAmount = requestedAmount.toFixed(2);
+                            updateApproval(li.lineItemId, patch);
+                          }}
+                        >
+                          {labels[mode]}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Partial amount input */}
+                  {state.approvalStatus === "partial" && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                        Approved Amount <span className="text-destructive">*</span>
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          max={requestedAmount}
+                          className="pl-7"
+                          placeholder={requestedAmount.toFixed(2)}
+                          value={state.customAmount}
+                          onChange={(e) => updateApproval(li.lineItemId, { customAmount: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Reason (required for partial/denied) */}
+                  {(state.approvalStatus === "partial" || state.approvalStatus === "denied") && (
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                        Reason <span className="text-destructive">*</span>
+                      </label>
+                      <Textarea
+                        rows={2}
+                        className="text-sm resize-none"
+                        placeholder={
+                          state.approvalStatus === "denied"
+                            ? "Explain why this item is being denied…"
+                            : "Explain why only a partial amount is being approved…"
+                        }
+                        value={state.reason}
+                        onChange={(e) => updateApproval(li.lineItemId, { reason: e.target.value })}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Running total */}
+          <div className="border-t border-slate-200 pt-4 mt-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-semibold text-slate-700">Total to Approve</div>
+                <div className="text-xs text-slate-400">
+                  {formatMoney(Number(dr.totalAmount))} requested
+                </div>
+              </div>
+              <div className={`text-2xl font-display font-bold ${editApprovalTotal < Number(dr.totalAmount) ? "text-amber-600" : "text-emerald-600"}`}>
+                {formatMoney(editApprovalTotal)}
+              </div>
+            </div>
+            {hasValidationError && (
+              <div className="mt-3 flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-2.5">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                Partial and denied items require a reason and a valid amount.
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
+            <Button
+              onClick={handleEditApproval}
+              disabled={loading || hasValidationError}
+              className="bg-primary hover:bg-primary/90"
+            >
+              {loading
+                ? <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                : <CheckCircle className="w-4 h-4 mr-2" />
+              }
+              Save & Approve {formatMoney(editApprovalTotal)}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -289,23 +521,50 @@ function DrawRequestCard({ dr, isManager, isOwner }: { dr: DrawRequest; isManage
                 <div className="px-5 pb-4">
                   <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Line Items</div>
                   <div className="rounded-lg border border-slate-100 overflow-hidden">
-                    {dr.lineItems.map((li, i) => (
-                      <div
-                        key={li.lineItemId}
-                        className={`flex items-center justify-between px-4 py-2.5 text-sm ${i > 0 ? "border-t border-slate-100" : ""}`}
-                      >
-                        <div>
-                          <span className="font-medium text-slate-800">{li.trade}</span>
-                          <span className="text-slate-400 ml-2 text-xs">{li.description}</span>
+                    {dr.lineItems.map((li, i) => {
+                      const hasApproval = li.approvalStatus && li.approvalStatus !== "pending";
+                      const approvalBadgeColors: Record<string, string> = {
+                        approved: "bg-emerald-100 text-emerald-700 border-emerald-200",
+                        partial: "bg-amber-100 text-amber-700 border-amber-200",
+                        denied: "bg-red-100 text-red-700 border-red-200",
+                      };
+                      return (
+                        <div
+                          key={li.lineItemId}
+                          className={`px-4 py-2.5 text-sm ${i > 0 ? "border-t border-slate-100" : ""}`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <span className="font-medium text-slate-800">{li.trade}</span>
+                              <span className="text-slate-400 ml-2 text-xs">{li.description}</span>
+                              {hasApproval && li.approvalReason && (
+                                <div className="text-xs text-slate-400 mt-0.5 italic truncate max-w-xs">
+                                  {li.approvalReason}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 ml-4 flex-shrink-0">
+                              {hasApproval && (
+                                <span className={`text-xs font-medium border px-1.5 py-0.5 rounded-full capitalize ${approvalBadgeColors[li.approvalStatus]}`}>
+                                  {li.approvalStatus}
+                                </span>
+                              )}
+                              <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                                {li.percentRequested}%
+                              </span>
+                              <div className="text-right">
+                                <div className="font-semibold text-slate-900">{formatMoney(li.dollarAmount)}</div>
+                                {hasApproval && li.approvedAmount !== null && li.approvalStatus !== "approved" && (
+                                  <div className={`text-xs font-medium ${li.approvalStatus === "denied" ? "text-red-600" : "text-amber-600"}`}>
+                                    {li.approvalStatus === "denied" ? "Denied" : `Approved: ${formatMoney(li.approvedAmount)}`}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3 ml-4">
-                          <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                            {li.percentRequested}%
-                          </span>
-                          <span className="font-semibold text-slate-900">{formatMoney(li.dollarAmount)}</span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -320,7 +579,16 @@ function DrawRequestCard({ dr, isManager, isOwner }: { dr: DrawRequest; isManage
                           onClick={(e) => { e.stopPropagation(); setModal("approve"); }}
                         >
                           <CheckCircle className="w-3.5 h-3.5 mr-1.5" />
-                          Approve
+                          Approve All
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-amber-300 text-amber-700 hover:bg-amber-50"
+                          onClick={(e) => { e.stopPropagation(); setModal("edit-approval"); }}
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" />
+                          Edit Approval
                         </Button>
                         <Button
                           size="sm"

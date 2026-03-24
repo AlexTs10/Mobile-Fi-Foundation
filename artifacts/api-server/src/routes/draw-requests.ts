@@ -281,6 +281,9 @@ router.get("/", authenticateToken, async (req, res) => {
       description: lineItemsTable.description,
       percentRequested: drawRequestLineItemsTable.percentRequested,
       dollarAmount: drawRequestLineItemsTable.dollarAmount,
+      approvedAmount: drawRequestLineItemsTable.approvedAmount,
+      approvalStatus: drawRequestLineItemsTable.approvalStatus,
+      approvalReason: drawRequestLineItemsTable.approvalReason,
     })
     .from(drawRequestLineItemsTable)
     .innerJoin(lineItemsTable, eq(lineItemsTable.id, drawRequestLineItemsTable.lineItemId))
@@ -337,6 +340,9 @@ router.get("/:id", authenticateToken, async (req, res) => {
       description: lineItemsTable.description,
       percentRequested: drawRequestLineItemsTable.percentRequested,
       dollarAmount: drawRequestLineItemsTable.dollarAmount,
+      approvedAmount: drawRequestLineItemsTable.approvedAmount,
+      approvalStatus: drawRequestLineItemsTable.approvalStatus,
+      approvalReason: drawRequestLineItemsTable.approvalReason,
     })
     .from(drawRequestLineItemsTable)
     .innerJoin(lineItemsTable, eq(lineItemsTable.id, drawRequestLineItemsTable.lineItemId))
@@ -344,6 +350,131 @@ router.get("/:id", authenticateToken, async (req, res) => {
 
   res.json({ ...drawRequest, lineItems });
 });
+
+interface EditApprovalLineItemInput {
+  lineItemId: number;
+  approvalStatus: "approved" | "partial" | "denied";
+  approvedAmount: number;
+  approvalReason?: string;
+}
+
+interface EditApprovalBody {
+  lineItems: EditApprovalLineItemInput[];
+}
+
+// PATCH /api/draw-requests/:id/edit-approval — pm, ops, owner
+// Allows per-line-item approval: full, partial, or denied with optional reason
+router.patch(
+  "/:id/edit-approval",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid draw request id" }); return; }
+    const user = req.user!;
+    const body: EditApprovalBody = req.body;
+
+    if (!body.lineItems || !Array.isArray(body.lineItems) || body.lineItems.length === 0) {
+      res.status(400).json({ error: "lineItems array is required" });
+      return;
+    }
+
+    const [dr] = await db
+      .select()
+      .from(drawRequestsTable)
+      .where(eq(drawRequestsTable.id, id))
+      .limit(1);
+
+    if (!dr) {
+      res.status(404).json({ error: "Draw request not found" });
+      return;
+    }
+
+    if (dr.status !== "pending") {
+      res.status(400).json({ error: "Only pending draw requests can be edited for approval" });
+      return;
+    }
+
+    // Validate each line item: partial/denied need a reason
+    for (const li of body.lineItems) {
+      if (!["approved", "partial", "denied"].includes(li.approvalStatus)) {
+        res.status(400).json({ error: `Invalid approvalStatus: ${li.approvalStatus}` });
+        return;
+      }
+      if ((li.approvalStatus === "partial" || li.approvalStatus === "denied") && !li.approvalReason?.trim()) {
+        res.status(400).json({ error: `A reason is required for partial or denied line items` });
+        return;
+      }
+      if (li.approvalStatus === "denied" && li.approvedAmount !== 0) {
+        res.status(400).json({ error: `Denied line items must have approvedAmount of 0` });
+        return;
+      }
+      if (li.approvedAmount < 0) {
+        res.status(400).json({ error: `approvedAmount cannot be negative` });
+        return;
+      }
+    }
+
+    // Fetch all line items that belong to this draw request
+    const existingLineItems = await db
+      .select()
+      .from(drawRequestLineItemsTable)
+      .where(eq(drawRequestLineItemsTable.drawRequestId, id));
+
+    const existingLineItemIds = new Set(existingLineItems.map(li => li.lineItemId));
+
+    for (const li of body.lineItems) {
+      if (!existingLineItemIds.has(li.lineItemId)) {
+        res.status(400).json({ error: `Line item ${li.lineItemId} does not belong to this draw request` });
+        return;
+      }
+    }
+
+    // Build a map of all requested lineItemIds for quick lookup
+    const approvalMap = new Map(body.lineItems.map(li => [li.lineItemId, li]));
+
+    const updated = await db.transaction(async (tx) => {
+      // Update each draw request line item
+      for (const existing of existingLineItems) {
+        const approval = approvalMap.get(existing.lineItemId);
+        if (approval) {
+          await tx
+            .update(drawRequestLineItemsTable)
+            .set({
+              approvedAmount: approval.approvedAmount.toFixed(2),
+              approvalStatus: approval.approvalStatus,
+              approvalReason: approval.approvalReason?.trim() || null,
+              dollarAmount: approval.approvedAmount.toFixed(2),
+            })
+            .where(eq(drawRequestLineItemsTable.id, existing.id));
+        }
+      }
+
+      // Recalculate total as sum of all approvedAmounts
+      const newTotal = body.lineItems.reduce((sum, li) => sum + li.approvedAmount, 0);
+
+      const [row] = await tx
+        .update(drawRequestsTable)
+        .set({
+          status: "approved",
+          totalAmount: newTotal.toFixed(2),
+        })
+        .where(eq(drawRequestsTable.id, id))
+        .returning();
+
+      await tx.insert(auditLogTable).values({
+        userId: user.id,
+        action: "draw_request_partial_approved",
+        recordType: "draw_request",
+        recordId: id,
+      });
+
+      return row;
+    });
+
+    res.json(updated);
+  }
+);
 
 // PATCH /api/draw-requests/:id/approve — pm, ops, owner
 router.patch(

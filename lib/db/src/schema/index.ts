@@ -112,6 +112,9 @@ export const drawRequestLineItemsTable = pgTable("draw_request_line_items", {
   lineItemId: integer("line_item_id").notNull().references(() => lineItemsTable.id),
   percentRequested: numeric("percent_requested").notNull(),
   dollarAmount: numeric("dollar_amount").notNull(),
+  approvedAmount: numeric("approved_amount"),
+  approvalStatus: text("approval_status").notNull().default("pending"),
+  approvalReason: text("approval_reason"),
 });
 
 export const missingLineItemRequestsTable = pgTable("missing_line_item_requests", {
