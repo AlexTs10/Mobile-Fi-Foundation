@@ -1,5 +1,5 @@
 import { useQueryClient, useMutation } from "@tanstack/react-query";
-import { useGetJobs as useGeneratedGetJobs, useCreateJob as useGeneratedCreateJob, useGetJobById as useGeneratedGetJobById } from "@workspace/api-client-react";
+import { useGetJobs as useGeneratedGetJobs, useGetJobById as useGeneratedGetJobById } from "@workspace/api-client-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -22,13 +22,20 @@ export function useJob(id: number) {
 
 export function useCreateJob() {
   const queryClient = useQueryClient();
-  return useGeneratedCreateJob({
-    request: { headers: getHeaders() },
-    mutation: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
-      }
-    }
+  return useMutation({
+    mutationFn: async (variables: { data: { address: string; status: string } }) => {
+      const res = await fetch(`${BASE}/api/jobs`, {
+        method: "POST",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(variables.data),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to create job");
+      return data as { id: number; address: string; status: string };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
   });
 }
 
