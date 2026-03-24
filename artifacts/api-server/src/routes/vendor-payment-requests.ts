@@ -50,9 +50,10 @@ router.post(
   upload.single("invoice"),
   async (req, res) => {
     const user = req.user!;
-    const { job_address, description, amount_requested } = req.body;
+    const { job_address, job_id, description, amount_requested } = req.body;
+    const jobAddress = String(job_address ?? job_id ?? "").trim();
 
-    if (!job_address || !description || !amount_requested) {
+    if (!jobAddress || !description || !amount_requested) {
       res.status(400).json({ error: "job_address, description, and amount_requested are required" });
       return;
     }
@@ -76,7 +77,7 @@ router.post(
         submittedByUserId: user.id,
         vendorId: null,
         jobId: null,
-        jobAddress: String(job_address).trim(),
+        jobAddress,
         lineItemId: null,
         description: description.trim(),
         amountRequested: amount.toFixed(2),

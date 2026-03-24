@@ -172,12 +172,12 @@ export default function ContractorPortal() {
 
   async function handleSubmitPayment() {
     setError("");
-    if (!payJobId) { setError("Please select a job"); return; }
+    if (!payJobId.trim()) { setError("Please enter a job address"); return; }
     if (payDescription.trim().length < 20) { setError("Description must be at least 20 characters"); return; }
     const amount = parseFloat(payAmount);
     if (isNaN(amount) || amount <= 0) { setError("Please enter a valid amount"); return; }
     const formData = new FormData();
-    formData.append("job_id", payJobId);
+    formData.append("job_address", payJobId.trim());
     formData.append("description", payDescription.trim());
     formData.append("amount_requested", amount.toFixed(2));
     if (payInvoice) formData.append("invoice", payInvoice);
