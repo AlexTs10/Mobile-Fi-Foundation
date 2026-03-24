@@ -450,7 +450,7 @@ function AdminCOModal({ onClose }: { onClose: () => void }) {
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Trade</Label>
               <Input placeholder="e.g. Framing" value={trade} onChange={(e) => setTrade(e.target.value)} />
@@ -723,7 +723,7 @@ export default function ChangeOrdersList() {
                 key={tab}
                 onClick={() => setFilter(tab)}
                 className={[
-                  "flex-1 py-2 text-sm font-medium rounded-lg capitalize transition-colors relative",
+                  "flex-1 py-2 min-h-[44px] text-sm font-medium rounded-lg capitalize transition-colors relative",
                   filter === tab
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-slate-500 hover:text-slate-700 hover:bg-slate-50",

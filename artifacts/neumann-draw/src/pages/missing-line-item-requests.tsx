@@ -141,7 +141,7 @@ function ApproveModal({ req, onClose }: { req: MissingLineItemRequest; onClose: 
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
               Line Item Pricing Breakdown
             </p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Quantity</Label>
                 <Input

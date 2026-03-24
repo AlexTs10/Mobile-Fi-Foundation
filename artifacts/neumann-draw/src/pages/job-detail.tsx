@@ -884,7 +884,7 @@ export default function JobDetail() {
             <Label className="text-sm font-medium text-slate-700">Description</Label>
             <Input value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Line item description" />
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <Label className="text-xs font-medium text-slate-600">Quantity</Label>
               <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
@@ -1029,7 +1029,7 @@ export default function JobDetail() {
             <Label className="text-sm font-medium text-slate-700">Description</Label>
             <Input autoFocus value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Line item description" />
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <Label className="text-xs font-medium text-slate-600">Quantity</Label>
               <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />

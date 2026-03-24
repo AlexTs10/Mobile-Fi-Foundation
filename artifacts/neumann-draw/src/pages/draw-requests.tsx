@@ -926,7 +926,7 @@ function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequ
                 </div>
                 <div className="space-y-1.5">
                   <p className="text-xs text-slate-500 mb-2">Pricing breakdown</p>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1.5"><Label className="text-xs">Qty</Label><Input type="number" step="any" min="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
                     <div className="space-y-1.5"><Label className="text-xs">Unit</Label><Input placeholder="lot, sqft…" value={unit} onChange={(e) => setUnit(e.target.value)} /></div>
                     <div className="space-y-1.5"><Label className="text-xs">Price/Unit</Label><Input type="number" step="0.01" min="0.01" value={pricePerUnit} onChange={(e) => setPricePerUnit(e.target.value)} /></div>
@@ -1639,7 +1639,7 @@ export default function DrawRequestsPage() {
           <>
             {/* Status filter pills (manager only) */}
             {isManager && (
-              <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl w-fit overflow-x-auto">
+              <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl overflow-x-auto">
                 {TABS.map((tab) => (
                   <button
                     key={tab.value}

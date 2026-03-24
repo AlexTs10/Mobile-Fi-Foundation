@@ -1,0 +1,68 @@
+Yes, one master prompt is the right move. Here it is:
+
+Fix — Full Mobile Audit and Overhaul
+Do a complete audit of every screen in the app and fix all mobile layout issues. The contractor and PM experience must be fully usable on a phone with no horizontal scrolling anywhere. Go screen by screen and fix every issue found.
+
+GLOBAL RULES — apply everywhere
+
+Zero horizontal scrolling anywhere in the app on any screen
+No fixed-width elements that exceed the viewport width
+All tab bars with more than 3 tabs must convert to a scrollable horizontal pill row with visible scroll indicator, OR a dropdown selector on mobile
+All data tables must either stack into cards on mobile or use a simplified column set — never shrink columns to unreadable widths
+All buttons must be minimum 44px tall on mobile
+All input fields must be minimum 44px tall on mobile
+Font sizes never below 13px on mobile
+No content hidden behind horizontal scroll
+Padding on mobile containers: 16px horizontal maximum — do not use desktop padding values on mobile
+
+
+SPECIFIC SCREENS TO FIX
+Analytics tabs
+Convert the 5-tab horizontal nav (SOW Gaps, Contractor Scorecards, Portfolio Trends, Trade Group Analysis, Cost Accuracy) to a dropdown select on mobile. Label it "View: SOW Gaps ▾" and show a native select dropdown when tapped. On desktop keep the existing tab bar unchanged.
+Budget tracker
+Any tables in the budget tracker that have more than 3 columns must stack on mobile. Show: line item name and amount on one row, progress bar below it, drawn/remaining in small text below that. No horizontal table scrolling.
+Draw requests management
+Table views convert to card list on mobile. Each request is one card showing the key info: contractor, job, amount, status badge, approve/reject buttons full width at bottom of card.
+SOW report / analytics tables
+All data tables in the analytics tab convert to stacked cards or simplified 2-column layout on mobile. Remove non-essential columns on mobile — keep only the most important 2-3 data points visible, with a tap-to-expand for full detail.
+Job list
+Verify job cards are full width and readable on mobile. No truncated text that overflows its container.
+Navbar
+On mobile the sidebar or top navbar must collapse to a hamburger menu or bottom tab bar. No nav items that overflow off screen.
+Forms
+All forms must be single column on mobile. No side-by-side fields on mobile — stack everything vertically.
+Modals
+All modals must be full width on mobile with 16px horizontal padding. No modals wider than the viewport. Confirm and cancel buttons must be full width stacked vertically on mobile, not side by side.
+Change orders screen
+Filter tabs (All / Pending / Approved / Rejected) — if they overflow on mobile, convert to a horizontal scrollable pill row or a dropdown.
+
+HOW TO APPROACH THIS
+Go screen by screen in this order:
+
+Contractor portal and registration
+Contractor dashboard and job list
+Contractor line items and draw request builder
+Contractor change orders and payment request
+PM job list and job detail / SOW
+PM draw requests management
+PM change orders
+PM missing items
+Analytics — all five tabs
+Budget tracker
+Vendor payments
+Templates
+Team management
+
+For each screen: open it, identify overflow or layout issues, fix them. Use CSS breakpoints at 768px to separate mobile and desktop styles. Do not change any desktop layouts.
+
+VERIFICATION
+When complete:
+
+Open every screen listed above on a 390px wide viewport (iPhone 14 size)
+Zero horizontal scroll on any screen
+All tab bars readable without scrolling or converted to dropdown
+All tables converted to cards or simplified layout
+All buttons and inputs meet 44px minimum height
+All modals fit within viewport
+All forms are single column
+

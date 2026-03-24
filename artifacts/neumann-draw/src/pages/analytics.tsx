@@ -1095,8 +1095,41 @@ function TradeTab() {
         </CardContent>
       </Card>
 
-      {/* Trade Table */}
-      <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+      {/* Trade Table — mobile cards */}
+      <div className="sm:hidden space-y-3">
+        {sorted.map((row) => {
+          const isExpanded = expandedTrade === row.trade;
+          return (
+            <div
+              key={row.trade}
+              className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm cursor-pointer"
+              onClick={() => setExpandedTrade(isExpanded ? null : row.trade)}
+            >
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <span className="font-semibold text-slate-900 text-sm">{row.trade}</span>
+                <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold flex-shrink-0 ${scoreColor(row.problemScore)}`}>
+                  Score {row.problemScore.toFixed(0)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600">
+                <span>Jobs: <strong className="text-slate-800">{row.jobCount}</strong></span>
+                <span className={`font-medium ${varRatingColor(row.avgVariancePct)}`}>Avg Var: {pct(row.avgVariancePct)}</span>
+                <span>COs: <strong className="text-slate-800">{row.totalChangeOrders}</strong></span>
+                <span>MRs: <strong className="text-slate-800">{row.totalMissingRequests}</strong></span>
+                <span className="col-span-2 text-slate-500">Budgeted: <strong className="text-slate-800">{fmt(row.totalBudgeted)}</strong></span>
+              </div>
+              {isExpanded && (
+                <div className="border-t border-slate-100 mt-3 pt-3">
+                  <TradeDetailPanel row={row} onClose={() => setExpandedTrade(null)} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Trade Table — desktop */}
+      <div className="hidden sm:block overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 border-b border-slate-200">
             <tr>
@@ -1246,13 +1279,59 @@ function CostAccuracyTab() {
         />
       </div>
 
-      {/* Flagged items table */}
+      {/* Flagged items — mobile cards */}
+      {!isLoading && logs && logs.length > 0 && (
+        <div className="sm:hidden space-y-3">
+          {logs.map((log) => {
+            const vp = parseFloat(log.variancePercent);
+            const vColor = Math.abs(vp) > 15 ? "text-red-600 font-semibold" : Math.abs(vp) > 10 ? "text-amber-600" : "text-emerald-600";
+            return (
+              <div key={log.id} className={`bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2 ${log.reviewed ? "opacity-50" : ""}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 text-sm truncate">{log.templateItemTrade ?? "—"}</p>
+                    <p className="text-xs text-slate-500 truncate">{log.templateItemDescription ?? "—"}</p>
+                  </div>
+                  <span className={`text-sm font-bold flex-shrink-0 ${vColor}`}>{vp >= 0 ? "+" : ""}{vp.toFixed(1)}%</span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600">
+                  <span className="truncate">Template: <strong className="text-slate-800">{log.templateName ?? "—"}</strong></span>
+                  <span className="truncate">Job: <strong className="text-slate-800">{log.jobAddress ?? "—"}</strong></span>
+                  <span>Template $/u: <strong className="text-slate-800">{fmtFull(parseFloat(log.templateUnitCost))}</strong></span>
+                  <span>Actual $/u: <strong className="text-slate-800">{fmtFull(parseFloat(log.actualUnitCost))}</strong></span>
+                </div>
+                {log.reviewed ? (
+                  <span className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
+                    <CheckCircle2 className="w-3 h-3" /> Reviewed
+                  </span>
+                ) : log.flagged ? (
+                  <span className="inline-flex items-center gap-1 text-xs bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full">
+                    <AlertTriangle className="w-3 h-3" /> Flagged
+                  </span>
+                ) : null}
+                {!log.reviewed && (
+                  <div className="flex gap-2 pt-1 flex-wrap">
+                    <Button size="sm" variant="outline" className="h-8 text-xs flex-1" disabled={markReviewed.isPending} onClick={() => handleMarkReviewed(log.id)}>
+                      <CheckSquare className="w-3 h-3 mr-1" /> Mark Reviewed
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-8 text-xs border-primary/30 text-primary hover:bg-primary/5 flex-1" disabled={markReviewed.isPending} onClick={() => handleUpdateTemplate(log.id, log.actualUnitCost)}>
+                      <RefreshCw className="w-3 h-3 mr-1" /> Update Price
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Flagged items table — desktop */}
       {isLoading ? (
         <div className="flex items-center justify-center py-16"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
       ) : !logs || logs.length === 0 ? (
         <EmptyState message={filter === "flagged" ? "No flagged items. Template unit costs are within 15% of actual costs." : "No cost accuracy data yet. Mark a job complete to generate comparisons."} />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+        <div className="hidden sm:block bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -1380,8 +1459,8 @@ export default function AnalyticsPage() {
           </p>
         </div>
 
-        {/* Tab bar */}
-        <div className="flex gap-1 mb-8 border-b border-slate-200 overflow-x-auto">
+        {/* Tab bar — desktop */}
+        <div className="hidden md:flex gap-1 mb-8 border-b border-slate-200">
           {TABS.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
@@ -1396,6 +1475,19 @@ export default function AnalyticsPage() {
               {label}
             </button>
           ))}
+        </div>
+
+        {/* Tab dropdown — mobile */}
+        <div className="md:hidden mb-6">
+          <select
+            value={tab}
+            onChange={(e) => setTab(e.target.value as AnalyticsTab)}
+            className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium text-slate-700 bg-white shadow-sm outline-none focus:ring-2 focus:ring-primary/20"
+          >
+            {TABS.map(({ value, label }) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
         </div>
 
         {tab === "sow-gaps" && <SowGapsContent />}
