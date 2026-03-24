@@ -34,6 +34,10 @@ export default function AddLineItem() {
   const createLineItem = useCreateLineItem();
   const { data: contractors } = useContractors();
 
+  // Category-only form
+  const [categoryName, setCategoryName] = useState("");
+
+  // Sub-item form (all fields)
   const [trade, setTrade] = useState("");
   const [description, setDescription] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -53,7 +57,33 @@ export default function AddLineItem() {
   const reasonLen = postSowReason.trim().length;
   const reasonValid = !isPostSow || reasonLen >= 20;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmitCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!categoryName.trim()) return;
+
+    createLineItem.mutate({
+      id: jobId,
+      data: {
+        trade: categoryName.trim(),
+        description: "",
+        quantity: "1",
+        unit: "lot",
+        pricePerUnit: "0",
+        assignedToUserId: null,
+        placeholderName: null,
+      } as Parameters<typeof createLineItem.mutate>[0]["data"]
+    }, {
+      onSuccess: () => {
+        toast({ title: "Category Created" });
+        setLocation(`/jobs/${jobId}`);
+      },
+      onError: (err) => {
+        toast({ title: "Error", description: err.message, variant: "destructive" });
+      }
+    });
+  };
+
+  const handleSubmitSubItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!trade || !description || !quantity || !pricePerUnit || !reasonValid) return;
 
@@ -67,12 +97,12 @@ export default function AddLineItem() {
         pricePerUnit: parseFloat(pricePerUnit),
         assignedToUserId: assignMode === "contractor" && assignedToUserId ? parseInt(assignedToUserId) : null,
         placeholderName: assignMode === "placeholder" ? placeholderName : null,
-        ...(parentLineItemId !== null ? { parentLineItemId } : {}),
+        parentLineItemId,
         ...(isPostSow ? { postSowReason: postSowReason.trim() } : {}),
       } as Parameters<typeof createLineItem.mutate>[0]["data"]
     }, {
       onSuccess: () => {
-        toast({ title: isSubItem ? "Sub-item Added" : "Line Item Added" });
+        toast({ title: "Sub-item Added" });
         setLocation(`/jobs/${jobId}`);
       },
       onError: (err) => {
@@ -102,8 +132,8 @@ export default function AddLineItem() {
           </div>
         )}
 
-        {/* Post-SOW warning banner */}
-        {isPostSow && (
+        {/* Post-SOW warning banner — only for sub-items */}
+        {isPostSow && isSubItem && (
           <div className="mb-6 flex items-start gap-3 px-4 py-4 bg-amber-50 border border-amber-300 rounded-xl">
             <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
             <div>
@@ -116,53 +146,79 @@ export default function AddLineItem() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={isSubItem ? handleSubmitSubItem : handleSubmitCategory}>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
             {/* Form Fields */}
             <div className="lg:col-span-2 space-y-6">
-              <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
-                <CardHeader className="bg-slate-50/50 border-b">
-                  <CardTitle className="text-xl font-display">
-                    {isSubItem ? "Sub-item Details" : "Line Item Details"}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-6 space-y-6">
-                  <div className="space-y-3">
-                    <Label htmlFor="trade">Trade / Category</Label>
-                    <Input
-                      id="trade"
-                      placeholder={isSubItem ? "e.g. Hardwood Flooring, Carpet" : "e.g. Framing, Electrical, Plumbing"}
-                      value={trade}
-                      onChange={e => setTrade(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-3">
-                    <Label htmlFor="description">Scope Description</Label>
-                    <Input id="description" placeholder="Brief description of work" value={description} onChange={e => setDescription(e.target.value)} required />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="space-y-3">
-                      <Label htmlFor="quantity">Quantity</Label>
-                      <Input id="quantity" type="number" step="any" placeholder="1" value={quantity} onChange={e => setQuantity(e.target.value)} required />
+              {!isSubItem ? (
+                // CATEGORY FORM (Parent item)
+                <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
+                  <CardHeader className="bg-slate-50/50 border-b">
+                    <CardTitle className="text-xl font-display">Create Category</CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-6 space-y-6">
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                      <p className="text-sm text-blue-800">
+                        <strong>Categories are groups only.</strong> They don't have their own budget. Add <strong>sub-items</strong> under this category for the actual work items with costs.
+                      </p>
                     </div>
                     <div className="space-y-3">
-                      <Label htmlFor="unit">Unit</Label>
-                      <Input id="unit" placeholder="lot, sqft, hr" value={unit} onChange={e => setUnit(e.target.value)} required />
+                      <Label htmlFor="categoryName">Category Name <span className="text-destructive">*</span></Label>
+                      <Input
+                        id="categoryName"
+                        placeholder="e.g. Framing, Electrical, Plumbing, HVAC"
+                        value={categoryName}
+                        onChange={e => setCategoryName(e.target.value)}
+                        required
+                      />
+                      <p className="text-xs text-slate-500">This will be a container for related work items.</p>
                     </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                // SUB-ITEM FORM (Child item with budget)
+                <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
+                  <CardHeader className="bg-slate-50/50 border-b">
+                    <CardTitle className="text-xl font-display">Sub-item Details</CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-6 space-y-6">
                     <div className="space-y-3">
-                      <Label htmlFor="price">Price Per Unit</Label>
-                      <Input id="price" type="number" step="any" placeholder="0.00" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} required />
+                      <Label htmlFor="trade">Trade / Item Type <span className="text-destructive">*</span></Label>
+                      <Input
+                        id="trade"
+                        placeholder="e.g. Hardwood Flooring, Wall Framing, Electrical Panel"
+                        value={trade}
+                        onChange={e => setTrade(e.target.value)}
+                        required
+                      />
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
 
-              {/* Post-SOW Reason Card */}
-              {isPostSow && (
+                    <div className="space-y-3">
+                      <Label htmlFor="description">Scope Description <span className="text-destructive">*</span></Label>
+                      <Input id="description" placeholder="Detailed description of this work item" value={description} onChange={e => setDescription(e.target.value)} required />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="space-y-3">
+                        <Label htmlFor="quantity">Quantity <span className="text-destructive">*</span></Label>
+                        <Input id="quantity" type="number" step="any" placeholder="1" value={quantity} onChange={e => setQuantity(e.target.value)} required />
+                      </div>
+                      <div className="space-y-3">
+                        <Label htmlFor="unit">Unit <span className="text-destructive">*</span></Label>
+                        <Input id="unit" placeholder="lot, sqft, hr" value={unit} onChange={e => setUnit(e.target.value)} required />
+                      </div>
+                      <div className="space-y-3">
+                        <Label htmlFor="price">Price Per Unit <span className="text-destructive">*</span></Label>
+                        <Input id="price" type="number" step="any" placeholder="0.00" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} required />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Post-SOW Reason Card — Only for sub-items */}
+              {isPostSow && isSubItem && (
                 <Card className="border-amber-200 bg-amber-50/30 shadow-lg shadow-slate-200/40">
                   <CardHeader className="bg-amber-50/50 border-b border-amber-100">
                     <CardTitle className="text-xl font-display flex items-center gap-2 text-amber-900">
@@ -192,99 +248,136 @@ export default function AddLineItem() {
                 </Card>
               )}
 
-              <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
-                <CardHeader className="bg-slate-50/50 border-b">
-                  <CardTitle className="text-xl font-display">Assignment</CardTitle>
-                </CardHeader>
-                <CardContent className="pt-6 space-y-6">
-                  <div className="flex p-1 bg-slate-100 rounded-lg">
-                    <button
-                      type="button"
-                      className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'placeholder' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
-                      onClick={() => setAssignMode('placeholder')}
-                    >
-                      Placeholder
-                    </button>
-                    <button
-                      type="button"
-                      className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'contractor' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
-                      onClick={() => setAssignMode('contractor')}
-                    >
-                      Existing Contractor
-                    </button>
-                  </div>
+              {/* Assignment Card — Only for sub-items */}
+              {isSubItem && (
+                <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
+                  <CardHeader className="bg-slate-50/50 border-b">
+                    <CardTitle className="text-xl font-display">Assignment</CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-6 space-y-6">
+                    <div className="flex p-1 bg-slate-100 rounded-lg">
+                      <button
+                        type="button"
+                        className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'placeholder' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+                        onClick={() => setAssignMode('placeholder')}
+                      >
+                        Placeholder
+                      </button>
+                      <button
+                        type="button"
+                        className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'contractor' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+                        onClick={() => setAssignMode('contractor')}
+                      >
+                        Existing Contractor
+                      </button>
+                    </div>
 
-                  {assignMode === "contractor" ? (
-                    <div className="space-y-3">
-                      <Label>Select Contractor</Label>
-                      <Select value={assignedToUserId} onValueChange={setAssignedToUserId}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select from list..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {contractors?.map(c => (
-                            <SelectItem key={c.id} value={c.id.toString()}>{c.name} {c.companyName ? `(${c.companyName})` : ''}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <Label>Placeholder Name</Label>
-                      <Input
-                        placeholder="e.g., TBD Plumber"
-                        value={placeholderName}
-                        onChange={e => setPlaceholderName(e.target.value)}
-                      />
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                    {assignMode === "contractor" ? (
+                      <div className="space-y-3">
+                        <Label>Select Contractor</Label>
+                        <Select value={assignedToUserId} onValueChange={setAssignedToUserId}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select from list..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {contractors?.map(c => (
+                              <SelectItem key={c.id} value={c.id.toString()}>{c.name} {c.companyName ? `(${c.companyName})` : ''}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <Label>Placeholder Name</Label>
+                        <Input
+                          placeholder="e.g., TBD Plumber"
+                          value={placeholderName}
+                          onChange={e => setPlaceholderName(e.target.value)}
+                        />
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
-            {/* Sidebar Summary */}
+            {/* Sidebar */}
             <div className="space-y-6">
-              <Card className="border-primary/20 bg-primary/5 shadow-xl shadow-primary/5 sticky top-24">
-                <CardHeader>
-                  <CardTitle className="text-lg font-display flex items-center gap-2">
-                    <Calculator className="w-5 h-5 text-primary" /> Budget Preview
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex justify-between text-sm text-slate-600 mb-2">
-                    <span>Quantity</span>
-                    <span className="font-medium text-slate-900">{quantity || 0}</span>
-                  </div>
-                  <div className="flex justify-between text-sm text-slate-600 mb-4 pb-4 border-b border-slate-200">
-                    <span>Price</span>
-                    <span className="font-medium text-slate-900">${pricePerUnit || '0.00'}</span>
-                  </div>
-                  <div className="flex justify-between items-end">
-                    <span className="text-base font-semibold text-slate-900">Total</span>
-                    <span className="text-3xl font-display font-bold text-primary">
-                      ${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
+              {isSubItem ? (
+                // Budget preview for sub-items
+                <Card className="border-primary/20 bg-primary/5 shadow-xl shadow-primary/5 sticky top-24">
+                  <CardHeader>
+                    <CardTitle className="text-lg font-display flex items-center gap-2">
+                      <Calculator className="w-5 h-5 text-primary" /> Budget Preview
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex justify-between text-sm text-slate-600 mb-2">
+                      <span>Quantity</span>
+                      <span className="font-medium text-slate-900">{quantity || 0}</span>
+                    </div>
+                    <div className="flex justify-between text-sm text-slate-600 mb-4 pb-4 border-b border-slate-200">
+                      <span>Price</span>
+                      <span className="font-medium text-slate-900">${pricePerUnit || '0.00'}</span>
+                    </div>
+                    <div className="flex justify-between items-end">
+                      <span className="text-base font-semibold text-slate-900">Total</span>
+                      <span className="text-3xl font-display font-bold text-primary">
+                        ${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
 
-                  <div className="mt-8 space-y-3">
-                    <Button
-                      type="submit"
-                      className="w-full h-12 text-base shadow-lg"
-                      disabled={createLineItem.isPending}
-                    >
-                      {createLineItem.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : isSubItem ? "Save Sub-item" : "Save Line Item"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full h-12 bg-white"
-                      onClick={() => setLocation(`/jobs/${jobId}`)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                    <div className="mt-8 space-y-3">
+                      <Button
+                        type="submit"
+                        className="w-full h-12 text-base shadow-lg"
+                        disabled={createLineItem.isPending}
+                      >
+                        {createLineItem.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Save Sub-item"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full h-12 bg-white"
+                        onClick={() => setLocation(`/jobs/${jobId}`)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                // Simple confirmation for categories
+                <Card className="border-slate-200 shadow-lg sticky top-24">
+                  <CardHeader>
+                    <CardTitle className="text-lg font-display">Create Category</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                      <p className="text-xs text-blue-700 font-medium">
+                        After creating this category, you can add sub-items to it with specific costs and details.
+                      </p>
+                    </div>
+                    <div className="space-y-3">
+                      <Button
+                        type="submit"
+                        className="w-full h-12 text-base shadow-lg"
+                        disabled={createLineItem.isPending}
+                      >
+                        {createLineItem.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Create Category"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full h-12 bg-white"
+                        onClick={() => setLocation(`/jobs/${jobId}`)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
             </div>
           </div>
         </form>
