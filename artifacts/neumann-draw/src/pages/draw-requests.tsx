@@ -1349,12 +1349,13 @@ function VendorListSection() {
 }
 
 // ─── Vendor Payments Section (embedded in payment requests page) ───────────────
-type VendorFilterStatus = "pending" | "approved" | "rejected" | "all";
+type VendorFilterStatus = "all" | "pending" | "approved" | "rejected" | "paid";
 const VENDOR_FILTER_TABS: { key: VendorFilterStatus; label: string }[] = [
+  { key: "all", label: "All" },
   { key: "pending", label: "Pending" },
   { key: "approved", label: "Approved" },
   { key: "rejected", label: "Rejected" },
-  { key: "all", label: "All" },
+  { key: "paid", label: "Paid" },
 ];
 
 function GuestLinkModal({ open, onClose }: { open: boolean; onClose: () => void }) {

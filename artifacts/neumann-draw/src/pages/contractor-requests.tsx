@@ -37,6 +37,15 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 type Tab = "my-requests" | "submit";
+type FilterStatus = "all" | "pending" | "approved" | "rejected" | "paid";
+
+const FILTER_TABS: { key: FilterStatus; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "approved", label: "Approved" },
+  { key: "rejected", label: "Rejected" },
+  { key: "paid", label: "Paid" },
+];
 
 function LineItemsLoader({
   jobId,
@@ -215,6 +224,7 @@ function MyRequestsTab() {
   const { data: contractorRequests, isLoading: crLoading } = useContractorRequests();
   const { data: drawRequests, isLoading: drLoading } = useDrawRequests();
   const isLoading = crLoading || drLoading;
+  const [filter, setFilter] = useState<FilterStatus>("pending");
 
   type UnifiedItem = {
     id: string;
@@ -247,6 +257,17 @@ function MyRequestsTab() {
     }))),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
+  const filtered = filter === "all" ? unified : unified.filter((item) => item.status === filter);
+  const pendingCount = unified.filter((item) => item.status === "pending").length;
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="w-6 h-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -266,8 +287,39 @@ function MyRequestsTab() {
   }
 
   return (
-    <div className="space-y-3">
-      {unified.map((item, i) => (
+    <>
+      {/* Filter tabs */}
+      <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
+        {FILTER_TABS.map(({ key, label }) => (
+          <button
+            key={key}
+            onClick={() => setFilter(key)}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
+              filter === key
+                ? "bg-primary text-primary-foreground"
+                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            {label}
+            {key === "pending" && pendingCount > 0 && (
+              <span className="ml-1.5 bg-yellow-500 text-white text-xs px-1.5 py-0.5 rounded-full">
+                {pendingCount}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="text-center py-16 text-slate-500">
+          <ClipboardList className="h-10 w-10 mx-auto mb-3 text-slate-300" />
+          <p className="font-medium">
+            {filter === "all" ? "No requests" : `No ${filter} requests`}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((item, i) => (
         <motion.div
           key={item.id}
           initial={{ opacity: 0, y: 10 }}
@@ -313,7 +365,9 @@ function MyRequestsTab() {
           </Card>
         </motion.div>
       ))}
-    </div>
+        </div>
+      )}
+    </>
   );
 }
 
