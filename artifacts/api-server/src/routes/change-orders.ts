@@ -64,11 +64,24 @@ async function getLineBudgetSummary(lineItemId: number) {
   return { totalBudgeted, approvedCOTotal, totalAuthorized };
 }
 
-// POST /api/change-orders — contractor only
-router.post("/", authenticateToken, requireRole("contractor"), async (req, res) => {
+// POST /api/change-orders — contractor submits own; pm/ops/owner can submit on behalf
+router.post("/", authenticateToken, async (req, res) => {
   const user = req.user!;
-  const body: ChangeOrderCreateBody = req.body;
-  const { jobId, lineItemId, trade, amountRequested, description } = body;
+  const body: ChangeOrderCreateBody & { submittedOnBehalfOfUserId?: string | number; adminReason?: string } = req.body;
+  const { jobId, lineItemId, trade, amountRequested, description, submittedOnBehalfOfUserId, adminReason } = body;
+
+  const isAdmin = user.role === "pm" || user.role === "ops" || user.role === "owner";
+  const isOnBehalf = submittedOnBehalfOfUserId != null;
+
+  if (!isAdmin && user.role !== "contractor") {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
+  if (isOnBehalf && !isAdmin) {
+    res.status(403).json({ error: "Only pm, ops, or owner can submit change orders on behalf of a contractor" });
+    return;
+  }
 
   if (!jobId || !lineItemId || !trade || !amountRequested || !description) {
     res.status(400).json({
@@ -78,10 +91,15 @@ router.post("/", authenticateToken, requireRole("contractor"), async (req, res) 
   }
 
   if (description.trim().length < 20) {
-    res.status(400).json({
-      error: "Description must be at least 20 characters",
-    });
+    res.status(400).json({ error: "Description must be at least 20 characters" });
     return;
+  }
+
+  if (isOnBehalf) {
+    if (!adminReason || adminReason.trim().length < 20) {
+      res.status(400).json({ error: "An internal reason of at least 20 characters is required when adding a change order on behalf of a contractor" });
+      return;
+    }
   }
 
   const amount = parseFloat(String(amountRequested));
@@ -104,20 +122,35 @@ router.post("/", authenticateToken, requireRole("contractor"), async (req, res) 
     return;
   }
 
+  // Determine whose line item to look up
+  const contractorUserId = isOnBehalf ? parseInt(String(submittedOnBehalfOfUserId)) : user.id;
+
+  const lineItemQuery = isAdmin && isOnBehalf
+    ? and(eq(lineItemsTable.id, parsedLineItemId), eq(lineItemsTable.jobId, parsedJobId), eq(lineItemsTable.assignedToUserId, contractorUserId))
+    : and(eq(lineItemsTable.id, parsedLineItemId), eq(lineItemsTable.jobId, parsedJobId), eq(lineItemsTable.assignedToUserId, user.id));
+
   const [lineItem] = await db
     .select()
     .from(lineItemsTable)
-    .where(
-      and(
-        eq(lineItemsTable.id, parsedLineItemId),
-        eq(lineItemsTable.jobId, parsedJobId),
-        eq(lineItemsTable.assignedToUserId, user.id)
-      )
-    )
+    .where(lineItemQuery!)
     .limit(1);
 
   if (!lineItem) {
-    res.status(403).json({ error: "Line item not found or not assigned to you for this job" });
+    res.status(403).json({ error: isOnBehalf ? "Line item not found or not assigned to the specified contractor" : "Line item not found or not assigned to you for this job" });
+    return;
+  }
+
+  // Reject if this line item is a parent (has children) — only leaf items can receive change orders
+  const [childOfLineItem] = await db
+    .select({ id: lineItemsTable.id })
+    .from(lineItemsTable)
+    .where(eq(lineItemsTable.parentLineItemId, parsedLineItemId))
+    .limit(1);
+
+  if (childOfLineItem) {
+    res.status(400).json({
+      error: "Change orders cannot be submitted against a category that has sub-items — submit against the individual sub-items instead",
+    });
     return;
   }
 
@@ -126,13 +159,25 @@ router.post("/", authenticateToken, requireRole("contractor"), async (req, res) 
     .values({
       jobId: parsedJobId,
       lineItemId: parsedLineItemId,
-      requestedByUserId: user.id,
+      requestedByUserId: contractorUserId,
       amountRequested: amount.toFixed(2),
       trade: trade.trim(),
       description: description.trim(),
       status: "pending",
+      adminInitiated: isOnBehalf,
+      adminInitiatedBy: isOnBehalf ? user.id : null,
+      adminReason: isOnBehalf ? adminReason!.trim() : null,
     })
     .returning();
+
+  if (isOnBehalf) {
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "change_order_created_on_behalf",
+      recordType: "change_order",
+      recordId: changeOrder.id,
+    });
+  }
 
   const budget = await getLineBudgetSummary(parsedLineItemId);
 
@@ -159,6 +204,9 @@ router.get("/", authenticateToken, async (req, res) => {
       description: changeOrdersTable.description,
       status: changeOrdersTable.status,
       pmExplanation: changeOrdersTable.pmExplanation,
+      adminInitiated: changeOrdersTable.adminInitiated,
+      adminReason: changeOrdersTable.adminReason,
+      adminInitiatedBy: changeOrdersTable.adminInitiatedBy,
       createdAt: changeOrdersTable.createdAt,
     })
     .from(changeOrdersTable)

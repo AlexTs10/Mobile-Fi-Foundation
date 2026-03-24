@@ -100,6 +100,22 @@ router.post(
       return;
     }
 
+    // Reject if any submitted line item is a parent (has children) — only leaf items can be drawn against
+    for (const dbLi of dbLineItems) {
+      const [child] = await db
+        .select({ id: lineItemsTable.id })
+        .from(lineItemsTable)
+        .where(eq(lineItemsTable.parentLineItemId, dbLi.id))
+        .limit(1);
+
+      if (child) {
+        res.status(400).json({
+          error: `Line item "${dbLi.trade}" is a category with sub-items and cannot be drawn against directly`,
+        });
+        return;
+      }
+    }
+
     const processedItems: {
       lineItemId: number;
       percentRequested: number;

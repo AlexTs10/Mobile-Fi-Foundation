@@ -15,6 +15,7 @@ export const roleEnum = pgEnum("role", ["contractor", "pm", "ops", "owner"]);
 export const jobStatusEnum = pgEnum("job_status", ["active", "complete", "under_contract"]);
 export const changeOrderStatusEnum = pgEnum("change_order_status", ["pending", "approved", "rejected"]);
 export const drawRequestStatusEnum = pgEnum("draw_request_status", ["pending", "approved", "rejected", "paid"]);
+export const missingLineItemRequestStatusEnum = pgEnum("missing_line_item_request_status", ["pending", "approved", "rejected"]);
 
 export const usersTable = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -59,6 +60,7 @@ export const jobAssignmentsTable = pgTable("job_assignments", {
 export const lineItemsTable = pgTable("line_items", {
   id: serial("id").primaryKey(),
   jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  parentLineItemId: integer("parent_line_item_id").references(() => lineItemsTable.id),
   trade: text("trade").notNull(),
   description: text("description").notNull(),
   quantity: numeric("quantity").notNull(),
@@ -67,6 +69,11 @@ export const lineItemsTable = pgTable("line_items", {
   totalBudgeted: numeric("total_budgeted").notNull(),
   assignedToUserId: integer("assigned_to_user_id").references(() => usersTable.id),
   placeholderName: text("placeholder_name"),
+  wasMissingFromSow: boolean("was_missing_from_sow").notNull().default(false),
+  originalQuotedAmount: numeric("original_quoted_amount"),
+  postSowAddition: boolean("post_sow_addition").notNull().default(false),
+  postSowReason: text("post_sow_reason"),
+  addedByUserId: integer("added_by_user_id").references(() => usersTable.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -81,6 +88,9 @@ export const changeOrdersTable = pgTable("change_orders", {
   status: changeOrderStatusEnum("status").notNull().default("pending"),
   asanaTaskId: text("asana_task_id"),
   pmExplanation: text("pm_explanation"),
+  adminInitiated: boolean("admin_initiated").notNull().default(false),
+  adminInitiatedBy: integer("admin_initiated_by").references(() => usersTable.id),
+  adminReason: text("admin_reason"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -102,6 +112,19 @@ export const drawRequestLineItemsTable = pgTable("draw_request_line_items", {
   lineItemId: integer("line_item_id").notNull().references(() => lineItemsTable.id),
   percentRequested: numeric("percent_requested").notNull(),
   dollarAmount: numeric("dollar_amount").notNull(),
+});
+
+export const missingLineItemRequestsTable = pgTable("missing_line_item_requests", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  requestedByUserId: integer("requested_by_user_id").notNull().references(() => usersTable.id),
+  trade: text("trade").notNull(),
+  description: text("description").notNull(),
+  quotedAmount: numeric("quoted_amount").notNull(),
+  pmAdjustedAmount: numeric("pm_adjusted_amount"),
+  status: missingLineItemRequestStatusEnum("status").notNull().default("pending"),
+  reason: text("reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const auditLogTable = pgTable("audit_log", {
@@ -126,4 +149,5 @@ export type InsertJob = z.infer<typeof insertJobSchema>;
 export type LineItem = typeof lineItemsTable.$inferSelect;
 export type DrawRequest = typeof drawRequestsTable.$inferSelect;
 export type ChangeOrder = typeof changeOrdersTable.$inferSelect;
+export type MissingLineItemRequest = typeof missingLineItemRequestsTable.$inferSelect;
 export type AuditLog = typeof auditLogTable.$inferSelect;

@@ -39,6 +39,22 @@ router.patch(
       return;
     }
 
+    // Reject assignment changes on parent items (those with children)
+    if (assignedToUserId !== undefined || placeholderName !== undefined) {
+      const [child] = await db
+        .select({ id: lineItemsTable.id })
+        .from(lineItemsTable)
+        .where(eq(lineItemsTable.parentLineItemId, lineItemId))
+        .limit(1);
+
+      if (child) {
+        res.status(400).json({
+          error: "Cannot assign a contractor to a category that has sub-items — assign contractors to the individual sub-items instead",
+        });
+        return;
+      }
+    }
+
     // If both are provided (one as null explicitly), validate
     if (assignedToUserId !== undefined && placeholderName !== undefined) {
       if (assignedToUserId && placeholderName) {

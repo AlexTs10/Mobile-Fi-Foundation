@@ -22,6 +22,9 @@ export interface ChangeOrder {
   description: string;
   status: "pending" | "approved" | "rejected";
   pmExplanation: string | null;
+  adminInitiated: boolean;
+  adminReason: string | null;
+  adminInitiatedBy: number | null;
   createdAt: string;
 }
 
@@ -45,6 +48,8 @@ export function useCreateChangeOrder() {
       trade: string;
       amountRequested: number;
       description: string;
+      submittedOnBehalfOfUserId?: number;
+      adminReason?: string;
     }) => {
       const res = await fetch(`${BASE}/api/change-orders`, {
         method: "POST",

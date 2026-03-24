@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useBudgetTracker, type BudgetJob, type BudgetLineItem, type BudgetTotals } from "@/hooks/use-budget-tracker";
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, ChevronDown, ChevronUp, TrendingUp, AlertTriangle, CheckCircle2 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Loader2, ChevronDown, ChevronUp, TrendingUp, AlertTriangle, CheckCircle2, ChevronRight, GitBranch } from "lucide-react";
+import { motion } from "framer-motion";
+import { Link } from "wouter";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -98,20 +99,35 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
   );
 }
 
-function LineItemRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
-  const rowColor = getRowColor(li);
+// Leaf line item row (standalone or inside a parent)
+function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: boolean; isChild?: boolean }) {
+  const isMissing = li.wasMissingFromSow;
+  const isPostSow = li.postSowAddition;
+  const baseRowColor = getRowColor(li);
+  const rowColor = isMissing || isPostSow ? "bg-amber-50/60" : baseRowColor;
   const contractorLabel = li.contractorName
     ? li.contractorName + (li.contractorCompany ? ` · ${li.contractorCompany}` : "")
     : li.placeholderName ?? "—";
 
   return (
-    <div className={`${rowColor} ${!isLast ? "border-b border-slate-100" : ""}`}>
+    <div className={`${rowColor} ${!isLast ? "border-b border-slate-100" : ""} ${isChild ? "pl-4 border-l-2 border-l-primary/20 ml-4" : ""}`}>
       <div className="grid grid-cols-[1fr_auto] gap-2 px-4 py-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
+            {isChild && <span className="w-2 h-2 rounded-full bg-primary/30 flex-shrink-0" />}
             <span className="font-medium text-slate-800 text-sm">{li.trade}</span>
             {li.remaining < 0 && (
               <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">Over budget</span>
+            )}
+            {isMissing && (
+              <span className="text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-semibold">
+                Missing from SOW
+              </span>
+            )}
+            {isPostSow && !isMissing && (
+              <span className="text-xs bg-orange-100 text-orange-800 border border-orange-200 px-1.5 py-0.5 rounded-full font-semibold">
+                Post-SOW Addition
+              </span>
             )}
           </div>
           <div className="text-xs text-slate-500 mt-0.5 truncate">{contractorLabel}</div>
@@ -148,10 +164,100 @@ function LineItemRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
   );
 }
 
+// Parent category row with collapsible children
+function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
+  const [open, setOpen] = useState(false);
+  const rowColor = getRowColor(li);
+
+  return (
+    <>
+      {/* Parent header — clickable to expand */}
+      <div
+        className={`${rowColor} ${!isLast || open ? "border-b border-slate-100" : ""} cursor-pointer hover:bg-slate-50/80 transition-colors`}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <div className="grid grid-cols-[1fr_auto] gap-2 px-4 py-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <GitBranch className="w-3.5 h-3.5 text-primary/50 flex-shrink-0" />
+              <span className="font-bold text-slate-900 text-sm">{li.trade}</span>
+              <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">
+                {li.children.length} sub-item{li.children.length !== 1 ? "s" : ""}
+              </span>
+              {li.remaining < 0 && (
+                <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">Over budget</span>
+              )}
+            </div>
+            <div className="text-xs text-slate-400 mt-0.5 italic">Category rollup</div>
+          </div>
+          <div className="flex items-start gap-3 flex-shrink-0">
+            <div className="text-right text-xs text-slate-500">
+              <div className="font-semibold text-slate-800 text-sm">{fmt(li.totalDrawn)}</div>
+              <div>of {fmt(li.totalAuthorized)}</div>
+            </div>
+            {open ? (
+              <ChevronDown className="w-4 h-4 text-slate-400 mt-0.5" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-slate-400 mt-0.5" />
+            )}
+          </div>
+        </div>
+        <div className="px-4 pb-3">
+          <ProgressBar pct={li.percentDrawn} />
+        </div>
+        <div className="hidden sm:grid sm:grid-cols-4 gap-2 px-4 pb-3 text-xs text-slate-500">
+          <div>
+            <div className="uppercase tracking-wider text-slate-400 mb-0.5">Original</div>
+            <div className="font-semibold text-slate-700">{fmt(li.totalBudgeted)}</div>
+          </div>
+          <div>
+            <div className="uppercase tracking-wider text-slate-400 mb-0.5">COs</div>
+            <div className={`font-semibold ${li.approvedChangeOrderTotal > 0 ? "text-emerald-700" : "text-slate-400"}`}>
+              {li.approvedChangeOrderTotal > 0 ? `+${fmt(li.approvedChangeOrderTotal)}` : "—"}
+            </div>
+          </div>
+          <div>
+            <div className="uppercase tracking-wider text-slate-400 mb-0.5">Authorized</div>
+            <div className="font-semibold text-slate-700">{fmt(li.totalAuthorized)}</div>
+          </div>
+          <div>
+            <div className="uppercase tracking-wider text-slate-400 mb-0.5">Remaining</div>
+            <div className={`font-semibold ${li.remaining < 0 ? "text-red-600" : "text-slate-700"}`}>{fmt(li.remaining)}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Children */}
+      {open && li.children.map((child, i) => (
+        <LeafRow
+          key={child.id}
+          li={child}
+          isLast={i === li.children.length - 1 && isLast}
+          isChild
+        />
+      ))}
+    </>
+  );
+}
+
+// Dispatch to parent or leaf row
+function LineItemRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
+  if (li.isParent) {
+    return <ParentRow li={li} isLast={isLast} />;
+  }
+  return <LeafRow li={li} isLast={isLast} />;
+}
+
+// Count total items including children for display
+function countAll(items: BudgetLineItem[]): number {
+  return items.reduce((sum, li) => sum + 1 + (li.children?.length ?? 0), 0);
+}
+
 function JobCard({ job }: { job: BudgetJob }) {
   const [expanded, setExpanded] = useState(false);
   const { jobTotals } = job;
   const borderColor = getJobHeaderColor(jobTotals);
+  const totalCount = countAll(job.lineItems);
 
   return (
     <Card className={`border-slate-200 shadow-sm overflow-hidden ${borderColor}`}>
@@ -184,7 +290,7 @@ function JobCard({ job }: { job: BudgetJob }) {
             </span>
             <span className="text-xs text-slate-400">remaining</span>
             <span className="text-xs text-slate-400 mt-1">
-              {job.lineItems.length} line item{job.lineItems.length !== 1 ? "s" : ""}
+              {totalCount} line item{totalCount !== 1 ? "s" : ""}
             </span>
             {expanded ? (
               <ChevronUp className="w-4 h-4 text-slate-400 mt-1" />
@@ -194,27 +300,23 @@ function JobCard({ job }: { job: BudgetJob }) {
           </div>
         </button>
 
-        <AnimatePresence>
-          {expanded && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="overflow-hidden"
-            >
-              <div className="border-t border-slate-100">
-                {job.lineItems.length === 0 ? (
-                  <div className="px-5 py-6 text-sm text-slate-400 text-center">No line items on this job yet.</div>
-                ) : (
-                  job.lineItems.map((li, i) => (
-                    <LineItemRow key={li.id} li={li} isLast={i === job.lineItems.length - 1} />
-                  ))
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div
+          className={`grid overflow-hidden transition-[grid-template-rows] duration-200 ${
+            expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+          }`}
+        >
+          <div className="min-h-0">
+            <div className="border-t border-slate-100">
+              {job.lineItems.length === 0 ? (
+                <div className="px-5 py-6 text-sm text-slate-400 text-center">No line items on this job yet.</div>
+              ) : (
+                job.lineItems.map((li, i) => (
+                  <LineItemRow key={li.id} li={li} isLast={i === job.lineItems.length - 1} />
+                ))
+              )}
+            </div>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );
@@ -251,6 +353,70 @@ export default function BudgetTracker() {
         ) : (
           <>
             <PortfolioSummary totals={data.portfolioTotals} />
+
+            {/* SOW Gaps Alert Section */}
+            {(() => {
+              const allLeafItems = data.jobs.flatMap((j) =>
+                j.lineItems.flatMap((li) => (li.isParent ? li.children : [li]))
+              );
+              const sowGapItems = allLeafItems.filter((li) => li.wasMissingFromSow || li.postSowAddition);
+              if (sowGapItems.length === 0) return null;
+              return (
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mb-6"
+                >
+                  <Card className="border-amber-200 bg-amber-50/40 shadow-sm">
+                    <CardContent className="p-5">
+                      <div className="flex items-start justify-between gap-4 mb-4">
+                        <div className="flex items-center gap-3">
+                          <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
+                          <div>
+                            <h3 className="font-display font-bold text-amber-900 text-base">SOW Gaps Detected</h3>
+                            <p className="text-sm text-amber-700 mt-0.5">
+                              {sowGapItems.length} line item{sowGapItems.length !== 1 ? "s" : ""} were not in the original scope of work.
+                            </p>
+                          </div>
+                        </div>
+                        <Link href="/sow-report">
+                          <button className="text-xs font-semibold text-amber-800 underline hover:text-amber-900 flex-shrink-0">
+                            Full SOW Report →
+                          </button>
+                        </Link>
+                      </div>
+                      <div className="space-y-2">
+                        {sowGapItems.slice(0, 5).map((li) => {
+                          const job = data.jobs.find((j) => j.id === li.jobId);
+                          return (
+                            <div key={li.id} className="flex items-center justify-between text-sm bg-white/60 border border-amber-100 rounded-lg px-3 py-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-medium text-slate-800 truncate">{li.trade}</span>
+                                <span className="text-slate-400 hidden sm:inline">·</span>
+                                <span className="text-xs text-slate-500 hidden sm:inline truncate">{job?.address}</span>
+                              </div>
+                              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ml-2 ${
+                                li.wasMissingFromSow
+                                  ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                  : "bg-orange-100 text-orange-800 border border-orange-200"
+                              }`}>
+                                {li.wasMissingFromSow ? "Missing from SOW" : "Post-SOW Addition"}
+                              </span>
+                            </div>
+                          );
+                        })}
+                        {sowGapItems.length > 5 && (
+                          <p className="text-xs text-amber-700 text-center pt-1">
+                            +{sowGapItems.length - 5} more — <Link href="/sow-report"><span className="underline cursor-pointer">view all in SOW Report</span></Link>
+                          </p>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              );
+            })()}
+
             <div className="space-y-4">
               {data.jobs.map((job, i) => (
                 <motion.div

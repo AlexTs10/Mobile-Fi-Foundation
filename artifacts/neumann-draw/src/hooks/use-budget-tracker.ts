@@ -10,6 +10,7 @@ const getHeaders = () => {
 export interface BudgetLineItem {
   id: number;
   jobId: number;
+  parentLineItemId: number | null;
   trade: string;
   description: string;
   contractorName: string | null;
@@ -21,6 +22,10 @@ export interface BudgetLineItem {
   totalDrawn: number;
   remaining: number;
   percentDrawn: number;
+  isParent: boolean;
+  wasMissingFromSow: boolean | null;
+  postSowAddition: boolean | null;
+  children: BudgetLineItem[];
 }
 
 export interface BudgetTotals {

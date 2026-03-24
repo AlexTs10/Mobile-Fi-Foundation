@@ -24,6 +24,9 @@ import DrawRequestsPage from "@/pages/draw-requests";
 import ChangeOrdersList from "@/pages/change-orders";
 import ChangeOrderForm from "@/pages/change-order-form";
 import BudgetTracker from "@/pages/budget-tracker";
+import MissingLineItemRequest from "@/pages/missing-line-item-request";
+import MissingLineItemRequests from "@/pages/missing-line-item-requests";
+import SowReport from "@/pages/sow-report";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -48,12 +51,12 @@ const ProtectedRoute = ({ component: Component }: { component: React.ComponentTy
     );
   }
 
-  if (!user) return null; // Will redirect via useEffect
+  if (!user) return null;
 
   return <Component />;
 };
 
-// Contractor-only Route Wrapper — redirects non-contractors to /jobs
+// Contractor-only Route Wrapper
 const ContractorRoute = ({ component: Component }: { component: React.ComponentType }) => {
   const { user, isLoading } = useAuth();
   const [, setLocation] = useLocation();
@@ -82,7 +85,7 @@ const ContractorRoute = ({ component: Component }: { component: React.ComponentT
   return <Component />;
 };
 
-// Manager-only Route Wrapper (pm/ops/owner) — redirects contractors to /jobs
+// Manager-only Route Wrapper (pm/ops/owner)
 const ManagerRoute = ({ component: Component }: { component: React.ComponentType }) => {
   const { user, isLoading } = useAuth();
   const [, setLocation] = useLocation();
@@ -115,7 +118,6 @@ function Router() {
   const { user, isLoading } = useAuth();
   const [, setLocation] = useLocation();
 
-  // If user hits the login page while authenticated, push to dashboard
   useEffect(() => {
     if (!isLoading && user && window.location.pathname === "/") {
       setLocation("/dashboard");
@@ -127,7 +129,7 @@ function Router() {
       <Route path="/" component={Login} />
       <Route path="/register" component={ContractorRegister} />
       <Route path="/register/:token" component={ContractorRegister} />
-      
+
       {/* Protected Routes */}
       <Route path="/dashboard">{() => <ProtectedRoute component={Dashboard} />}</Route>
       <Route path="/jobs">{() => <ProtectedRoute component={JobsList} />}</Route>
@@ -144,6 +146,9 @@ function Router() {
       <Route path="/change-orders/new">{() => <ContractorRoute component={ChangeOrderForm} />}</Route>
       <Route path="/change-orders">{() => <ProtectedRoute component={ChangeOrdersList} />}</Route>
       <Route path="/budget-tracker">{() => <ManagerRoute component={BudgetTracker} />}</Route>
+      <Route path="/missing-line-item-request/new">{() => <ContractorRoute component={MissingLineItemRequest} />}</Route>
+      <Route path="/missing-line-item-requests">{() => <ManagerRoute component={MissingLineItemRequests} />}</Route>
+      <Route path="/sow-report">{() => <ManagerRoute component={SowReport} />}</Route>
 
       <Route component={NotFound} />
     </Switch>

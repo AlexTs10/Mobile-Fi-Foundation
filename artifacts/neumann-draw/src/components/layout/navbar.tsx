@@ -1,6 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, AlertTriangle, BarChart3 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
@@ -44,20 +44,21 @@ export function Navbar() {
               </Link>
 
               {isContractor && (
-                <Link href="/draw-requests">
-                  <Button variant={location.startsWith("/draw-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
-                    <ClipboardList className="w-4 h-4 mr-2" />
-                    My Requests
-                  </Button>
-                </Link>
+                <>
+                  <Link href="/draw-requests">
+                    <Button variant={location.startsWith("/draw-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <ClipboardList className="w-4 h-4 mr-2" />
+                      My Requests
+                    </Button>
+                  </Link>
+                  <Link href="/change-orders">
+                    <Button variant={location.startsWith("/change-orders") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <RefreshCw className="w-4 h-4 mr-2" />
+                      Change Orders
+                    </Button>
+                  </Link>
+                </>
               )}
-
-              <Link href="/change-orders">
-                <Button variant={location.startsWith("/change-orders") ? "secondary" : "ghost"} size="sm" className="font-medium">
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  Change Orders
-                </Button>
-              </Link>
 
               {isManager && (
                 <>
@@ -67,10 +68,28 @@ export function Navbar() {
                       Draw Requests
                     </Button>
                   </Link>
+                  <Link href="/change-orders">
+                    <Button variant={location.startsWith("/change-orders") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <RefreshCw className="w-4 h-4 mr-2" />
+                      Change Orders
+                    </Button>
+                  </Link>
+                  <Link href="/missing-line-item-requests">
+                    <Button variant={location.startsWith("/missing-line-item-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <AlertTriangle className="w-4 h-4 mr-2" />
+                      Missing Items
+                    </Button>
+                  </Link>
                   <Link href="/budget-tracker">
                     <Button variant={location.startsWith("/budget-tracker") ? "secondary" : "ghost"} size="sm" className="font-medium">
                       <TrendingUp className="w-4 h-4 mr-2" />
-                      Budget Tracker
+                      Budget
+                    </Button>
+                  </Link>
+                  <Link href="/sow-report">
+                    <Button variant={location.startsWith("/sow-report") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <BarChart3 className="w-4 h-4 mr-2" />
+                      SOW Report
                     </Button>
                   </Link>
                 </>

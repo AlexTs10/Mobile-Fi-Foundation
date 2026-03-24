@@ -5,13 +5,17 @@ import {
   useApproveChangeOrder,
   useRejectChangeOrder,
   useOverrideChangeOrder,
+  useCreateChangeOrder,
   type ChangeOrder,
 } from "@/hooks/use-change-orders";
 import { useAuth } from "@/hooks/use-auth";
+import { useJobs, useJob } from "@/hooks/use-jobs";
+import { useContractors } from "@/hooks/use-contractors";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
@@ -40,6 +44,8 @@ import {
   XCircle,
   RefreshCw,
   MessageSquare,
+  UserCog,
+  ShieldAlert,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
@@ -324,6 +330,189 @@ function OverrideModal({ co, onClose }: { co: ChangeOrder; onClose: () => void }
   );
 }
 
+// ─── Admin CO Modal (manager submits on behalf of contractor) ─────────────────
+function AdminCOModal({ onClose }: { onClose: () => void }) {
+  const { data: jobs } = useJobs();
+  const { data: contractors } = useContractors();
+  const { toast } = useToast();
+  const create = useCreateChangeOrder();
+
+  const [jobId, setJobId] = useState("");
+  const [contractorId, setContractorId] = useState("");
+  const [lineItemId, setLineItemId] = useState("");
+  const [trade, setTrade] = useState("");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [adminReason, setAdminReason] = useState("");
+
+  const { data: jobDetail } = useJob(jobId ? parseInt(jobId) : 0);
+
+  // Flatten all leaf line items assigned to selected contractor
+  const contractorLineItems = (() => {
+    if (!jobDetail || !contractorId) return [];
+    const cid = parseInt(contractorId);
+    const flatLeaves: { id: number; trade: string; description: string }[] = [];
+    for (const li of (jobDetail as { lineItems?: { id: number; trade: string; description: string; assignedToUserId: number | null; children?: { id: number; trade: string; description: string; assignedToUserId: number | null }[] }[] }).lineItems || []) {
+      if (li.children && li.children.length > 0) {
+        for (const child of li.children) {
+          if (child.assignedToUserId === cid) {
+            flatLeaves.push({ id: child.id, trade: child.trade, description: child.description });
+          }
+        }
+      } else if (li.assignedToUserId === cid) {
+        flatLeaves.push({ id: li.id, trade: li.trade, description: li.description });
+      }
+    }
+    return flatLeaves;
+  })();
+
+  const descLen = description.trim().length;
+  const reasonLen = adminReason.trim().length;
+  const canSubmit =
+    jobId && contractorId && lineItemId && trade && parseFloat(amount) > 0 &&
+    descLen >= 20 && reasonLen >= 20;
+
+  const handleSubmit = async () => {
+    try {
+      await create.mutateAsync({
+        jobId: parseInt(jobId),
+        lineItemId: parseInt(lineItemId),
+        trade: trade.trim(),
+        amountRequested: parseFloat(amount),
+        description: description.trim(),
+        submittedOnBehalfOfUserId: parseInt(contractorId),
+        adminReason: adminReason.trim(),
+      });
+      toast({ title: "Change order created on behalf of contractor" });
+      onClose();
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to create change order",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <UserCog className="w-5 h-5 text-purple-600" />
+            Add Change Order on Behalf of Contractor
+          </DialogTitle>
+          <DialogDescription>
+            This creates an admin-initiated change order. An internal reason is required and will be logged.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          <div className="space-y-1.5">
+            <Label>Job</Label>
+            <Select value={jobId} onValueChange={(v) => { setJobId(v); setContractorId(""); setLineItemId(""); }}>
+              <SelectTrigger><SelectValue placeholder="Select a job…" /></SelectTrigger>
+              <SelectContent>
+                {(jobs || []).map((j: { id: number; address: string }) => (
+                  <SelectItem key={j.id} value={j.id.toString()}>{j.address}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Contractor</Label>
+            <Select value={contractorId} onValueChange={(v) => { setContractorId(v); setLineItemId(""); }} disabled={!jobId}>
+              <SelectTrigger><SelectValue placeholder="Select a contractor…" /></SelectTrigger>
+              <SelectContent>
+                {(contractors || []).map((c: { id: number; name: string; companyName: string | null }) => (
+                  <SelectItem key={c.id} value={c.id.toString()}>
+                    {c.name}{c.companyName ? ` (${c.companyName})` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Line Item</Label>
+            <Select value={lineItemId} onValueChange={setLineItemId} disabled={!contractorId || contractorLineItems.length === 0}>
+              <SelectTrigger>
+                <SelectValue placeholder={contractorLineItems.length === 0 && contractorId ? "No line items assigned to this contractor" : "Select a line item…"} />
+              </SelectTrigger>
+              <SelectContent>
+                {contractorLineItems.map((li) => (
+                  <SelectItem key={li.id} value={li.id.toString()}>
+                    {li.trade} — {li.description.slice(0, 40)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Trade</Label>
+              <Input placeholder="e.g. Framing" value={trade} onChange={(e) => setTrade(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Amount ($)</Label>
+              <Input type="number" step="0.01" min="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label>Description <span className="text-destructive">*</span></Label>
+              <span className={`text-xs ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+                {descLen >= 20 ? "✓" : `${20 - descLen} more`}
+              </span>
+            </div>
+            <Textarea
+              placeholder="Describe the scope of work for this change order…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="min-h-[80px] resize-none"
+            />
+          </div>
+
+          <div className="space-y-1.5 border-t pt-4">
+            <div className="flex items-center gap-1.5 mb-1">
+              <ShieldAlert className="w-4 h-4 text-purple-500" />
+              <Label>Internal Reason <span className="text-destructive">*</span></Label>
+              <span className={`text-xs ml-auto ${reasonLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+                {reasonLen >= 20 ? "✓" : `${20 - reasonLen} more`}
+              </span>
+            </div>
+            <Textarea
+              placeholder="Explain why this CO is being added administratively rather than by the contractor…"
+              value={adminReason}
+              onChange={(e) => setAdminReason(e.target.value)}
+              className="min-h-[80px] resize-none"
+            />
+            <p className="text-xs text-slate-400">This reason is for internal records only and will not be visible to the contractor.</p>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={create.isPending}>Cancel</Button>
+          <Button
+            className="bg-purple-600 hover:bg-purple-700 text-white"
+            onClick={handleSubmit}
+            disabled={!canSubmit || create.isPending}
+          >
+            {create.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating…</>
+            ) : (
+              <><UserCog className="w-4 h-4 mr-2" /> Create Change Order</>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Change Order Row (expandable) ────────────────────────────────────────────
 function ChangeOrderRow({
   co,
@@ -415,6 +604,18 @@ function ChangeOrderRow({
                   </div>
                 )}
 
+                {/* Admin-initiated indicator */}
+                {co.adminInitiated && isPrivileged && (
+                  <div className="px-5 pb-4">
+                    <div className="flex items-center gap-2 p-2.5 bg-purple-50 border border-purple-100 rounded-lg">
+                      <UserCog className="w-4 h-4 text-purple-500 flex-shrink-0" />
+                      <span className="text-xs text-purple-700 font-medium">
+                        Admin-initiated on behalf of {co.contractorName}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {/* Actions */}
                 {(isPrivileged || isOwner) && (
                   <div className="px-5 pb-5 flex flex-wrap gap-2">
@@ -472,6 +673,7 @@ export default function ChangeOrdersList() {
   const { user } = useAuth();
   const { data: changeOrders, isLoading, error } = useChangeOrders();
   const [filter, setFilter] = useState<FilterTab>("pending");
+  const [adminCOOpen, setAdminCOOpen] = useState(false);
 
   const isContractor = user?.role === "contractor";
   const isPrivileged = user?.role === "pm" || user?.role === "ops" || user?.role === "owner";
@@ -490,7 +692,7 @@ export default function ChangeOrdersList() {
 
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {/* Header */}
-        <div className="flex items-start justify-between mb-8 gap-4">
+        <div className="flex items-start justify-between mb-8 gap-4 flex-wrap">
           <div>
             <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
               Change Orders
@@ -502,14 +704,26 @@ export default function ChangeOrdersList() {
             </p>
           </div>
 
-          {isContractor && (
-            <Link href="/change-orders/new">
-              <Button className="shadow-sm flex-shrink-0">
-                <Plus className="w-4 h-4 mr-2" />
-                Request Change Order
+          <div className="flex gap-2 flex-shrink-0 flex-wrap">
+            {isContractor && (
+              <Link href="/change-orders/new">
+                <Button className="shadow-sm">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Request Change Order
+                </Button>
+              </Link>
+            )}
+            {isPrivileged && (
+              <Button
+                variant="outline"
+                className="border-purple-200 text-purple-700 hover:bg-purple-50 shadow-sm"
+                onClick={() => setAdminCOOpen(true)}
+              >
+                <UserCog className="w-4 h-4 mr-2" />
+                Add CO for Contractor
               </Button>
-            </Link>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Filter Tabs — privileged only */}
@@ -579,6 +793,8 @@ export default function ChangeOrdersList() {
           </div>
         )}
       </main>
+
+      {adminCOOpen && <AdminCOModal onClose={() => setAdminCOOpen(false)} />}
     </div>
   );
 }

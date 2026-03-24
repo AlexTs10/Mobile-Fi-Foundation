@@ -4,11 +4,13 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCreateLineItem } from "@/hooks/use-line-items";
 import { useContractors } from "@/hooks/use-contractors";
-import { ArrowLeft, Loader2, Calculator } from "lucide-react";
+import { useJob } from "@/hooks/use-jobs";
+import { ArrowLeft, Loader2, Calculator, GitBranch, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function AddLineItem() {
@@ -16,7 +18,19 @@ export default function AddLineItem() {
   const jobId = parseInt(params?.id || "0");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  
+  const { data: job } = useJob(jobId);
+
+  // Read optional parentLineItemId and parentTrade from query string
+  const searchParams = new URLSearchParams(window.location.search);
+  const parentLineItemId = searchParams.get("parentLineItemId")
+    ? parseInt(searchParams.get("parentLineItemId")!)
+    : null;
+  const parentTrade = searchParams.get("parentTrade")
+    ? decodeURIComponent(searchParams.get("parentTrade")!)
+    : null;
+
+  const isSubItem = parentLineItemId !== null;
+
   const createLineItem = useCreateLineItem();
   const { data: contractors } = useContractors();
 
@@ -25,16 +39,23 @@ export default function AddLineItem() {
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState("lot");
   const [pricePerUnit, setPricePerUnit] = useState("");
-  
+  const [postSowReason, setPostSowReason] = useState("");
+
   const [assignMode, setAssignMode] = useState<"contractor" | "placeholder">("placeholder");
   const [assignedToUserId, setAssignedToUserId] = useState<string>("");
   const [placeholderName, setPlaceholderName] = useState("TBD");
 
   const total = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
 
+  // Detect post-SOW: adding a line item to an active or complete job
+  const jobStatus = (job as { status?: string } | undefined)?.status;
+  const isPostSow = jobStatus === "active" || jobStatus === "complete";
+  const reasonLen = postSowReason.trim().length;
+  const reasonValid = !isPostSow || reasonLen >= 20;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trade || !description || !quantity || !pricePerUnit) return;
+    if (!trade || !description || !quantity || !pricePerUnit || !reasonValid) return;
 
     createLineItem.mutate({
       id: jobId,
@@ -45,11 +66,13 @@ export default function AddLineItem() {
         unit,
         pricePerUnit: parseFloat(pricePerUnit),
         assignedToUserId: assignMode === "contractor" && assignedToUserId ? parseInt(assignedToUserId) : null,
-        placeholderName: assignMode === "placeholder" ? placeholderName : null
-      }
+        placeholderName: assignMode === "placeholder" ? placeholderName : null,
+        ...(parentLineItemId !== null ? { parentLineItemId } : {}),
+        ...(isPostSow ? { postSowReason: postSowReason.trim() } : {}),
+      } as Parameters<typeof createLineItem.mutate>[0]["data"]
     }, {
       onSuccess: () => {
-        toast({ title: "Line Item Added" });
+        toast({ title: isSubItem ? "Sub-item Added" : "Line Item Added" });
         setLocation(`/jobs/${jobId}`);
       },
       onError: (err) => {
@@ -68,21 +91,54 @@ export default function AddLineItem() {
           Back to Job
         </Link>
 
+        {/* Parent context banner */}
+        {isSubItem && parentTrade && (
+          <div className="mb-6 flex items-center gap-3 px-4 py-3 bg-primary/5 border border-primary/20 rounded-xl">
+            <GitBranch className="w-5 h-5 text-primary flex-shrink-0" />
+            <div>
+              <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-0.5">Adding sub-item under</div>
+              <div className="font-bold text-slate-900">{parentTrade}</div>
+            </div>
+          </div>
+        )}
+
+        {/* Post-SOW warning banner */}
+        {isPostSow && (
+          <div className="mb-6 flex items-start gap-3 px-4 py-4 bg-amber-50 border border-amber-300 rounded-xl">
+            <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <div className="text-sm font-bold text-amber-900 mb-1">Post-SOW Addition</div>
+              <p className="text-sm text-amber-800 leading-relaxed">
+                This job is <span className="font-semibold capitalize">{jobStatus}</span>. Adding a line item now constitutes a
+                post-SOW addition and will be flagged in the SOW Gap Report. A written reason is required.
+              </p>
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            
+
             {/* Form Fields */}
             <div className="lg:col-span-2 space-y-6">
               <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
                 <CardHeader className="bg-slate-50/50 border-b">
-                  <CardTitle className="text-xl font-display">Line Item Details</CardTitle>
+                  <CardTitle className="text-xl font-display">
+                    {isSubItem ? "Sub-item Details" : "Line Item Details"}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-6 space-y-6">
                   <div className="space-y-3">
                     <Label htmlFor="trade">Trade / Category</Label>
-                    <Input id="trade" placeholder="e.g. Framing, Electrical, Plumbing" value={trade} onChange={e => setTrade(e.target.value)} required />
+                    <Input
+                      id="trade"
+                      placeholder={isSubItem ? "e.g. Hardwood Flooring, Carpet" : "e.g. Framing, Electrical, Plumbing"}
+                      value={trade}
+                      onChange={e => setTrade(e.target.value)}
+                      required
+                    />
                   </div>
-                  
+
                   <div className="space-y-3">
                     <Label htmlFor="description">Scope Description</Label>
                     <Input id="description" placeholder="Brief description of work" value={description} onChange={e => setDescription(e.target.value)} required />
@@ -105,20 +161,51 @@ export default function AddLineItem() {
                 </CardContent>
               </Card>
 
+              {/* Post-SOW Reason Card */}
+              {isPostSow && (
+                <Card className="border-amber-200 bg-amber-50/30 shadow-lg shadow-slate-200/40">
+                  <CardHeader className="bg-amber-50/50 border-b border-amber-100">
+                    <CardTitle className="text-xl font-display flex items-center gap-2 text-amber-900">
+                      <AlertTriangle className="w-5 h-5 text-amber-600" />
+                      Post-SOW Reason Required
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-6">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="postSowReason">
+                          Reason for adding to active job <span className="text-destructive">*</span>
+                        </Label>
+                        <span className={`text-xs ${reasonLen >= 20 ? "text-green-600" : "text-amber-600"}`}>
+                          {reasonLen >= 20 ? "✓ Minimum met" : `${20 - reasonLen} more chars needed`}
+                        </span>
+                      </div>
+                      <Textarea
+                        id="postSowReason"
+                        placeholder="Explain why this line item wasn't in the original scope of work, and why it's being added now…"
+                        value={postSowReason}
+                        onChange={(e) => setPostSowReason(e.target.value)}
+                        className="min-h-[100px] resize-none border-amber-200 focus:border-amber-400"
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
               <Card className="border-slate-200 shadow-lg shadow-slate-200/40">
                 <CardHeader className="bg-slate-50/50 border-b">
                   <CardTitle className="text-xl font-display">Assignment</CardTitle>
                 </CardHeader>
                 <CardContent className="pt-6 space-y-6">
                   <div className="flex p-1 bg-slate-100 rounded-lg">
-                    <button 
+                    <button
                       type="button"
                       className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'placeholder' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
                       onClick={() => setAssignMode('placeholder')}
                     >
                       Placeholder
                     </button>
-                    <button 
+                    <button
                       type="button"
                       className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${assignMode === 'contractor' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
                       onClick={() => setAssignMode('contractor')}
@@ -144,8 +231,8 @@ export default function AddLineItem() {
                   ) : (
                     <div className="space-y-3">
                       <Label>Placeholder Name</Label>
-                      <Input 
-                        placeholder="e.g., TBD Plumber" 
+                      <Input
+                        placeholder="e.g., TBD Plumber"
                         value={placeholderName}
                         onChange={e => setPlaceholderName(e.target.value)}
                       />
@@ -180,16 +267,16 @@ export default function AddLineItem() {
                   </div>
 
                   <div className="mt-8 space-y-3">
-                    <Button 
-                      type="submit" 
+                    <Button
+                      type="submit"
                       className="w-full h-12 text-base shadow-lg"
                       disabled={createLineItem.isPending}
                     >
-                      {createLineItem.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Save Line Item"}
+                      {createLineItem.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : isSubItem ? "Save Sub-item" : "Save Line Item"}
                     </Button>
-                    <Button 
-                      type="button" 
-                      variant="outline" 
+                    <Button
+                      type="button"
+                      variant="outline"
                       className="w-full h-12 bg-white"
                       onClick={() => setLocation(`/jobs/${jobId}`)}
                     >
