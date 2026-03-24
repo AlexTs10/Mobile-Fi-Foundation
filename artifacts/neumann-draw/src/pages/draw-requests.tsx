@@ -18,6 +18,7 @@ import {
   useRejectMissingLineItemRequest,
   type MissingLineItemRequest,
 } from "@/hooks/use-missing-line-item-requests";
+import { usePublicParentLineItems } from "@/hooks/use-vendor-payments";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Badge } from "@/components/ui/badge";
@@ -670,6 +671,14 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
   const [quantity, setQuantity] = useState("1");
   const [pricePerUnit, setPricePerUnit] = useState(req.quotedAmount);
   const [rejectReason, setRejectReason] = useState("");
+
+  // Parent trade group selection
+  const [selectedParentId, setSelectedParentId] = useState<string>(""); // "new" | "<id>"
+  const [newParentTrade, setNewParentTrade] = useState("");
+  const { data: parentItems, isLoading: parentsLoading } = usePublicParentLineItems(
+    approveOpen ? req.jobId : null
+  );
+
   const approveMut = useApproveMissingLineItemRequest();
   const rejectMut = useRejectMissingLineItemRequest();
 
@@ -678,16 +687,24 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
   const lineTotal = (qty * ppu).toFixed(2);
   const adjustedNum = parseFloat(pmAdjustedAmount) || 0;
   const adjustedDiff = adjustedNum - parseFloat(req.quotedAmount);
-  const canApprove = unit.trim() && qty > 0 && ppu > 0;
+
+  const parentChosen = selectedParentId === "new" ? newParentTrade.trim().length > 0 : selectedParentId !== "";
+  const canApprove = unit.trim() && qty > 0 && ppu > 0 && parentChosen;
 
   const handleApprove = async () => {
     try {
+      const parentPayload =
+        selectedParentId === "new"
+          ? { newParentTrade: newParentTrade.trim() }
+          : { parentLineItemId: parseInt(selectedParentId) };
+
       await approveMut.mutateAsync({
         id: req.id,
         pmAdjustedAmount: adjustedNum !== parseFloat(req.quotedAmount) ? adjustedNum : undefined,
         unit: unit.trim(),
         quantity: qty,
         pricePerUnit: ppu,
+        ...parentPayload,
       });
       toast({ title: "Request approved", description: "Line item added to the job." });
       setApproveOpen(false);
@@ -811,35 +828,74 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle>Approve Missing Line Item</DialogTitle>
-              <DialogDescription>Approving will create a new line item on this job tagged as missing from SOW.</DialogDescription>
+              <DialogDescription>The approved item will be added as a child of an existing trade group.</DialogDescription>
             </DialogHeader>
             <div className="py-2 space-y-4">
+              {/* Request summary */}
               <div className="bg-slate-50 rounded-lg p-4 text-sm space-y-2 border border-slate-100">
                 <div className="flex justify-between"><span className="text-slate-500">Job</span><span className="font-medium text-right max-w-[60%]">{req.jobAddress}</span></div>
                 <div className="flex justify-between"><span className="text-slate-500">Contractor</span><span className="font-medium">{req.contractorName}</span></div>
                 <div className="flex justify-between"><span className="text-slate-500">Trade</span><span className="font-medium">{req.trade}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Quoted amount</span><span className="font-bold text-primary">{formatMoney(req.quotedAmount)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Quoted</span><span className="font-bold text-primary">{formatMoney(req.quotedAmount)}</span></div>
               </div>
-              <div className="space-y-2">
-                <Label>PM-Adjusted Amount <span className="text-slate-400 font-normal">(optional)</span></Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">$</span>
-                  <Input type="number" step="0.01" min="0.01" value={pmAdjustedAmount} onChange={(e) => setPmAdjustedAmount(e.target.value)} className="pl-7" />
+
+              {/* Step 1 — Parent trade group */}
+              <div className="border-t pt-4 space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Step 1 — Assign to Trade Group</p>
+                <div className="space-y-1.5">
+                  <Label>Existing trade group <span className="text-destructive">*</span></Label>
+                  {parentsLoading ? (
+                    <div className="flex items-center gap-2 text-sm text-slate-500 h-10"><Loader2 className="w-4 h-4 animate-spin" /> Loading trade groups…</div>
+                  ) : (
+                    <Select value={selectedParentId} onValueChange={setSelectedParentId}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select a trade group…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(parentItems ?? []).map((p) => (
+                          <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>
+                        ))}
+                        <SelectItem value="new">+ Create new trade group</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
-                {adjustedDiff !== 0 && (
-                  <p className={`text-xs ${adjustedDiff > 0 ? "text-green-600" : "text-red-600"}`}>
-                    {adjustedDiff > 0 ? "+" : ""}{formatMoney(adjustedDiff)} from contractor's quote
-                  </p>
+                {selectedParentId === "new" && (
+                  <div className="space-y-1.5">
+                    <Label>New trade group name <span className="text-destructive">*</span></Label>
+                    <Input
+                      placeholder="e.g. Electrical, Plumbing…"
+                      value={newParentTrade}
+                      onChange={(e) => setNewParentTrade(e.target.value)}
+                    />
+                  </div>
                 )}
               </div>
-              <div className="border-t pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Line Item Pricing</p>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="space-y-1.5"><Label className="text-xs">Qty</Label><Input type="number" step="any" min="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
-                  <div className="space-y-1.5"><Label className="text-xs">Unit</Label><Input placeholder="lot, sqft…" value={unit} onChange={(e) => setUnit(e.target.value)} /></div>
-                  <div className="space-y-1.5"><Label className="text-xs">Price/Unit</Label><Input type="number" step="0.01" min="0.01" value={pricePerUnit} onChange={(e) => setPricePerUnit(e.target.value)} /></div>
+
+              {/* Step 2 — PM amount + pricing */}
+              <div className="border-t pt-4 space-y-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Step 2 — Line Item Details</p>
+                <div className="space-y-2">
+                  <Label>PM-Adjusted Amount <span className="text-slate-400 font-normal">(optional)</span></Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">$</span>
+                    <Input type="number" step="0.01" min="0.01" value={pmAdjustedAmount} onChange={(e) => setPmAdjustedAmount(e.target.value)} className="pl-7" />
+                  </div>
+                  {adjustedDiff !== 0 && (
+                    <p className={`text-xs ${adjustedDiff > 0 ? "text-green-600" : "text-red-600"}`}>
+                      {adjustedDiff > 0 ? "+" : ""}{formatMoney(adjustedDiff)} from contractor's quote
+                    </p>
+                  )}
                 </div>
-                <p className="text-xs text-slate-500 mt-2">Line total: <strong>{formatMoney(lineTotal)}</strong></p>
+                <div className="space-y-1.5">
+                  <p className="text-xs text-slate-500 mb-2">Pricing breakdown</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1.5"><Label className="text-xs">Qty</Label><Input type="number" step="any" min="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label className="text-xs">Unit</Label><Input placeholder="lot, sqft…" value={unit} onChange={(e) => setUnit(e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label className="text-xs">Price/Unit</Label><Input type="number" step="0.01" min="0.01" value={pricePerUnit} onChange={(e) => setPricePerUnit(e.target.value)} /></div>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-2">Line total: <strong>{formatMoney(lineTotal)}</strong></p>
+                </div>
               </div>
             </div>
             <DialogFooter>

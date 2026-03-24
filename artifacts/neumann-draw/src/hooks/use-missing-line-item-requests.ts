@@ -68,6 +68,8 @@ export function useApproveMissingLineItemRequest() {
       unit: string;
       quantity: number;
       pricePerUnit: number;
+      parentLineItemId?: number;
+      newParentTrade?: string;
     }) => {
       const { id, ...rest } = body;
       const res = await fetch(`${BASE}/api/missing-line-item-requests/${id}/approve`, {

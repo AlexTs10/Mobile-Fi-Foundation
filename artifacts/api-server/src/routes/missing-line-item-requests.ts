@@ -154,7 +154,7 @@ router.patch(
     const id = parseInt(req.params.id);
     if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
     const user = req.user!;
-    const { pmAdjustedAmount, unit, quantity, pricePerUnit } = req.body;
+    const { pmAdjustedAmount, unit, quantity, pricePerUnit, parentLineItemId, newParentTrade } = req.body;
 
     const [mlir] = await db
       .select()
@@ -177,6 +177,11 @@ router.patch(
       return;
     }
 
+    if (!parentLineItemId && !newParentTrade) {
+      res.status(400).json({ error: "You must select an existing trade group or provide a new trade group name" });
+      return;
+    }
+
     const approvedAmount = pmAdjustedAmount
       ? parseFloat(String(pmAdjustedAmount))
       : parseFloat(mlir.quotedAmount);
@@ -186,10 +191,49 @@ router.patch(
     const total = (qty * ppu).toFixed(2);
 
     const result = await db.transaction(async (tx) => {
+      let resolvedParentId: number;
+
+      if (parentLineItemId) {
+        const parsedParentId = parseInt(String(parentLineItemId));
+        if (isNaN(parsedParentId)) {
+          throw new Error("Invalid parentLineItemId");
+        }
+        // Validate the parent belongs to this job and is itself a root item
+        const [parent] = await tx
+          .select()
+          .from(lineItemsTable)
+          .where(and(eq(lineItemsTable.id, parsedParentId), eq(lineItemsTable.jobId, mlir.jobId)))
+          .limit(1);
+        if (!parent) {
+          throw new Error("Selected trade group not found on this job");
+        }
+        resolvedParentId = parsedParentId;
+      } else {
+        // Create a new parent trade group with zero budget (category bucket)
+        const tradeName = String(newParentTrade).trim();
+        if (!tradeName) throw new Error("New trade group name cannot be empty");
+        const [newParent] = await tx
+          .insert(lineItemsTable)
+          .values({
+            jobId: mlir.jobId,
+            parentLineItemId: null,
+            trade: tradeName,
+            description: tradeName,
+            quantity: "1",
+            unit: "ls",
+            pricePerUnit: "0",
+            totalBudgeted: "0",
+            addedByUserId: user.id,
+          })
+          .returning();
+        resolvedParentId = newParent.id;
+      }
+
       const [lineItem] = await tx
         .insert(lineItemsTable)
         .values({
           jobId: mlir.jobId,
+          parentLineItemId: resolvedParentId,
           trade: mlir.trade,
           description: mlir.description,
           quantity: qty.toString(),
