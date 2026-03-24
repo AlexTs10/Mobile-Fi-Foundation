@@ -1349,7 +1349,6 @@ function VendorListSection() {
 }
 
 // ─── Vendor Payments Section (embedded in payment requests page) ───────────────
-type VendorSubTab = "requests" | "vendors";
 type VendorFilterStatus = "pending" | "approved" | "rejected" | "all";
 const VENDOR_FILTER_TABS: { key: VendorFilterStatus; label: string }[] = [
   { key: "pending", label: "Pending" },
@@ -1467,7 +1466,6 @@ function GuestLinkModal({ open, onClose }: { open: boolean; onClose: () => void 
 }
 
 function VendorPaymentsSection() {
-  const [subTab, setSubTab] = useState<VendorSubTab>("requests");
   const [filter, setFilter] = useState<VendorFilterStatus>("pending");
   const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
   const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
@@ -1477,61 +1475,42 @@ function VendorPaymentsSection() {
 
   return (
     <>
-      {/* Sub-tabs: Requests / Vendors */}
-      <div className="flex gap-1 mb-6 border-b border-slate-200">
-        {(["requests", "vendors"] as VendorSubTab[]).map((t) => (
-          <button key={t} onClick={() => setSubTab(t)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px capitalize ${subTab === t ? "border-primary text-primary" : "border-transparent text-slate-500 hover:text-slate-700"}`}>
-            {t}
-            {t === "requests" && pendingCount > 0 && subTab !== "requests" && (
-              <span className="ml-2 bg-yellow-100 text-yellow-800 text-xs font-semibold px-1.5 py-0.5 rounded-full">{pendingCount}</span>
+      <div className="flex justify-end mb-4">
+        <Button
+          variant="outline"
+          className="flex items-center gap-2"
+          onClick={() => setGuestLinkOpen(true)}
+        >
+          <Link2 className="h-4 w-4" />
+          Get Guest Request Link
+        </Button>
+      </div>
+      {/* Status filter pills */}
+      <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
+        {VENDOR_FILTER_TABS.map(({ key, label }) => (
+          <button key={key} onClick={() => setFilter(key)}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${filter === key ? "bg-primary text-primary-foreground" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}>
+            {label}
+            {key === "pending" && pendingCount > 0 && (
+              <span className="ml-1.5 bg-yellow-500 text-white text-xs px-1.5 py-0.5 rounded-full">{pendingCount}</span>
             )}
           </button>
         ))}
       </div>
 
-      {subTab === "vendors" ? (
-        <VendorListSection />
+      {isLoading ? (
+        <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : !requests || requests.length === 0 ? (
+        <div className="text-center py-16 text-slate-500">
+          <Store className="h-10 w-10 mx-auto mb-3 text-slate-300" />
+          <p className="font-medium">{filter === "pending" ? "No pending guest requests" : `No ${filter} guest requests`}</p>
+        </div>
       ) : (
-        <>
-          <div className="flex justify-end mb-4">
-            <Button
-              variant="outline"
-              className="flex items-center gap-2"
-              onClick={() => setGuestLinkOpen(true)}
-            >
-              <Link2 className="h-4 w-4" />
-              Get Guest Request Link
-            </Button>
-          </div>
-          {/* Status filter pills */}
-          <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
-            {VENDOR_FILTER_TABS.map(({ key, label }) => (
-              <button key={key} onClick={() => setFilter(key)}
-                className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${filter === key ? "bg-primary text-primary-foreground" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}>
-                {label}
-                {key === "pending" && pendingCount > 0 && (
-                  <span className="ml-1.5 bg-yellow-500 text-white text-xs px-1.5 py-0.5 rounded-full">{pendingCount}</span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {isLoading ? (
-            <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-          ) : !requests || requests.length === 0 ? (
-            <div className="text-center py-16 text-slate-500">
-              <Store className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-              <p className="font-medium">{filter === "pending" ? "No pending guest requests" : `No ${filter} guest requests`}</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {requests.map((vpr) => (
-                <VendorRequestCard key={vpr.id} vpr={vpr} onApprove={() => setApprovingVpr(vpr)} onReject={() => setRejectingVpr(vpr)} />
-              ))}
-            </div>
-          )}
-        </>
+        <div className="space-y-3">
+          {requests.map((vpr) => (
+            <VendorRequestCard key={vpr.id} vpr={vpr} onApprove={() => setApprovingVpr(vpr)} onReject={() => setRejectingVpr(vpr)} />
+          ))}
+        </div>
       )}
 
       {approvingVpr && <VendorApproveModal vpr={approvingVpr} onClose={() => setApprovingVpr(null)} />}
