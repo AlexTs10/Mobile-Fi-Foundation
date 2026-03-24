@@ -389,7 +389,7 @@ router.patch(
     } else {
       // Create new post-SOW line item
       priceComparison = "missing";
-      const { trade, description, quantity, unit, price_per_unit, parent_line_item_id } = new_line_item ?? {};
+      const { trade, description, quantity, unit, price_per_unit, parent_line_item_id, new_parent_trade } = new_line_item ?? {};
 
       if (!trade || !description || quantity == null || !unit || price_per_unit == null) {
         res.status(400).json({
@@ -408,11 +408,34 @@ router.patch(
 
       const total = (qty * ppu).toFixed(2);
 
+      // If a new parent trade group is requested, create it first
+      let resolvedParentId: number | null = parent_line_item_id ? parseInt(String(parent_line_item_id)) : null;
+      if (new_parent_trade && String(new_parent_trade).trim()) {
+        const [newParent] = await db
+          .insert(lineItemsTable)
+          .values({
+            jobId: resolvedJobId,
+            parentLineItemId: null,
+            trade: String(new_parent_trade).trim(),
+            description: String(new_parent_trade).trim(),
+            quantity: "1",
+            unit: "ls",
+            pricePerUnit: "0.00",
+            totalBudgeted: "0.00",
+            wasMissingFromSow: true,
+            postSowAddition: true,
+            postSowReason: "New trade group created from vendor payment request approval",
+            addedByUserId: user.id,
+          })
+          .returning();
+        resolvedParentId = newParent.id;
+      }
+
       const [newLi] = await db
         .insert(lineItemsTable)
         .values({
           jobId: resolvedJobId,
-          parentLineItemId: parent_line_item_id ? parseInt(String(parent_line_item_id)) : null,
+          parentLineItemId: resolvedParentId,
           trade: trade.trim(),
           description: description.trim(),
           quantity: qty.toString(),

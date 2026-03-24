@@ -1311,6 +1311,8 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
   const [parentId, setParentId] = useState<number | null>(null);
   const [childId, setChildId] = useState<string>("");
   const [newLi, setNewLi] = useState<NewLineItemForm>({ trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
+  const [isCreatingNewTrade, setIsCreatingNewTrade] = useState(false);
+  const [newTradeName, setNewTradeName] = useState("");
   const [stepError, setStepError] = useState("");
   const { data: allJobs } = useJobs();
   const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(matchedJobId);
@@ -1319,11 +1321,12 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
   const { data: lineItemBudget } = useLineItemBudget(selectedLineItemId);
   const approve = useApproveVendorPaymentRequest();
   const { toast } = useToast();
-  const isCreateNew = childId === "__new__";
+  const isCreateNew = childId === "__new__" || isCreatingNewTrade;
   const selectedChild = children?.find((c) => String(c.id) === childId);
   const selectedParent = parents?.find((p) => p.id === parentId);
   const newLiTotal = newLi.quantity && newLi.pricePerUnit ? parseFloat(newLi.quantity) * parseFloat(newLi.pricePerUnit) : null;
   const amountRequested = parseFloat(vpr.amountRequested);
+  const matchedJobAddress = allJobs?.find((j) => j.id === matchedJobId)?.address ?? vpr.jobAddress;
 
   const priceComparison: PriceComparison | null = isCreateNew
     ? "missing"
@@ -1332,11 +1335,17 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
     : null;
 
   function validateStep2() {
-    if (!parentId) { setStepError("Please select a trade group"); return false; }
-    if (!childId) { setStepError("Please select a line item"); return false; }
-    if (isCreateNew) {
-      if (!newLi.trade.trim() || !newLi.description.trim() || !newLi.quantity || !newLi.unit.trim() || !newLi.pricePerUnit) { setStepError("Please fill out all new line item fields"); return false; }
+    if (isCreatingNewTrade) {
+      if (!newTradeName.trim()) { setStepError("Please enter a trade group name"); return false; }
+      if (!newLi.description.trim() || !newLi.quantity || !newLi.unit.trim() || !newLi.pricePerUnit) { setStepError("Please fill out all line item fields"); return false; }
       if (isNaN(parseFloat(newLi.quantity)) || parseFloat(newLi.quantity) <= 0 || isNaN(parseFloat(newLi.pricePerUnit)) || parseFloat(newLi.pricePerUnit) <= 0) { setStepError("Quantity and price must be positive numbers"); return false; }
+    } else {
+      if (!parentId) { setStepError("Please select a trade group"); return false; }
+      if (!childId) { setStepError("Please select a line item"); return false; }
+      if (childId === "__new__") {
+        if (!newLi.description.trim() || !newLi.quantity || !newLi.unit.trim() || !newLi.pricePerUnit) { setStepError("Please fill out all line item fields"); return false; }
+        if (isNaN(parseFloat(newLi.quantity)) || parseFloat(newLi.quantity) <= 0 || isNaN(parseFloat(newLi.pricePerUnit)) || parseFloat(newLi.pricePerUnit) <= 0) { setStepError("Quantity and price must be positive numbers"); return false; }
+      }
     }
     setStepError(""); return true;
   }
@@ -1344,8 +1353,10 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
   async function handleConfirmApprove() {
     setStepError("");
     try {
-      if (isCreateNew) {
-        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: newLi.trade.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+      if (isCreatingNewTrade) {
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, new_line_item: { new_parent_trade: newTradeName.trim(), trade: newTradeName.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+      } else if (childId === "__new__") {
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: selectedParent?.trade ?? "", description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
       } else {
         await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, line_item_id: parseInt(childId) });
       }
@@ -1413,19 +1424,77 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
 
         {step === 2 && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">Assign this {formatMoney(vpr.amountRequested)} payment to a budget line item on <strong>{allJobs?.find((j) => j.id === matchedJobId)?.address ?? vpr.jobAddress}</strong>.</p>
+            {/* Request context — always visible */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-sm font-semibold text-slate-800">{vpr.vendorName}</span>
+                  {vpr.vendorCompany && <span className="text-xs text-slate-500 ml-1.5">· {vpr.vendorCompany}</span>}
+                </div>
+                <span className="shrink-0 text-sm font-bold text-emerald-700">{formatMoney(vpr.amountRequested)}</span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">{vpr.description}</p>
+              {vpr.jobAddress && (
+                <p className="text-xs text-slate-400 italic">Indicated: {vpr.jobAddress}</p>
+              )}
+            </div>
+
+            <p className="text-xs text-slate-500">Assigning to <strong className="text-slate-700">{matchedJobAddress}</strong></p>
+
+            {/* Trade group — dropdown or new-trade text input */}
             <div>
               <Label className="text-sm font-medium">Trade group</Label>
-              <Select value={parentId ? String(parentId) : ""} onValueChange={(v) => { setParentId(Number(v)); setChildId(""); }}>
-                <SelectTrigger className="mt-1 h-11"><SelectValue placeholder={parentsLoading ? "Loading…" : "Select trade group"} /></SelectTrigger>
-                <SelectContent>{parents?.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>)}</SelectContent>
-              </Select>
+              {isCreatingNewTrade ? (
+                <div className="mt-1 space-y-1.5">
+                  <Input
+                    autoFocus
+                    value={newTradeName}
+                    onChange={(e) => setNewTradeName(e.target.value)}
+                    placeholder="e.g. Specialty Flooring"
+                    className="h-11 text-sm"
+                  />
+                  <button
+                    type="button"
+                    className="text-xs text-primary underline"
+                    onClick={() => { setIsCreatingNewTrade(false); setNewTradeName(""); setNewLi({ trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" }); }}
+                  >
+                    ← Select existing trade group instead
+                  </button>
+                </div>
+              ) : (
+                <Select
+                  value={parentId ? String(parentId) : ""}
+                  onValueChange={(v) => {
+                    if (v === "__new_trade__") {
+                      setIsCreatingNewTrade(true);
+                      setParentId(null);
+                      setChildId("");
+                      setNewLi({ trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
+                    } else {
+                      setParentId(Number(v));
+                      setChildId("");
+                    }
+                  }}
+                >
+                  <SelectTrigger className="mt-1 h-11">
+                    <SelectValue placeholder={parentsLoading ? "Loading…" : "Select trade group"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {parents?.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>)}
+                    <SelectItem value="__new_trade__" className="text-primary font-medium">+ Create new trade group</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
             </div>
-            {parentId && (
+
+            {/* Line item — only shown when existing trade group selected */}
+            {!isCreatingNewTrade && parentId && (
               <div>
                 <Label className="text-sm font-medium">Line item</Label>
                 <Select value={childId} onValueChange={setChildId}>
-                  <SelectTrigger className="mt-1 h-11"><SelectValue placeholder={childrenLoading ? "Loading…" : "Select line item"} /></SelectTrigger>
+                  <SelectTrigger className="mt-1 h-11">
+                    <SelectValue placeholder={childrenLoading ? "Loading…" : "Select line item"} />
+                  </SelectTrigger>
                   <SelectContent>
                     {children?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.description}</SelectItem>)}
                     <SelectItem value="__new__">Not on SOW — add as missing line item</SelectItem>
@@ -1434,31 +1503,45 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
               </div>
             )}
 
-            {/* Price comparison badge (inline) */}
+            {/* Price comparison badge (only when existing line item selected) */}
             <AnimatePresence>
-              {childId && priceComparison && (
+              {!isCreatingNewTrade && childId && childId !== "__new__" && priceComparison && (
                 <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
                   <PriceComparisonBadge comparison={priceComparison} amount={amountRequested} totalAuthorized={lineItemBudget?.totalAuthorized ?? 0} />
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* New line item fields */}
+            {/* New line item fields — no "Trade name" field (parent already determined above) */}
             <AnimatePresence>
-              {isCreateNew && (
+              {(isCreatingNewTrade || childId === "__new__") && (
                 <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden space-y-3 border border-blue-200 bg-blue-50 rounded-xl p-4">
-                  <p className="text-xs font-semibold text-blue-800">Fill in the new line item details</p>
+                  <p className="text-xs font-semibold text-blue-800">New line item details</p>
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="col-span-2"><Label className="text-xs font-medium">Trade name</Label><Input value={newLi.trade} onChange={(e) => setNewLi({ ...newLi, trade: e.target.value })} placeholder="e.g. Electrical" className="mt-1 h-10 text-sm" /></div>
-                    <div className="col-span-2"><Label className="text-xs font-medium">Description</Label><Input value={newLi.description} onChange={(e) => setNewLi({ ...newLi, description: e.target.value })} placeholder="e.g. Panel upgrade" className="mt-1 h-10 text-sm" /></div>
-                    <div><Label className="text-xs font-medium">Quantity</Label><Input type="number" min="0.01" step="any" value={newLi.quantity} onChange={(e) => setNewLi({ ...newLi, quantity: e.target.value })} placeholder="1" className="mt-1 h-10 text-sm" /></div>
-                    <div><Label className="text-xs font-medium">Unit</Label><Input value={newLi.unit} onChange={(e) => setNewLi({ ...newLi, unit: e.target.value })} placeholder="ls / ea / hr" className="mt-1 h-10 text-sm" /></div>
-                    <div className="col-span-2"><Label className="text-xs font-medium">Price per unit ($)</Label><Input type="number" min="0.01" step="0.01" value={newLi.pricePerUnit} onChange={(e) => setNewLi({ ...newLi, pricePerUnit: e.target.value })} placeholder="0.00" className="mt-1 h-10 text-sm" /></div>
-                    {newLiTotal !== null && !isNaN(newLiTotal) && <div className="col-span-2 text-sm font-semibold text-slate-700">Total budgeted: {formatMoney(newLiTotal)}</div>}
+                    <div className="col-span-2">
+                      <Label className="text-xs font-medium">Description</Label>
+                      <Input value={newLi.description} onChange={(e) => setNewLi({ ...newLi, description: e.target.value })} placeholder="e.g. Install crown molding" className="mt-1 h-10 text-sm" />
+                    </div>
+                    <div>
+                      <Label className="text-xs font-medium">Quantity</Label>
+                      <Input type="number" min="0.01" step="any" value={newLi.quantity} onChange={(e) => setNewLi({ ...newLi, quantity: e.target.value })} placeholder="1" className="mt-1 h-10 text-sm" />
+                    </div>
+                    <div>
+                      <Label className="text-xs font-medium">Unit</Label>
+                      <Input value={newLi.unit} onChange={(e) => setNewLi({ ...newLi, unit: e.target.value })} placeholder="ls / ea / hr" className="mt-1 h-10 text-sm" />
+                    </div>
+                    <div className="col-span-2">
+                      <Label className="text-xs font-medium">Price per unit ($)</Label>
+                      <Input type="number" min="0.01" step="0.01" value={newLi.pricePerUnit} onChange={(e) => setNewLi({ ...newLi, pricePerUnit: e.target.value })} placeholder="0.00" className="mt-1 h-10 text-sm" />
+                    </div>
+                    {newLiTotal !== null && !isNaN(newLiTotal) && (
+                      <div className="col-span-2 text-sm font-semibold text-slate-700">Total budgeted: {formatMoney(newLiTotal)}</div>
+                    )}
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
+
             {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={() => { setStepError(""); setStep(1); }}>← Back</Button>
@@ -1472,8 +1555,10 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
             <div className="bg-slate-50 rounded-xl p-4 space-y-2">
               <DetailRow label="Contractor" value={vpr.vendorName} />
               <DetailRow label="Amount" value={formatMoney(vpr.amountRequested)} />
-              {isCreateNew
-                ? (<><DetailRow label="Action" value="Create new post-SOW line item" /><DetailRow label="Trade" value={newLi.trade} /><DetailRow label="Description" value={newLi.description} /><DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
+              {isCreatingNewTrade
+                ? (<><DetailRow label="Action" value="Create new trade group + line item" /><DetailRow label="Trade group" value={newTradeName} /><DetailRow label="Description" value={newLi.description} /><DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
+                : childId === "__new__"
+                ? (<><DetailRow label="Action" value="Add line item to existing trade group" /><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Description" value={newLi.description} /><DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
                 : (<><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line item" value={selectedChild?.description ?? "—"} /></>)}
             </div>
             {/* Color-coded price comparison result */}

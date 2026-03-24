@@ -237,6 +237,7 @@ export function useApproveVendorPaymentRequest() {
       line_item_id?: number;
       new_line_item?: {
         parent_line_item_id?: number;
+        new_parent_trade?: string;
         trade: string;
         description: string;
         quantity: number;
