@@ -50,8 +50,8 @@ export function Navbar() {
 
               {isContractor && (
                 <>
-                  <Link href="/contractor-portal">
-                    <Button variant={location.startsWith("/contractor-portal") ? "secondary" : "default"} size="sm" className="font-semibold shadow-sm">
+                  <Link href="/contractor-payment-request">
+                    <Button variant={location.startsWith("/contractor-payment-request") ? "secondary" : "default"} size="sm" className="font-semibold shadow-sm">
                       <CreditCard className="w-4 h-4 mr-2" />
                       Request Payment
                     </Button>
@@ -170,8 +170,8 @@ export function Navbar() {
 
           {isContractor && (
             <>
-              <Link href="/contractor-portal" onClick={() => setMobileOpen(false)}>
-                <Button variant="ghost" className={navLinkClass(location.startsWith("/contractor-portal"))}>
+              <Link href="/contractor-payment-request" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/contractor-payment-request"))}>
                   <CreditCard className="w-4 h-4 mr-2" />
                   Request Payment
                 </Button>

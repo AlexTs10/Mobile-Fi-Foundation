@@ -31,6 +31,7 @@ import SowReport from "@/pages/sow-report";
 import Analytics from "@/pages/analytics";
 import Templates from "@/pages/templates";
 import ContractorPortal from "@/pages/contractor-portal";
+import ContractorPaymentRequest from "@/pages/contractor-payment-request";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -162,6 +163,7 @@ function Router() {
       <Route path="/sow-report">{() => <ManagerRoute component={SowReport} />}</Route>
       <Route path="/analytics">{() => <ManagerRoute component={Analytics} />}</Route>
       <Route path="/templates">{() => <ManagerRoute component={Templates} />}</Route>
+      <Route path="/contractor-payment-request">{() => <ContractorRoute component={ContractorPaymentRequest} />}</Route>
       <Route path="/contractor-portal" component={ContractorPortal} />
       <Route path="/vendor/pay">{() => <RedirectTo href="/contractor-portal" />}</Route>
       <Route path="/vendor-pay">{() => <RedirectTo href="/contractor-portal" />}</Route>
