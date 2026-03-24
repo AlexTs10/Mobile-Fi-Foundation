@@ -97,33 +97,22 @@ router.post(
   }
 );
 
-// GET /api/jobs/:id/line-items/budget — per line item budget summary (leaf items only)
+// GET /api/jobs/:id/line-items/budget — per line item budget summary
 router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
   const jobId = parseInt(req.params.id);
   const user = req.user!;
 
-  // Fetch ALL job line items first — needed to correctly identify parents
-  const allJobLineItems = await db
+  let lineItems = await db
     .select()
     .from(lineItemsTable)
     .where(eq(lineItemsTable.jobId, jobId));
 
-  // Determine which items are parents from the full set (not a filtered subset)
-  const parentIds = new Set(
-    allJobLineItems
-      .filter((li) => li.parentLineItemId !== null)
-      .map((li) => li.parentLineItemId as number)
-  );
-
-  // Now filter to leaf items only, then apply contractor filter
-  const allLeafItems = allJobLineItems.filter((li) => !parentIds.has(li.id));
-
-  const leafItems = user.role === "contractor"
-    ? allLeafItems.filter((li) => li.assignedToUserId === user.id)
-    : allLeafItems;
+  if (user.role === "contractor") {
+    lineItems = lineItems.filter((li) => li.assignedToUserId === user.id);
+  }
 
   const result = await Promise.all(
-    leafItems.map(async (li) => {
+    lineItems.map(async (li) => {
       const [coRow] = await db
         .select({
           total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)`,
@@ -170,7 +159,6 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
 
       return {
         lineItemId: li.id,
-        parentLineItemId: li.parentLineItemId,
         trade: li.trade,
         description: li.description,
         totalBudgeted,
@@ -187,7 +175,7 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
   res.json(result);
 });
 
-// GET /api/jobs/:id — job detail with nested line items
+// GET /api/jobs/:id — job detail with line items
 router.get("/:id", authenticateToken, async (req, res) => {
   const jobId = parseInt(req.params.id);
   const user = req.user!;
@@ -205,6 +193,14 @@ router.get("/:id", authenticateToken, async (req, res) => {
 
   // Contractors can only access jobs they're assigned to
   if (user.role === "contractor") {
+    const [assignment] = await db
+      .select()
+      .from(jobAssignmentsTable)
+      .where(
+        eq(jobAssignmentsTable.jobId, jobId)
+      )
+      .limit(1);
+
     const myAssignments = await db
       .select()
       .from(jobAssignmentsTable)
@@ -217,12 +213,11 @@ router.get("/:id", authenticateToken, async (req, res) => {
     }
   }
 
-  // Fetch all line items with assigned user name and parentLineItemId
-  const allLineItems = await db
+  // Fetch line items with assigned user name
+  let lineItemsQuery = db
     .select({
       id: lineItemsTable.id,
       jobId: lineItemsTable.jobId,
-      parentLineItemId: lineItemsTable.parentLineItemId,
       trade: lineItemsTable.trade,
       description: lineItemsTable.description,
       quantity: lineItemsTable.quantity,
@@ -238,45 +233,16 @@ router.get("/:id", authenticateToken, async (req, res) => {
     .leftJoin(usersTable, eq(usersTable.id, lineItemsTable.assignedToUserId))
     .where(eq(lineItemsTable.jobId, jobId));
 
-  // Compute parent IDs from ALL items — must happen before any filtering
-  const parentIdSet = new Set(
-    allLineItems
-      .filter((li) => li.parentLineItemId !== null)
-      .map((li) => li.parentLineItemId as number)
-  );
+  let allLineItems = await lineItemsQuery;
 
-  // Contractors: return only their assigned leaf items as a flat list (non-actionable parents excluded)
+  // Contractor only sees their own line items
   if (user.role === "contractor") {
-    const contractorLeaves = allLineItems
-      .filter((li) => !parentIdSet.has(li.id) && li.assignedToUserId === user.id)
-      .map((li) => ({ ...li, children: [] as typeof allLineItems }));
-    res.json({ ...job, lineItems: contractorLeaves });
-    return;
+    allLineItems = allLineItems.filter(
+      (li) => li.assignedToUserId === user.id
+    );
   }
 
-  // Privileged users: build nested structure with parent items as category containers
-  const itemMap = new Map(allLineItems.map((li) => [li.id, { ...li, children: [] as typeof allLineItems }]));
-  const rootItems: (typeof allLineItems[number] & { children: typeof allLineItems })[] = [];
-
-  for (const li of allLineItems) {
-    const hasParentInMap = li.parentLineItemId !== null && itemMap.has(li.parentLineItemId);
-    if (hasParentInMap) {
-      itemMap.get(li.parentLineItemId!)!.children.push(li);
-    } else {
-      rootItems.push(itemMap.get(li.id)!);
-    }
-  }
-
-  // Zero budget fields on parent items: only leaf items own budget
-  for (const item of rootItems) {
-    if (item.children.length > 0) {
-      item.totalBudgeted = "0";
-      item.quantity = "0";
-      item.pricePerUnit = "0";
-    }
-  }
-
-  res.json({ ...job, lineItems: rootItems });
+  res.json({ ...job, lineItems: allLineItems });
 });
 
 // POST /api/jobs/:id/line-items — add line item (pm/owner only)
@@ -294,7 +260,6 @@ router.post(
       pricePerUnit,
       assignedToUserId,
       placeholderName,
-      parentLineItemId,
     } = req.body;
 
     if (!trade || !description || quantity == null || !unit || pricePerUnit == null) {
@@ -316,46 +281,6 @@ router.post(
       return;
     }
 
-    // Validate parentLineItemId if provided
-    if (parentLineItemId != null) {
-      const parentId = parseInt(String(parentLineItemId));
-      if (isNaN(parentId)) {
-        res.status(400).json({ error: "Invalid parentLineItemId" });
-        return;
-      }
-
-      const [parent] = await db
-        .select()
-        .from(lineItemsTable)
-        .where(and(eq(lineItemsTable.id, parentId), eq(lineItemsTable.jobId, jobId)))
-        .limit(1);
-
-      if (!parent) {
-        res.status(400).json({ error: "Parent line item not found in this job" });
-        return;
-      }
-
-      // Parent must itself be a root item (no grandchildren)
-      if (parent.parentLineItemId !== null) {
-        res.status(400).json({ error: "Cannot nest more than one level deep" });
-        return;
-      }
-
-      // Parent cannot have existing draw requests against it
-      const drawnAgainstParent = await db
-        .select({ id: drawRequestLineItemsTable.id })
-        .from(drawRequestLineItemsTable)
-        .where(eq(drawRequestLineItemsTable.lineItemId, parentId))
-        .limit(1);
-
-      if (drawnAgainstParent.length > 0) {
-        res.status(400).json({
-          error: "Cannot add sub-items to a line item that already has draw requests",
-        });
-        return;
-      }
-    }
-
     const qty = parseFloat(quantity);
     const ppu = parseFloat(pricePerUnit);
     const total = (qty * ppu).toFixed(2);
@@ -364,7 +289,6 @@ router.post(
       .insert(lineItemsTable)
       .values({
         jobId,
-        parentLineItemId: parentLineItemId != null ? parseInt(String(parentLineItemId)) : null,
         trade,
         description,
         quantity: qty.toString(),
@@ -381,7 +305,8 @@ router.post(
       const existing = await db
         .select()
         .from(jobAssignmentsTable)
-        .where(eq(jobAssignmentsTable.jobId, jobId));
+        .where(eq(jobAssignmentsTable.jobId, jobId))
+        .limit(1);
 
       const userAlreadyAssigned = existing.some(
         (a) => a.userId === parseInt(assignedToUserId)
@@ -399,7 +324,6 @@ router.post(
       .select({
         id: lineItemsTable.id,
         jobId: lineItemsTable.jobId,
-        parentLineItemId: lineItemsTable.parentLineItemId,
         trade: lineItemsTable.trade,
         description: lineItemsTable.description,
         quantity: lineItemsTable.quantity,
