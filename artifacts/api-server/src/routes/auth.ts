@@ -83,6 +83,93 @@ router.get("/me", authenticateToken, async (req, res) => {
   });
 });
 
+// POST /api/auth/register/portal — public, no invite token, self-service contractor registration
+// MUST be defined before /register/:token so Express does not treat "portal" as a token value
+router.post("/register/portal", upload.single("w9"), async (req, res) => {
+  const { name, companyName, email, phone, username, password, achRouting, achAccount, achAccountType } = req.body;
+
+  if (!name || !username || !password || !email || !phone) {
+    res.status(400).json({ error: "name, username, password, email, and phone are required" });
+    return;
+  }
+
+  if (!achRouting || !achAccount || !achAccountType) {
+    res.status(400).json({ error: "ACH routing, account, and account type are required" });
+    return;
+  }
+
+  if (!req.file) {
+    res.status(400).json({ error: "W9 document is required" });
+    return;
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const [existingEmail] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.email, normalizedEmail))
+    .limit(1);
+
+  if (existingEmail) {
+    res.status(400).json({ error: "An account with this email already exists" });
+    return;
+  }
+
+  const [existingUsername] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.username, username.trim()))
+    .limit(1);
+
+  if (existingUsername) {
+    res.status(400).json({ error: "Username already taken" });
+    return;
+  }
+
+  // TODO: uploadToGoogleDrive(req.file) — stub, log file info to console
+  console.log(`TODO: Upload W9 file "${req.file.originalname}" (${req.file.size} bytes) to Google Drive for new portal contractor "${email}"`);
+
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  const [user] = await db
+    .insert(usersTable)
+    .values({
+      name: name.trim(),
+      companyName: companyName?.trim() || null,
+      email: normalizedEmail,
+      phone: phone.trim(),
+      username: username.trim(),
+      passwordHash,
+      role: "contractor",
+      firstPaymentPending: true,
+      achRouting: achRouting.trim(),
+      achAccount: achAccount.trim(),
+      achAccountType: achAccountType.trim(),
+      w9OnFile: true,
+    })
+    .returning();
+
+  const jwtToken = jwt.sign(
+    { id: user.id, name: user.name, role: user.role },
+    JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+
+  res.status(201).json({
+    token: jwtToken,
+    user: {
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      email: user.email,
+      role: user.role,
+      companyName: user.companyName,
+      firstPaymentPending: user.firstPaymentPending,
+    },
+  });
+});
+
 // POST /api/auth/register/:token — contractor registration via invite
 router.post("/register/:token", upload.single("w9"), async (req, res) => {
   const { token } = req.params;
@@ -184,92 +271,6 @@ router.post("/register/:token", upload.single("w9"), async (req, res) => {
   );
 
   res.json({
-    token: jwtToken,
-    user: {
-      id: user.id,
-      name: user.name,
-      username: user.username,
-      email: user.email,
-      role: user.role,
-      companyName: user.companyName,
-      firstPaymentPending: user.firstPaymentPending,
-    },
-  });
-});
-
-// POST /api/auth/register/portal — public, no invite token, self-service contractor registration
-router.post("/register/portal", upload.single("w9"), async (req, res) => {
-  const { name, companyName, email, phone, username, password, achRouting, achAccount, achAccountType } = req.body;
-
-  if (!name || !username || !password || !email || !phone) {
-    res.status(400).json({ error: "name, username, password, email, and phone are required" });
-    return;
-  }
-
-  if (!achRouting || !achAccount || !achAccountType) {
-    res.status(400).json({ error: "ACH routing, account, and account type are required" });
-    return;
-  }
-
-  if (!req.file) {
-    res.status(400).json({ error: "W9 document is required" });
-    return;
-  }
-
-  const normalizedEmail = email.trim().toLowerCase();
-
-  const [existingEmail] = await db
-    .select({ id: usersTable.id })
-    .from(usersTable)
-    .where(eq(usersTable.email, normalizedEmail))
-    .limit(1);
-
-  if (existingEmail) {
-    res.status(400).json({ error: "An account with this email already exists" });
-    return;
-  }
-
-  const [existingUsername] = await db
-    .select({ id: usersTable.id })
-    .from(usersTable)
-    .where(eq(usersTable.username, username.trim()))
-    .limit(1);
-
-  if (existingUsername) {
-    res.status(400).json({ error: "Username already taken" });
-    return;
-  }
-
-  // TODO: uploadToGoogleDrive(req.file) — stub, log file info to console
-  console.log(`TODO: Upload W9 file "${req.file.originalname}" (${req.file.size} bytes) to Google Drive for new portal contractor "${email}"`);
-
-  const passwordHash = await bcrypt.hash(password, 10);
-
-  const [user] = await db
-    .insert(usersTable)
-    .values({
-      name: name.trim(),
-      companyName: companyName?.trim() || null,
-      email: normalizedEmail,
-      phone: phone.trim(),
-      username: username.trim(),
-      passwordHash,
-      role: "contractor",
-      firstPaymentPending: true,
-      achRouting: achRouting.trim(),
-      achAccount: achAccount.trim(),
-      achAccountType: achAccountType.trim(),
-      w9OnFile: true,
-    })
-    .returning();
-
-  const jwtToken = jwt.sign(
-    { id: user.id, name: user.name, role: user.role },
-    JWT_SECRET,
-    { expiresIn: "7d" }
-  );
-
-  res.status(201).json({
     token: jwtToken,
     user: {
       id: user.id,
