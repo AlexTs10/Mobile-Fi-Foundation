@@ -15,6 +15,7 @@ import {
 import {
   useMissingLineItemRequests,
   useApproveMissingLineItemRequest,
+  useMarkMissingLineItemRequestPaid,
   useRejectMissingLineItemRequest,
   type MissingLineItemRequest,
 } from "@/hooks/use-missing-line-item-requests";
@@ -663,6 +664,7 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
   const { toast } = useToast();
   const [expanded, setExpanded] = useState(false);
   const [approveOpen, setApproveOpen] = useState(false);
+  const [paidOpen, setPaidOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
 
   // Approve state
@@ -680,6 +682,7 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
   );
 
   const approveMut = useApproveMissingLineItemRequest();
+  const paidMut = useMarkMissingLineItemRequestPaid();
   const rejectMut = useRejectMissingLineItemRequest();
 
   const qty = parseFloat(quantity) || 0;
@@ -719,6 +722,16 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
       toast({ title: "Request rejected" });
       setRejectOpen(false);
       setRejectReason("");
+    } catch (err) {
+      toast({ title: "Failed", description: err instanceof Error ? err.message : "An error occurred", variant: "destructive" });
+    }
+  };
+
+  const handlePaid = async () => {
+    try {
+      await paidMut.mutateAsync(req.id);
+      toast({ title: "Marked as paid" });
+      setPaidOpen(false);
     } catch (err) {
       toast({ title: "Failed", description: err instanceof Error ? err.message : "An error occurred", variant: "destructive" });
     }
@@ -813,6 +826,17 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
                       onClick={(e) => { e.stopPropagation(); setRejectOpen(true); }}
                     >
                       <XCircle className="w-3.5 h-3.5 mr-1.5" /> Reject
+                    </Button>
+                  </div>
+                )}
+                {isManager && req.status === "approved" && (
+                  <div className="px-5 pb-5 flex flex-wrap gap-2 border-t border-amber-100 pt-4">
+                    <Button
+                      size="sm"
+                      className="bg-blue-600 hover:bg-blue-700 text-white"
+                      onClick={(e) => { e.stopPropagation(); setPaidOpen(true); }}
+                    >
+                      <DollarSign className="w-3.5 h-3.5 mr-1.5" /> Mark as Paid
                     </Button>
                   </div>
                 )}
@@ -928,6 +952,28 @@ function MissingItemCard({ req, isManager }: { req: MissingLineItemRequest; isMa
               <Button variant="destructive" onClick={handleReject} disabled={rejectMut.isPending}>
                 {rejectMut.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <XCircle className="w-4 h-4 mr-2" />}
                 Confirm Reject
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {paidOpen && (
+        <Dialog open onOpenChange={() => setPaidOpen(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Mark as Paid</DialogTitle>
+              <DialogDescription>This approved missing line item will be marked paid.</DialogDescription>
+            </DialogHeader>
+            <div className="py-2 text-sm text-slate-600 space-y-2">
+              <p><span className="font-semibold text-slate-800">Trade:</span> {req.trade}</p>
+              <p><span className="font-semibold text-slate-800">Amount:</span> {formatMoney(req.pmAdjustedAmount ?? req.quotedAmount)}</p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setPaidOpen(false)} disabled={paidMut.isPending}>Cancel</Button>
+              <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={handlePaid} disabled={paidMut.isPending}>
+                {paidMut.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <DollarSign className="w-4 h-4 mr-2" />}
+                Mark as Paid
               </Button>
             </DialogFooter>
           </DialogContent>

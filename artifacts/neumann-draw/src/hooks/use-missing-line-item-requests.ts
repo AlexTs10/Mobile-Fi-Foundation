@@ -17,7 +17,7 @@ export interface MissingLineItemRequest {
   description: string;
   quotedAmount: string;
   pmAdjustedAmount: string | null;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected" | "paid";
   reason: string | null;
   createdAt: string;
 }
@@ -80,6 +80,26 @@ export function useApproveMissingLineItemRequest() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to approve");
       return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/missing-line-item-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+    },
+  });
+}
+
+export function useMarkMissingLineItemRequestPaid() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`${BASE}/api/missing-line-item-requests/${id}/paid`, {
+        method: "PATCH",
+        headers: getHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to mark as paid");
+      return data as MissingLineItemRequest;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/missing-line-item-requests"] });

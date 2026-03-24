@@ -198,7 +198,6 @@ router.patch(
         if (isNaN(parsedParentId)) {
           throw new Error("Invalid parentLineItemId");
         }
-        // Validate the parent belongs to this job and is itself a root item
         const [parent] = await tx
           .select()
           .from(lineItemsTable)
@@ -209,7 +208,6 @@ router.patch(
         }
         resolvedParentId = parsedParentId;
       } else {
-        // Create a new parent trade group with zero budget (category bucket)
         const tradeName = String(newParentTrade).trim();
         if (!tradeName) throw new Error("New trade group name cannot be empty");
         const [newParent] = await tx
@@ -267,6 +265,53 @@ router.patch(
     });
 
     res.json(result);
+  }
+);
+
+// PATCH /api/missing-line-item-requests/:id/paid — owner only
+router.patch(
+  "/:id/paid",
+  authenticateToken,
+  requireRole("owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+    const user = req.user!;
+
+    const [mlir] = await db
+      .select()
+      .from(missingLineItemRequestsTable)
+      .where(eq(missingLineItemRequestsTable.id, id))
+      .limit(1);
+
+    if (!mlir) {
+      res.status(404).json({ error: "Request not found" });
+      return;
+    }
+
+    if (mlir.status !== "approved") {
+      res.status(400).json({ error: "Only approved requests can be marked as paid" });
+      return;
+    }
+
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(missingLineItemRequestsTable)
+        .set({ status: "paid" })
+        .where(eq(missingLineItemRequestsTable.id, id))
+        .returning();
+
+      await tx.insert(auditLogTable).values({
+        userId: user.id,
+        action: "missing_line_item_paid",
+        recordType: "missing_line_item_request",
+        recordId: id,
+      });
+
+      return row;
+    });
+
+    res.json(updated);
   }
 );
 
