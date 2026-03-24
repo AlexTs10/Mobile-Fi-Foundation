@@ -59,15 +59,44 @@ export function useCreateMissingLineItemRequest() {
   });
 }
 
+export interface SowChild {
+  id: number;
+  description: string;
+  trade: string;
+  totalBudgeted: number;
+  totalDrawn: number;
+  remaining: number;
+}
+
+export interface SowParent {
+  id: number;
+  trade: string;
+  children: SowChild[];
+}
+
+export function useJobSow(jobId: number | null) {
+  return useQuery<SowParent[]>({
+    queryKey: ["/api/jobs", jobId, "sow"],
+    enabled: jobId !== null,
+    queryFn: async () => {
+      const res = await fetch(`${BASE}/api/jobs/${jobId}/sow`, { headers: getHeaders() });
+      if (!res.ok) throw new Error("Failed to load SOW");
+      return res.json();
+    },
+  });
+}
+
 export function useApproveMissingLineItemRequest() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: {
       id: number;
       pmAdjustedAmount?: number;
-      unit: string;
-      quantity: number;
-      pricePerUnit: number;
+      matchedJobId?: number;
+      existingLineItemId?: number;
+      unit?: string;
+      quantity?: number;
+      pricePerUnit?: number;
       parentLineItemId?: number;
       newParentTrade?: string;
     }) => {

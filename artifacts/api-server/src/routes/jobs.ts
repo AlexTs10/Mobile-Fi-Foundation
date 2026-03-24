@@ -406,6 +406,53 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
   res.json(result);
 });
 
+// GET /api/jobs/:id/sow — full SOW hierarchy with remaining balances per leaf item (pm/ops/owner)
+router.get("/:id/sow", authenticateToken, requireRole("pm", "ops", "owner"), async (req, res) => {
+  const jobId = parseInt(req.params.id);
+  if (isNaN(jobId)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const allItems = await db.select().from(lineItemsTable).where(eq(lineItemsTable.jobId, jobId));
+
+  const parentIds = new Set(
+    allItems.filter((li) => li.parentLineItemId !== null).map((li) => li.parentLineItemId as number)
+  );
+  const parents = allItems.filter((li) => li.parentLineItemId === null);
+  const leaves = allItems.filter((li) => li.parentLineItemId !== null && !parentIds.has(li.id));
+
+  const result = await Promise.all(
+    parents.map(async (parent) => {
+      const parentLeaves = leaves.filter((c) => c.parentLineItemId === parent.id);
+      const childrenWithBalance = await Promise.all(
+        parentLeaves.map(async (child) => {
+          const [drawnRow] = await db
+            .select({ total: sql<string>`coalesce(sum(${drawRequestLineItemsTable.dollarAmount}::numeric), 0)` })
+            .from(drawRequestLineItemsTable)
+            .innerJoin(drawRequestsTable, eq(drawRequestsTable.id, drawRequestLineItemsTable.drawRequestId))
+            .where(
+              and(
+                eq(drawRequestLineItemsTable.lineItemId, child.id),
+                inArray(drawRequestsTable.status, ["approved", "paid"])
+              )
+            );
+          const totalBudgeted = parseFloat(child.totalBudgeted);
+          const totalDrawn = parseFloat(drawnRow?.total || "0");
+          return {
+            id: child.id,
+            description: child.description,
+            trade: child.trade,
+            totalBudgeted,
+            totalDrawn,
+            remaining: totalBudgeted - totalDrawn,
+          };
+        })
+      );
+      return { id: parent.id, trade: parent.trade, children: childrenWithBalance };
+    })
+  );
+
+  res.json(result.filter((p) => p.children.length > 0));
+});
+
 // GET /api/jobs/public — no auth, all jobs for PM approval matching and guest link creation
 router.get("/public", async (_req, res) => {
   const jobs = await db

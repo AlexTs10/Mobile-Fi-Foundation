@@ -141,6 +141,7 @@ export const missingLineItemRequestsTable = pgTable("missing_line_item_requests"
   pmAdjustedAmount: numeric("pm_adjusted_amount"),
   status: missingLineItemRequestStatusEnum("status").notNull().default("pending"),
   reason: text("reason"),
+  resolvedLineItemId: integer("resolved_line_item_id").references(() => lineItemsTable.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

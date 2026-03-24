@@ -154,7 +154,7 @@ router.patch(
     const id = parseInt(req.params.id);
     if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
     const user = req.user!;
-    const { pmAdjustedAmount, unit, quantity, pricePerUnit, parentLineItemId, newParentTrade } = req.body;
+    const { pmAdjustedAmount, unit, quantity, pricePerUnit, parentLineItemId, newParentTrade, existingLineItemId, matchedJobId } = req.body;
 
     const [mlir] = await db
       .select()
@@ -162,30 +162,57 @@ router.patch(
       .where(eq(missingLineItemRequestsTable.id, id))
       .limit(1);
 
-    if (!mlir) {
-      res.status(404).json({ error: "Request not found" });
-      return;
-    }
-
-    if (mlir.status !== "pending") {
-      res.status(400).json({ error: "Only pending requests can be approved" });
-      return;
-    }
-
-    if (!unit || quantity == null || pricePerUnit == null) {
-      res.status(400).json({ error: "unit, quantity, and pricePerUnit are required to create the line item" });
-      return;
-    }
-
-    if (!parentLineItemId && !newParentTrade) {
-      res.status(400).json({ error: "You must select an existing trade group or provide a new trade group name" });
-      return;
-    }
+    if (!mlir) { res.status(404).json({ error: "Request not found" }); return; }
+    if (mlir.status !== "pending") { res.status(400).json({ error: "Only pending requests can be approved" }); return; }
 
     const approvedAmount = pmAdjustedAmount
       ? parseFloat(String(pmAdjustedAmount))
       : parseFloat(mlir.quotedAmount);
 
+    // Path A: link to an existing SOW line item (no new line item created)
+    if (existingLineItemId) {
+      const parsedExistingId = parseInt(String(existingLineItemId));
+      if (isNaN(parsedExistingId)) { res.status(400).json({ error: "Invalid existingLineItemId" }); return; }
+
+      const result = await db.transaction(async (tx) => {
+        const [existing] = await tx.select().from(lineItemsTable).where(eq(lineItemsTable.id, parsedExistingId)).limit(1);
+        if (!existing) throw new Error("Line item not found");
+
+        const [updated] = await tx
+          .update(missingLineItemRequestsTable)
+          .set({
+            status: "approved",
+            pmAdjustedAmount: approvedAmount.toFixed(2),
+            resolvedLineItemId: parsedExistingId,
+          })
+          .where(eq(missingLineItemRequestsTable.id, id))
+          .returning();
+
+        await tx.insert(auditLogTable).values({
+          userId: user.id,
+          action: "missing_line_item_approved",
+          recordType: "missing_line_item_request",
+          recordId: id,
+        });
+
+        return { lineItem: existing, request: updated };
+      });
+
+      res.json(result);
+      return;
+    }
+
+    // Path B: create a new child line item under a parent trade group
+    if (!unit || quantity == null || pricePerUnit == null) {
+      res.status(400).json({ error: "unit, quantity, and pricePerUnit are required to create the line item" });
+      return;
+    }
+    if (!parentLineItemId && !newParentTrade) {
+      res.status(400).json({ error: "You must select an existing trade group or provide a new trade group name" });
+      return;
+    }
+
+    const effectiveJobId = matchedJobId ? parseInt(String(matchedJobId)) : mlir.jobId;
     const qty = parseFloat(String(quantity));
     const ppu = parseFloat(String(pricePerUnit));
     const total = (qty * ppu).toFixed(2);
@@ -195,17 +222,13 @@ router.patch(
 
       if (parentLineItemId) {
         const parsedParentId = parseInt(String(parentLineItemId));
-        if (isNaN(parsedParentId)) {
-          throw new Error("Invalid parentLineItemId");
-        }
+        if (isNaN(parsedParentId)) throw new Error("Invalid parentLineItemId");
         const [parent] = await tx
           .select()
           .from(lineItemsTable)
-          .where(and(eq(lineItemsTable.id, parsedParentId), eq(lineItemsTable.jobId, mlir.jobId)))
+          .where(eq(lineItemsTable.id, parsedParentId))
           .limit(1);
-        if (!parent) {
-          throw new Error("Selected trade group not found on this job");
-        }
+        if (!parent) throw new Error("Selected trade group not found");
         resolvedParentId = parsedParentId;
       } else {
         const tradeName = String(newParentTrade).trim();
@@ -213,7 +236,7 @@ router.patch(
         const [newParent] = await tx
           .insert(lineItemsTable)
           .values({
-            jobId: mlir.jobId,
+            jobId: effectiveJobId,
             parentLineItemId: null,
             trade: tradeName,
             description: tradeName,
@@ -230,7 +253,7 @@ router.patch(
       const [lineItem] = await tx
         .insert(lineItemsTable)
         .values({
-          jobId: mlir.jobId,
+          jobId: effectiveJobId,
           parentLineItemId: resolvedParentId,
           trade: mlir.trade,
           description: mlir.description,

@@ -17,7 +17,9 @@ import {
   useApproveMissingLineItemRequest,
   useMarkMissingLineItemRequestPaid,
   useRejectMissingLineItemRequest,
+  useJobSow,
   type MissingLineItemRequest,
+  type SowParent,
 } from "@/hooks/use-missing-line-item-requests";
 import {
   usePublicJobs,
@@ -51,7 +53,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store, Copy, Check, Link2 } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store, Copy, Check, Link2, Plus, ArrowLeft } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 
@@ -684,50 +686,91 @@ function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequ
   const [paidOpen, setPaidOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
 
-  // Approve state
+  // Multi-step approve state
+  const [approveStep, setApproveStep] = useState<1 | 2 | 3>(1);
+  const [matchedJobId, setMatchedJobId] = useState<number>(req.jobId);
+  const [selectedChildId, setSelectedChildId] = useState<number | null>(null);
+  const [addingNew, setAddingNew] = useState(false);
+  const [newParentId, setNewParentId] = useState<string>("");
+  const [newParentName, setNewParentName] = useState("");
+  const [newDesc, setNewDesc] = useState(req.description);
+  const [newUnit, setNewUnit] = useState("lot");
+  const [newQty, setNewQty] = useState("1");
+  const [newPpu, setNewPpu] = useState(req.quotedAmount);
   const [pmAdjustedAmount, setPmAdjustedAmount] = useState(req.quotedAmount);
-  const [unit, setUnit] = useState("lot");
-  const [quantity, setQuantity] = useState("1");
-  const [pricePerUnit, setPricePerUnit] = useState(req.quotedAmount);
   const [rejectReason, setRejectReason] = useState("");
 
-  // Parent trade group selection
-  const [selectedParentId, setSelectedParentId] = useState<string>(""); // "new" | "<id>"
-  const [newParentTrade, setNewParentTrade] = useState("");
-  const { data: parentItems, isLoading: parentsLoading } = usePublicParentLineItems(
-    approveOpen ? req.jobId : null
-  );
+  const { data: allJobs } = usePublicJobs({ enabled: approveOpen });
+  const { data: sow, isLoading: sowLoading } = useJobSow(approveOpen && approveStep >= 2 ? matchedJobId : null);
+  const { data: parentItems } = usePublicParentLineItems(approveOpen && addingNew ? matchedJobId : null);
 
   const approveMut = useApproveMissingLineItemRequest();
   const paidMut = useMarkMissingLineItemRequestPaid();
   const rejectMut = useRejectMissingLineItemRequest();
 
-  const qty = parseFloat(quantity) || 0;
-  const ppu = parseFloat(pricePerUnit) || 0;
-  const lineTotal = (qty * ppu).toFixed(2);
-  const adjustedNum = parseFloat(pmAdjustedAmount) || 0;
-  const adjustedDiff = adjustedNum - parseFloat(req.quotedAmount);
+  const resetApproveState = () => {
+    setApproveStep(1);
+    setMatchedJobId(req.jobId);
+    setSelectedChildId(null);
+    setAddingNew(false);
+    setNewParentId("");
+    setNewParentName("");
+    setNewDesc(req.description);
+    setNewUnit("lot");
+    setNewQty("1");
+    setNewPpu(req.quotedAmount);
+    setPmAdjustedAmount(req.quotedAmount);
+  };
 
-  const parentChosen = selectedParentId === "new" ? newParentTrade.trim().length > 0 : selectedParentId !== "";
-  const canApprove = unit.trim() && qty > 0 && ppu > 0 && parentChosen;
+  const closeApprove = () => { setApproveOpen(false); resetApproveState(); };
+
+  const matchedJob = allJobs?.find((j) => j.id === matchedJobId) ?? null;
+  const allChildren = (sow as SowParent[] | undefined)?.flatMap((p) => p.children) ?? [];
+  const selectedChild = allChildren.find((c) => c.id === selectedChildId) ?? null;
+  const selectedChildParent = selectedChild
+    ? (sow as SowParent[] | undefined)?.find((p) => p.children.some((c) => c.id === selectedChildId)) ?? null
+    : null;
+
+  const newQtyNum = parseFloat(newQty) || 0;
+  const newPpuNum = parseFloat(newPpu) || 0;
+  const newLineTotal = newQtyNum * newPpuNum;
+  const newFormValid =
+    addingNew &&
+    newParentId !== "" &&
+    (newParentId !== "new" || newParentName.trim().length > 0) &&
+    newDesc.trim().length > 0 &&
+    newUnit.trim().length > 0 &&
+    newQtyNum > 0 &&
+    newPpuNum > 0;
+
+  const step2Valid = addingNew ? newFormValid : selectedChildId !== null;
+  const adjustedAmount = parseFloat(pmAdjustedAmount) || parseFloat(req.quotedAmount);
+  const adjustedDiff = adjustedAmount - parseFloat(req.quotedAmount);
 
   const handleApprove = async () => {
     try {
-      const parentPayload =
-        selectedParentId === "new"
-          ? { newParentTrade: newParentTrade.trim() }
-          : { parentLineItemId: parseInt(selectedParentId) };
-
-      await approveMut.mutateAsync({
+      const base = {
         id: req.id,
-        pmAdjustedAmount: adjustedNum !== parseFloat(req.quotedAmount) ? adjustedNum : undefined,
-        unit: unit.trim(),
-        quantity: qty,
-        pricePerUnit: ppu,
-        ...parentPayload,
-      });
-      toast({ title: "Request approved", description: "Line item added to the job." });
-      setApproveOpen(false);
+        matchedJobId,
+        pmAdjustedAmount: adjustedAmount !== parseFloat(req.quotedAmount) ? adjustedAmount : undefined,
+      };
+      if (!addingNew && selectedChildId !== null) {
+        await approveMut.mutateAsync({ ...base, existingLineItemId: selectedChildId });
+      } else {
+        const parentPayload =
+          newParentId === "new"
+            ? { newParentTrade: newParentName.trim() }
+            : { parentLineItemId: parseInt(newParentId) };
+        await approveMut.mutateAsync({
+          ...base,
+          unit: newUnit.trim(),
+          quantity: newQtyNum,
+          pricePerUnit: newPpuNum,
+          ...parentPayload,
+        });
+      }
+      toast({ title: "Request approved", description: "Payment request approved successfully." });
+      closeApprove();
     } catch (err) {
       toast({ title: "Failed", description: err instanceof Error ? err.message : "An error occurred", variant: "destructive" });
     }
@@ -835,7 +878,7 @@ function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequ
                       className="bg-emerald-600 hover:bg-emerald-700 text-white"
                       onClick={(e) => { e.stopPropagation(); setApproveOpen(true); }}
                     >
-                      <CheckCircle className="w-3.5 h-3.5 mr-1.5" /> Approve & Add Line Item
+                      <CheckCircle className="w-3.5 h-3.5 mr-1.5" /> Approve
                     </Button>
                     <Button
                       size="sm"
@@ -863,64 +906,249 @@ function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequ
         </CardContent>
       </Card>
 
-      {/* Approve Modal */}
+      {/* Approve Modal — 3-step flow */}
       {approveOpen && (
-        <Dialog open onOpenChange={() => setApproveOpen(false)}>
-          <DialogContent className="max-w-md">
+        <Dialog open onOpenChange={closeApprove}>
+          <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>Approve Missing Line Item</DialogTitle>
-              <DialogDescription>The approved item will be added as a child of an existing trade group.</DialogDescription>
+              <DialogTitle>Approve Payment Request</DialogTitle>
+              <DialogDescription>
+                {approveStep === 1 && "Step 1 of 3 — Confirm the project"}
+                {approveStep === 2 && "Step 2 of 3 — Select a line item"}
+                {approveStep === 3 && "Step 3 of 3 — Review and confirm"}
+              </DialogDescription>
             </DialogHeader>
-            <div className="py-2 space-y-4">
-              {/* Request summary */}
-              <div className="bg-slate-50 rounded-lg p-4 text-sm space-y-2 border border-slate-100">
-                <div className="flex justify-between"><span className="text-slate-500">Job</span><span className="font-medium text-right max-w-[60%]">{req.jobAddress}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Contractor</span><span className="font-medium">{req.contractorName}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Trade</span><span className="font-medium">{req.trade}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Quoted</span><span className="font-bold text-primary">{formatMoney(req.quotedAmount)}</span></div>
-              </div>
 
-              {/* Step 1 — Parent trade group */}
-              <div className="border-t pt-4 space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Step 1 — Assign to Trade Group</p>
+            {/* ── Step 1: Job matching ── */}
+            {approveStep === 1 && (
+              <div className="py-2 space-y-4">
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Contractor</span>
+                    <span className="font-medium">{req.contractorName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Trade</span>
+                    <span className="font-medium">{req.trade}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Amount quoted</span>
+                    <span className="font-bold text-primary">{formatMoney(req.quotedAmount)}</span>
+                  </div>
+                </div>
                 <div className="space-y-1.5">
-                  <Label>Existing trade group <span className="text-destructive">*</span></Label>
-                  {parentsLoading ? (
-                    <div className="flex items-center gap-2 text-sm text-slate-500 h-10"><Loader2 className="w-4 h-4 animate-spin" /> Loading trade groups…</div>
-                  ) : (
-                    <Select value={selectedParentId} onValueChange={setSelectedParentId}>
+                  <Label>Contractor entered this address</Label>
+                  <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                    <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span className="text-slate-700 italic">{req.jobAddress}</span>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Match to project <span className="text-destructive">*</span></Label>
+                  {allJobs ? (
+                    <Select
+                      value={String(matchedJobId)}
+                      onValueChange={(v) => {
+                        setMatchedJobId(parseInt(v));
+                        setSelectedChildId(null);
+                        setAddingNew(false);
+                        setNewParentId("");
+                      }}
+                    >
                       <SelectTrigger>
-                        <SelectValue placeholder="Select a trade group…" />
+                        <SelectValue placeholder="Select a project…" />
                       </SelectTrigger>
                       <SelectContent>
-                        {(parentItems ?? []).map((p) => (
-                          <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>
+                        {allJobs.map((j) => (
+                          <SelectItem key={j.id} value={String(j.id)}>{j.address}</SelectItem>
                         ))}
-                        <SelectItem value="new">+ Create new trade group</SelectItem>
                       </SelectContent>
                     </Select>
+                  ) : (
+                    <div className="flex items-center gap-2 text-sm text-slate-500 h-10">
+                      <Loader2 className="w-4 h-4 animate-spin" /> Loading projects…
+                    </div>
                   )}
                 </div>
-                {selectedParentId === "new" && (
-                  <div className="space-y-1.5">
-                    <Label>New trade group name <span className="text-destructive">*</span></Label>
-                    <Input
-                      placeholder="e.g. Electrical, Plumbing…"
-                      value={newParentTrade}
-                      onChange={(e) => setNewParentTrade(e.target.value)}
-                    />
+              </div>
+            )}
+
+            {/* ── Step 2: SOW list ── */}
+            {approveStep === 2 && (
+              <div className="py-2 space-y-3">
+                <div className="flex items-center gap-2 text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                  <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span className="font-medium text-slate-800">{matchedJob?.address ?? "—"}</span>
+                </div>
+
+                {sowLoading ? (
+                  <div className="flex items-center justify-center gap-2 text-sm text-slate-500 py-8">
+                    <Loader2 className="w-5 h-5 animate-spin" /> Loading schedule of values…
+                  </div>
+                ) : !sow || sow.length === 0 ? (
+                  <div className="text-sm text-slate-500 text-center py-6 rounded-lg border border-dashed border-slate-200">
+                    No line items found for this project.
+                  </div>
+                ) : (
+                  <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+                    {(sow as SowParent[]).map((parent) => (
+                      <div key={parent.id}>
+                        <div className="px-3 py-1.5 bg-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500 sticky top-0">
+                          {parent.trade}
+                        </div>
+                        {parent.children.map((child) => {
+                          const isSelected = selectedChildId === child.id;
+                          return (
+                            <button
+                              key={child.id}
+                              type="button"
+                              disabled={addingNew}
+                              onClick={() => { setSelectedChildId(child.id); setAddingNew(false); }}
+                              className={`w-full flex items-center justify-between px-4 py-2.5 text-sm transition-colors ${
+                                isSelected
+                                  ? "bg-emerald-50 text-emerald-900"
+                                  : addingNew
+                                  ? "opacity-40 cursor-not-allowed"
+                                  : "hover:bg-slate-50 text-slate-700"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                                <span className="truncate text-left">{child.description}</span>
+                              </span>
+                              <span className={`text-xs font-medium shrink-0 ml-3 ${child.remaining <= 0 ? "text-red-500" : "text-slate-400"}`}>
+                                {child.remaining <= 0 ? "Over budget" : `${formatMoney(child.remaining)} left`}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Add new inline */}
+                {!addingNew ? (
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedChildId(null); setAddingNew(true); }}
+                    className="flex items-center gap-1.5 text-sm text-primary hover:underline mt-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Line item not listed? Add a new one
+                  </button>
+                ) : (
+                  <div className="border border-blue-200 bg-blue-50/40 rounded-lg p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">New Line Item</p>
+                      <button
+                        type="button"
+                        onClick={() => { setAddingNew(false); setNewParentId(""); setNewParentName(""); }}
+                        className="text-xs text-slate-500 hover:text-slate-800"
+                      >
+                        × Cancel
+                      </button>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Trade group <span className="text-destructive">*</span></Label>
+                      <Select value={newParentId} onValueChange={setNewParentId}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select trade group…" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(parentItems ?? []).map((p) => (
+                            <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>
+                          ))}
+                          <SelectItem value="new">+ Create new trade group</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {newParentId === "new" && (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">New trade group name <span className="text-destructive">*</span></Label>
+                        <Input
+                          placeholder="e.g. Electrical, Plumbing…"
+                          value={newParentName}
+                          onChange={(e) => setNewParentName(e.target.value)}
+                        />
+                      </div>
+                    )}
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Description <span className="text-destructive">*</span></Label>
+                      <Input value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Qty</Label>
+                        <Input type="number" step="any" min="0.01" value={newQty} onChange={(e) => setNewQty(e.target.value)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Unit</Label>
+                        <Input placeholder="lot, sqft…" value={newUnit} onChange={(e) => setNewUnit(e.target.value)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Price/Unit</Label>
+                        <Input type="number" step="0.01" min="0.01" value={newPpu} onChange={(e) => setNewPpu(e.target.value)} />
+                      </div>
+                    </div>
+                    {newQtyNum > 0 && newPpuNum > 0 && (
+                      <p className="text-xs text-slate-500">Line total: <strong>{formatMoney(newLineTotal)}</strong></p>
+                    )}
                   </div>
                 )}
               </div>
+            )}
 
-              {/* Step 2 — PM amount + pricing */}
-              <div className="border-t pt-4 space-y-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Step 2 — Line Item Details</p>
-                <div className="space-y-2">
-                  <Label>PM-Adjusted Amount <span className="text-slate-400 font-normal">(optional)</span></Label>
+            {/* ── Step 3: Confirm ── */}
+            {approveStep === 3 && (
+              <div className="py-2 space-y-4">
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Contractor</span>
+                    <span className="font-medium">{req.contractorName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Project</span>
+                    <span className="font-medium text-right max-w-[60%]">{matchedJob?.address ?? "—"}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Line item</span>
+                    <span className="font-medium text-right max-w-[60%]">
+                      {!addingNew && selectedChild ? selectedChild.description : newDesc || req.description}
+                    </span>
+                  </div>
+                  {!addingNew && selectedChildParent && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Trade group</span>
+                      <span className="font-medium">{selectedChildParent.trade}</span>
+                    </div>
+                  )}
+                  {addingNew && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Trade group</span>
+                      <span className="font-medium">
+                        {newParentId === "new" ? newParentName : (parentItems?.find((p) => String(p.id) === newParentId)?.trade ?? "—")}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Contractor quoted</span>
+                    <span className="font-medium">{formatMoney(req.quotedAmount)}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Approved amount <span className="text-slate-400 font-normal text-xs">(optional — defaults to quoted)</span></Label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">$</span>
-                    <Input type="number" step="0.01" min="0.01" value={pmAdjustedAmount} onChange={(e) => setPmAdjustedAmount(e.target.value)} className="pl-7" />
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={pmAdjustedAmount}
+                      onChange={(e) => setPmAdjustedAmount(e.target.value)}
+                      className="pl-7"
+                    />
                   </div>
                   {adjustedDiff !== 0 && (
                     <p className={`text-xs ${adjustedDiff > 0 ? "text-green-600" : "text-red-600"}`}>
@@ -928,22 +1156,52 @@ function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequ
                     </p>
                   )}
                 </div>
-                <div className="space-y-1.5">
-                  <p className="text-xs text-slate-500 mb-2">Pricing breakdown</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="space-y-1.5"><Label className="text-xs">Qty</Label><Input type="number" step="any" min="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
-                    <div className="space-y-1.5"><Label className="text-xs">Unit</Label><Input placeholder="lot, sqft…" value={unit} onChange={(e) => setUnit(e.target.value)} /></div>
-                    <div className="space-y-1.5"><Label className="text-xs">Price/Unit</Label><Input type="number" step="0.01" min="0.01" value={pricePerUnit} onChange={(e) => setPricePerUnit(e.target.value)} /></div>
+
+                {addingNew && (
+                  <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm">
+                    <AlertCircle className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" />
+                    <span className="text-blue-800">A new line item will be added to the project SOW when approved.</span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-2">Line total: <strong>{formatMoney(lineTotal)}</strong></p>
-                </div>
+                )}
               </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setApproveOpen(false)} disabled={approveMut.isPending}>Cancel</Button>
-              <Button className="bg-green-600 hover:bg-green-700 text-white" onClick={handleApprove} disabled={!canApprove || approveMut.isPending}>
-                {approveMut.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Approving…</> : <><CheckCircle className="w-4 h-4 mr-2" /> Approve & Create Line Item</>}
-              </Button>
+            )}
+
+            <DialogFooter className="flex-col sm:flex-row gap-2">
+              {approveStep === 1 && (
+                <>
+                  <Button variant="outline" onClick={closeApprove}>Cancel</Button>
+                  <Button onClick={() => setApproveStep(2)} disabled={!matchedJobId}>
+                    Next →
+                  </Button>
+                </>
+              )}
+              {approveStep === 2 && (
+                <>
+                  <Button variant="outline" onClick={() => setApproveStep(1)}>
+                    <ArrowLeft className="w-4 h-4 mr-1.5" /> Back
+                  </Button>
+                  <Button onClick={() => setApproveStep(3)} disabled={!step2Valid}>
+                    Next →
+                  </Button>
+                </>
+              )}
+              {approveStep === 3 && (
+                <>
+                  <Button variant="outline" onClick={() => setApproveStep(2)} disabled={approveMut.isPending}>
+                    <ArrowLeft className="w-4 h-4 mr-1.5" /> Back
+                  </Button>
+                  <Button
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                    onClick={handleApprove}
+                    disabled={approveMut.isPending}
+                  >
+                    {approveMut.isPending
+                      ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Approving…</>
+                      : <><CheckCircle className="w-4 h-4 mr-2" /> Confirm Approve</>
+                    }
+                  </Button>
+                </>
+              )}
             </DialogFooter>
           </DialogContent>
         </Dialog>
