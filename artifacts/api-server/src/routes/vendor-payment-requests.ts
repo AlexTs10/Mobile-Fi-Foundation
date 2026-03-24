@@ -446,11 +446,20 @@ router.patch(
           postSowAddition: true,
           postSowReason: "Created from vendor payment request",
           addedByUserId: user.id,
+          assignedToUserId: vpr.submittedByUserId ?? undefined,
         })
         .returning();
 
       resolvedLineItemId = newLi.id;
       createdNewLineItem = true;
+    }
+
+    // Assign the resolved line item to whoever submitted the vendor payment request
+    if (vpr.submittedByUserId) {
+      await db
+        .update(lineItemsTable)
+        .set({ assignedToUserId: vpr.submittedByUserId })
+        .where(eq(lineItemsTable.id, resolvedLineItemId));
     }
 
     // Create a synthetic draw request so budget tracker reflects the payment
