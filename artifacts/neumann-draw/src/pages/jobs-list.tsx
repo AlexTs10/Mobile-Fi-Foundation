@@ -22,7 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Briefcase, ChevronRight, Loader2, FileText, DollarSign, Trash2 } from "lucide-react";
+import { Plus, Briefcase, ChevronRight, Loader2, FileText, DollarSign, Trash2, CreditCard } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { toast } from "@/hooks/use-toast";
@@ -52,6 +52,7 @@ export default function JobsList() {
   const { data: jobs, isLoading, error } = useJobs();
   const updateStatus = useUpdateJobStatus();
   const deleteJob = useDeleteJob();
+  const isContractor = user?.role === "contractor";
 
   const isPrivileged = user?.role === "pm" || user?.role === "owner";
   const isOwner = user?.role === "owner";
@@ -146,26 +147,46 @@ export default function JobsList() {
             Failed to load jobs. Please try again later.
           </div>
         ) : filteredJobs?.length === 0 ? (
-          <Card className="border-dashed border-2 border-slate-300 bg-transparent shadow-none">
-            <CardContent className="flex flex-col items-center justify-center py-20 text-center">
-              <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4">
-                <Briefcase className="w-8 h-8 text-slate-400" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-2">No jobs found</h3>
-              <p className="text-slate-500 max-w-sm mb-6">
-                {isPrivileged
-                  ? jobs?.length === 0
-                    ? "Get started by creating your first construction job."
-                    : "No jobs match the selected status filters."
-                  : "You haven't been assigned to any jobs yet."}
-              </p>
-              {isPrivileged && jobs?.length === 0 && (
-                <Link href="/jobs/new">
-                  <Button>Create your first job</Button>
+          isContractor ? (
+            <Card className="border-primary/20 bg-primary/5 shadow-md">
+              <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+                <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mb-4 shadow-lg">
+                  <CreditCard className="w-8 h-8 text-primary-foreground" />
+                </div>
+                <h3 className="text-2xl font-bold text-slate-900 mb-2">Request Payment</h3>
+                <p className="text-slate-600 max-w-sm mb-6">
+                  Submit a payment request even if you haven't been assigned to a job yet.
+                </p>
+                <Link href="/contractor-portal">
+                  <Button size="lg" className="px-8 font-semibold shadow-lg">
+                    <CreditCard className="w-4 h-4 mr-2" />
+                    Request Payment
+                  </Button>
                 </Link>
-              )}
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="border-dashed border-2 border-slate-300 bg-transparent shadow-none">
+              <CardContent className="flex flex-col items-center justify-center py-20 text-center">
+                <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+                  <Briefcase className="w-8 h-8 text-slate-400" />
+                </div>
+                <h3 className="text-xl font-bold text-slate-900 mb-2">No jobs found</h3>
+                <p className="text-slate-500 max-w-sm mb-6">
+                  {isPrivileged
+                    ? jobs?.length === 0
+                      ? "Get started by creating your first construction job."
+                      : "No jobs match the selected status filters."
+                    : "You haven't been assigned to any jobs yet."}
+                </p>
+                {isPrivileged && jobs?.length === 0 && (
+                  <Link href="/jobs/new">
+                    <Button>Create your first job</Button>
+                  </Link>
+                )}
+              </CardContent>
+            </Card>
+          )
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredJobs?.map((job, index) => {
