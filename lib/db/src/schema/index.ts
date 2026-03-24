@@ -65,6 +65,7 @@ export const lineItemsTable = pgTable("line_items", {
   id: serial("id").primaryKey(),
   jobId: integer("job_id").notNull().references(() => jobsTable.id),
   parentLineItemId: integer("parent_line_item_id").references(() => lineItemsTable.id),
+  isGroup: boolean("is_group").notNull().default(false),
   trade: text("trade").notNull(),
   description: text("description").notNull(),
   quantity: numeric("quantity").notNull(),

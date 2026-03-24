@@ -426,6 +426,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
       id: lineItemsTable.id,
       jobId: lineItemsTable.jobId,
       parentLineItemId: lineItemsTable.parentLineItemId,
+      isGroup: lineItemsTable.isGroup,
       trade: lineItemsTable.trade,
       description: lineItemsTable.description,
       quantity: lineItemsTable.quantity,
@@ -603,6 +604,7 @@ router.post(
       .values({
         jobId,
         parentLineItemId: parentLineItemId != null ? parseInt(String(parentLineItemId)) : null,
+        isGroup: isCategory,
         trade,
         description,
         quantity: qty.toString(),

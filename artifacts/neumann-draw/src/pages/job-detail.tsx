@@ -36,6 +36,7 @@ interface LineItemWithChildren {
   id: number;
   jobId: number;
   parentLineItemId: number | null;
+  isGroup: boolean;
   trade: string;
   description: string;
   quantity: string;
@@ -904,7 +905,7 @@ export default function JobDetail() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {lineItems.map(item => {
-                    if (item.children?.length > 0) return <InlineParentRow key={item.id} item={item} />;
+                    if (item.isGroup || item.children?.length > 0) return <InlineParentRow key={item.id} item={item} />;
                     return <InlineLeafRow key={item.id} item={item} />;
                   })}
                   {/* New rows for root-level items */}
