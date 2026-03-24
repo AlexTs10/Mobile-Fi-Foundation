@@ -213,6 +213,7 @@ export function useApproveVendorPaymentRequest() {
     Error,
     {
       id: number;
+      job_id?: number;
       line_item_id?: number;
       new_line_item?: {
         parent_line_item_id?: number;

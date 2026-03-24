@@ -113,7 +113,8 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
       legacyVendorEmail: oneTimeVendorsTable.email,
       legacyVendorPhone: oneTimeVendorsTable.phone,
       jobId: vendorPaymentRequestsTable.jobId,
-      jobAddress: jobsTable.address,
+      jobAddressTyped: vendorPaymentRequestsTable.jobAddress,
+      jobAddressFromJob: jobsTable.address,
       description: vendorPaymentRequestsTable.description,
       amountRequested: vendorPaymentRequestsTable.amountRequested,
       invoicePath: vendorPaymentRequestsTable.invoicePath,
@@ -140,7 +141,7 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
     vendorEmail: r.contractorEmail ?? r.legacyVendorEmail ?? "",
     vendorPhone: r.contractorPhone ?? r.legacyVendorPhone ?? null,
     jobId: r.jobId,
-    jobAddress: r.jobAddress,
+    jobAddress: r.jobAddressTyped ?? r.jobAddressFromJob ?? null,
     description: r.description,
     amountRequested: r.amountRequested,
     invoicePath: r.invoicePath,
@@ -232,7 +233,8 @@ router.get("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (
       legacyVendorAchAccountType: oneTimeVendorsTable.achAccountType,
       legacyVendorW9Path: oneTimeVendorsTable.w9Path,
       jobId: vendorPaymentRequestsTable.jobId,
-      jobAddress: jobsTable.address,
+      jobAddressTyped: vendorPaymentRequestsTable.jobAddress,
+      jobAddressFromJob: jobsTable.address,
       description: vendorPaymentRequestsTable.description,
       amountRequested: vendorPaymentRequestsTable.amountRequested,
       invoicePath: vendorPaymentRequestsTable.invoicePath,
@@ -269,7 +271,7 @@ router.get("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (
     vendorAchAccountType: row.legacyVendorAchAccountType ?? null,
     vendorW9Path: row.legacyVendorW9Path ?? null,
     jobId: row.jobId,
-    jobAddress: row.jobAddress,
+    jobAddress: row.jobAddressTyped ?? row.jobAddressFromJob ?? null,
     description: row.description,
     amountRequested: row.amountRequested,
     invoicePath: row.invoicePath,
@@ -311,13 +313,28 @@ router.patch(
       return;
     }
 
-    const { line_item_id, new_line_item } = req.body;
+    const { line_item_id, new_line_item, job_id: bodyJobId } = req.body;
 
     if (!line_item_id && !new_line_item) {
       res.status(400).json({
         error: "You must assign this payment to a budget line item before approving",
       });
       return;
+    }
+
+    // Resolve job ID: use existing vpr.jobId if set, otherwise require job_id from body
+    let resolvedJobId: number;
+    if (vpr.jobId !== null) {
+      resolvedJobId = vpr.jobId;
+    } else {
+      const parsedBodyJobId = parseInt(String(bodyJobId ?? ""));
+      if (!bodyJobId || isNaN(parsedBodyJobId) || parsedBodyJobId <= 0) {
+        res.status(400).json({
+          error: "job_id is required when the payment request has no job assigned",
+        });
+        return;
+      }
+      resolvedJobId = parsedBodyJobId;
     }
 
     const amountRequested = parseFloat(vpr.amountRequested);
@@ -335,7 +352,7 @@ router.patch(
       const [li] = await db
         .select()
         .from(lineItemsTable)
-        .where(and(eq(lineItemsTable.id, parsedLi), eq(lineItemsTable.jobId, vpr.jobId)))
+        .where(and(eq(lineItemsTable.id, parsedLi), eq(lineItemsTable.jobId, resolvedJobId)))
         .limit(1);
 
       if (!li) {
@@ -352,7 +369,7 @@ router.patch(
 
         await db.insert(changeOrdersTable).values({
           lineItemId: parsedLi,
-          jobId: vpr.jobId,
+          jobId: resolvedJobId,
           requestedByUserId: user.id,
           amountRequested: overAmount.toFixed(2),
           trade: li.trade,
@@ -373,7 +390,7 @@ router.patch(
     } else {
       // Create new post-SOW line item
       priceComparison = "missing";
-      const { trade, description, quantity, unit, price_per_unit, parent_line_item_id } = new_line_item;
+      const { trade, description, quantity, unit, price_per_unit, parent_line_item_id } = new_line_item ?? {};
 
       if (!trade || !description || quantity == null || !unit || price_per_unit == null) {
         res.status(400).json({
@@ -395,7 +412,7 @@ router.patch(
       const [newLi] = await db
         .insert(lineItemsTable)
         .values({
-          jobId: vpr.jobId,
+          jobId: resolvedJobId,
           parentLineItemId: parent_line_item_id ? parseInt(String(parent_line_item_id)) : null,
           trade: trade.trim(),
           description: description.trim(),
@@ -418,7 +435,7 @@ router.patch(
     const [dr] = await db
       .insert(drawRequestsTable)
       .values({
-        jobId: vpr.jobId,
+        jobId: resolvedJobId,
         submittedByUserId: user.id,
         status: "paid",
         workCompletedDescription: vpr.description,
@@ -441,6 +458,7 @@ router.patch(
       .set({
         status: "approved",
         approvedByUserId: user.id,
+        jobId: resolvedJobId,
         lineItemId: resolvedLineItemId,
         createdNewLineItem,
         priceComparison,

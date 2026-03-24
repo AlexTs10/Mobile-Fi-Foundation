@@ -39,6 +39,7 @@ import {
   useApproveVendorPaymentRequest,
   useRejectVendorPaymentRequest,
   useVendorList,
+  usePublicJobs,
   usePublicParentLineItems,
   usePublicChildLineItems,
   type VendorPaymentRequest,
@@ -80,6 +81,8 @@ function ApproveModal({
   onClose: () => void;
 }) {
   const [step, setStep] = useState<ApproveStep>(1);
+  // selectedJobId is used when vpr.jobId is null — Judson picks the job in Step 1
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(vpr.jobId);
   const [parentId, setParentId] = useState<number | null>(null);
   const [childId, setChildId] = useState<string>("");
   const [newLi, setNewLi] = useState<NewLineItemForm>({
@@ -91,7 +94,11 @@ function ApproveModal({
   });
   const [stepError, setStepError] = useState("");
 
-  const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(vpr.jobId);
+  // Only load jobs list when vpr has no jobId yet
+  const needsJobSelection = vpr.jobId === null;
+  const { data: jobs, isLoading: jobsLoading } = usePublicJobs();
+
+  const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(selectedJobId);
   const { data: children, isLoading: childrenLoading } = usePublicChildLineItems(parentId);
 
   const approve = useApproveVendorPaymentRequest();
@@ -101,6 +108,16 @@ function ApproveModal({
 
   const selectedChild = children?.find((c) => String(c.id) === childId);
   const selectedParent = parents?.find((p) => p.id === parentId);
+  const selectedJob = jobs?.find((j) => j.id === selectedJobId);
+
+  function validateStep1(): boolean {
+    if (needsJobSelection && !selectedJobId) {
+      setStepError("Please select the job this payment request is for");
+      return false;
+    }
+    setStepError("");
+    return true;
+  }
 
   function validateStep2(): boolean {
     if (!parentId) {
@@ -130,9 +147,11 @@ function ApproveModal({
   async function handleConfirmApprove() {
     setStepError("");
     try {
+      const jobIdPayload = needsJobSelection && selectedJobId ? { job_id: selectedJobId } : {};
       if (isCreateNew) {
         await approve.mutateAsync({
           id: vpr.id,
+          ...jobIdPayload,
           new_line_item: {
             parent_line_item_id: parentId ?? undefined,
             trade: newLi.trade.trim(),
@@ -145,6 +164,7 @@ function ApproveModal({
       } else {
         await approve.mutateAsync({
           id: vpr.id,
+          ...jobIdPayload,
           line_item_id: parseInt(childId),
         });
       }
@@ -159,6 +179,9 @@ function ApproveModal({
     newLi.quantity && newLi.pricePerUnit
       ? parseFloat(newLi.quantity) * parseFloat(newLi.pricePerUnit)
       : null;
+
+  // Resolved display address: contractor-typed address from the VPR, or the job address after selection
+  const displayAddress = vpr.jobAddress ?? selectedJob?.address ?? null;
 
   return (
     <Dialog open onOpenChange={onClose}>
@@ -187,7 +210,48 @@ function ApproveModal({
           <div className="space-y-4">
             <DetailRow label="Vendor" value={vpr.vendorName} />
             {vpr.vendorCompany && <DetailRow label="Company" value={vpr.vendorCompany} />}
-            <DetailRow label="Job" value={vpr.jobAddress} />
+
+            {/* Contractor-typed address (read-only) */}
+            {vpr.jobAddress && (
+              <DetailRow label="Contractor-reported address" value={vpr.jobAddress} />
+            )}
+
+            {/* Job selector — shown only when vpr has no jobId */}
+            {needsJobSelection && (
+              <div>
+                <Label className="text-sm font-medium">
+                  Match to job <span className="text-red-500">*</span>
+                </Label>
+                <p className="text-xs text-slate-500 mb-1">
+                  Select the Neumann Homes job that matches the address above.
+                </p>
+                <Select
+                  value={selectedJobId ? String(selectedJobId) : ""}
+                  onValueChange={(v) => {
+                    setSelectedJobId(Number(v));
+                    setParentId(null);
+                    setChildId("");
+                  }}
+                >
+                  <SelectTrigger className="h-11">
+                    <SelectValue placeholder={jobsLoading ? "Loading jobs…" : "Select job"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {jobs?.map((j) => (
+                      <SelectItem key={j.id} value={String(j.id)}>
+                        {j.address}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* If job already attached, show address normally */}
+            {!needsJobSelection && (
+              <DetailRow label="Job" value={displayAddress} />
+            )}
+
             <DetailRow label="Amount" value={formatMoney(vpr.amountRequested)} />
             <DetailRow label="Submitted" value={formatDate(vpr.createdAt)} />
             <div>
@@ -201,9 +265,16 @@ function ApproveModal({
             {vpr.invoicePath && (
               <DetailRow label="Invoice" value="Uploaded (stub — Google Drive pending)" />
             )}
+
+            {stepError && (
+              <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                {stepError}
+              </p>
+            )}
+
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button onClick={() => { setStepError(""); setStep(2); }}>
+              <Button onClick={() => { if (validateStep1()) { setStepError(""); setStep(2); } }}>
                 Assign to Budget →
               </Button>
             </DialogFooter>
@@ -215,7 +286,7 @@ function ApproveModal({
           <div className="space-y-4">
             <p className="text-sm text-slate-600">
               Assign this {formatMoney(vpr.amountRequested)} payment to a budget line item on{" "}
-              <strong>{vpr.jobAddress}</strong>.
+              <strong>{selectedJob?.address ?? displayAddress}</strong>.
             </p>
 
             {/* Parent dropdown */}
@@ -365,6 +436,9 @@ function ApproveModal({
             <div className="bg-slate-50 rounded-xl p-4 space-y-2">
               <DetailRow label="Vendor" value={vpr.vendorName} />
               <DetailRow label="Amount" value={formatMoney(vpr.amountRequested)} />
+              {needsJobSelection && selectedJob && (
+                <DetailRow label="Job matched to" value={selectedJob.address} />
+              )}
               {isCreateNew ? (
                 <>
                   <DetailRow label="Action" value="Create new post-SOW line item" />
