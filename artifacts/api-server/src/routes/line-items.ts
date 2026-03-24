@@ -144,4 +144,21 @@ router.patch(
   }
 );
 
+// GET /api/line-items/:id/children/public — no auth, child line items for vendor form
+router.get("/:id/children/public", async (req, res) => {
+  const parentId = parseInt(req.params.id);
+  if (isNaN(parentId)) {
+    res.status(400).json({ error: "Invalid line item id" });
+    return;
+  }
+
+  const children = await db
+    .select({ id: lineItemsTable.id, description: lineItemsTable.description, trade: lineItemsTable.trade })
+    .from(lineItemsTable)
+    .where(eq(lineItemsTable.parentLineItemId, parentId))
+    .orderBy(lineItemsTable.description);
+
+  res.json(children);
+});
+
 export default router;

@@ -1,6 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3 } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3, Store } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
@@ -65,7 +65,7 @@ export function Navbar() {
                   <Link href="/draw-requests">
                     <Button variant={location.startsWith("/draw-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
                       <FileText className="w-4 h-4 mr-2" />
-                      Draw Requests
+                      Payment Requests
                     </Button>
                   </Link>
                   <Link href="/change-orders">
@@ -84,6 +84,12 @@ export function Navbar() {
                     <Button variant={location.startsWith("/sow-report") ? "secondary" : "ghost"} size="sm" className="font-medium">
                       <BarChart3 className="w-4 h-4 mr-2" />
                       SOW Report
+                    </Button>
+                  </Link>
+                  <Link href="/vendor-payments">
+                    <Button variant={location.startsWith("/vendor-payments") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <Store className="w-4 h-4 mr-2" />
+                      Vendor Payments
                     </Button>
                   </Link>
                 </>

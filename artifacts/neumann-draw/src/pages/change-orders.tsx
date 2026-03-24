@@ -769,7 +769,7 @@ export default function ChangeOrdersList() {
             </h3>
             <p className="text-slate-500 max-w-sm">
               {isContractor
-                ? "Request a change order from the draw request builder or the button above."
+                ? "Request a change order from the payment request builder or the button above."
                 : "Nothing to review here."}
             </p>
           </div>

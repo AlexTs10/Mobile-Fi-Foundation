@@ -13,6 +13,8 @@ import changeOrdersRouter from "./change-orders.js";
 import budgetTrackerRouter from "./budget-tracker.js";
 import missingLineItemRequestsRouter from "./missing-line-item-requests.js";
 import varianceRouter from "./variance.js";
+import vendorRouter from "./vendor.js";
+import vendorPaymentRequestsRouter from "./vendor-payment-requests.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -28,6 +30,8 @@ router.use("/change-orders", changeOrdersRouter);
 router.use("/budget-tracker", budgetTrackerRouter);
 router.use("/missing-line-item-requests", missingLineItemRequestsRouter);
 router.use("/variance", varianceRouter);
+router.use("/vendor", vendorRouter);
+router.use("/vendor-payment-requests", vendorPaymentRequestsRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(

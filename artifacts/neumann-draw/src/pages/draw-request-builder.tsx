@@ -86,7 +86,7 @@ export default function DrawRequestBuilder() {
       sessionStorage.removeItem(CO_RETURN_FLAG);
       toast({
         title: "Change order submitted",
-        description: "Once approved you can include this amount in a draw request.",
+        description: "Once approved you can include this amount in a payment request.",
       });
     }
   }, []);
@@ -172,7 +172,7 @@ export default function DrawRequestBuilder() {
         </Link>
 
         <div className="mb-8">
-          <h1 className="text-2xl font-display font-bold text-slate-900">Submit Draw Request</h1>
+          <h1 className="text-2xl font-display font-bold text-slate-900">Submit Payment Request</h1>
           <p className="text-slate-500 mt-1">{job.address}</p>
         </div>
 
@@ -349,7 +349,7 @@ export default function DrawRequestBuilder() {
               Describe work completed <span className="text-destructive">*</span>
             </label>
             <Textarea
-              placeholder="Describe the work that has been completed for this draw request…"
+              placeholder="Describe the work that has been completed for this payment request…"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="min-h-[120px] resize-none"

@@ -934,12 +934,12 @@ export default function DrawRequestsPage() {
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <div className="mb-6">
           <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
-            {isContractor ? "My Requests" : "Draw Requests"}
+            {isContractor ? "My Requests" : "Payment Requests"}
           </h1>
           <p className="mt-2 text-slate-600">
             {isContractor
-              ? "All your submitted draw requests and their current status."
-              : "Manage and approve draw requests from contractors. Missing budget items are highlighted in amber."}
+              ? "All your submitted payment requests and their current status."
+              : "Manage and approve payment requests from contractors. Missing budget items are highlighted in amber."}
           </p>
         </div>
 
@@ -980,9 +980,9 @@ export default function DrawRequestsPage() {
             </h3>
             <p className="text-slate-500 max-w-sm">
               {isContractor
-                ? 'Open a job and tap "Submit Draw Request" to request payment for completed work.'
+                ? 'Open a job and tap "Submit Payment Request" to request payment for completed work.'
                 : filter === "pending"
-                ? "All draw requests have been reviewed."
+                ? "All payment requests have been reviewed."
                 : "No requests match this filter."}
             </p>
           </div>

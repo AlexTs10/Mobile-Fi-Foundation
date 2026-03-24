@@ -68,7 +68,7 @@ export default function Login() {
               Build the Future.
             </h1>
             <p className="text-lg text-primary-foreground/80 max-w-md mx-auto">
-              The premier platform for managing construction draws, line items, and job financials seamlessly.
+              The premier platform for managing construction payments, line items, and job financials seamlessly.
             </p>
           </motion.div>
         </div>

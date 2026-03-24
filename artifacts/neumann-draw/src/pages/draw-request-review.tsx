@@ -49,7 +49,7 @@ export default function DrawRequestReview() {
       <div className="min-h-screen flex flex-col bg-slate-50">
         <Navbar />
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 text-center">
-          <p className="text-slate-600">No draw request draft found.</p>
+          <p className="text-slate-600">No payment request draft found.</p>
           <Link href={`/jobs/${jobId}`}>
             <Button variant="outline">Back to Job</Button>
           </Link>

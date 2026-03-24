@@ -2,7 +2,7 @@
 
 ## Overview
 
-NeumannDraw — a mobile-first construction draw management web application. Phases 1 (auth foundation), 2 (job & SOW management), and 3 (draw request flow) are complete.
+NeumannDraw — a mobile-first construction payment management web application. Phases 1–7 are complete. Phase 7 adds one-time vendor payment requests (public form, approval workflow, budget integration, vendor list).
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
 
@@ -50,6 +50,8 @@ All tables in `lib/db/src/schema/index.ts`:
 - **draw_requests** — id, job_id, submitted_by_user_id, status (pending|approved|rejected|paid), work_completed_description, total_amount, asana_task_id, first_payment_ach_attached, created_at
 - **draw_request_line_items** — id, draw_request_id, line_item_id, percent_requested, dollar_amount
 - **audit_log** — id, user_id, action, record_type, record_id, timestamp
+- **one_time_vendors** — id, name, company_name, email (unique), phone, w9_path, ach_routing, ach_account, ach_account_type, created_at
+- **vendor_payment_requests** — id, vendor_id, job_id, line_item_id (nullable), description, amount_requested, invoice_path, status (pending|approved|rejected), approved_by_user_id, rejection_reason, created_new_line_item, created_at
 
 ## Auth System
 
@@ -93,6 +95,18 @@ All tables in `lib/db/src/schema/index.ts`:
 ### Budget
 - `GET /api/jobs/:id/line-items/budget` — Per-line-item budget: totalAuthorized, totalDrawn, remaining, maxRequestablePercent (contractor: own items only)
 
+### Vendor Payments (Phase 7)
+- `GET /api/vendor/lookup?email=` — Public; returns is_returning, name, companyName
+- `POST /api/vendor-payment-requests` — Public multipart; new or returning vendor submits payment request
+- `GET /api/vendor-payment-requests` — List all requests (pm/ops/owner; ?status=pending|approved|rejected|all)
+- `GET /api/vendor-payment-requests/vendors/list` — Vendor list with request counts and approved totals (pm/ops/owner)
+- `GET /api/vendor-payment-requests/:id` — Full detail including vendor ACH info (pm/ops/owner)
+- `PATCH /api/vendor-payment-requests/:id/approve` — Approve; body: {line_item_id} OR {new_line_item}; creates synthetic draw_request_line_items entry for budget tracking (pm/ops/owner)
+- `PATCH /api/vendor-payment-requests/:id/reject` — Reject with optional reason (pm/ops/owner)
+- `GET /api/jobs/public` — Public; active jobs id+address for vendor form
+- `GET /api/jobs/:id/line-items/public` — Public; parent line items for vendor form
+- `GET /api/line-items/:id/children/public` — Public; child line items for vendor form
+
 ### Other
 - `GET /api/contractors` — List all contractors (pm/ops/owner only)
 - `GET /api/healthz` — Health check
@@ -119,7 +133,9 @@ Jobs: 412 Birchwood Lane (8 line items), 87 Maple Ridge Drive (8 line items)
 - `/team/new` — Add team member form (owner only)
 - `/jobs/:id/draw-request/new` — Draw request builder (contractor only) — percent selector per assigned line item, work description, localStorage draft
 - `/jobs/:id/draw-request/review` — Review and submit draw request (contractor only) — reads from localStorage draft, POSTs to API
-- `/draw-requests` — My draw request history (contractor: own; pm/ops/owner: all) — expandable accordion with line item breakdown
+- `/draw-requests` — My payment request history (contractor: own; pm/ops/owner: all) — expandable accordion with line item breakdown
+- `/vendor/pay` — PUBLIC vendor payment request form (no auth required); "Neumann Homes" branded portal
+- `/vendor-payments` — Manager view: pending/approved/rejected vendor payment requests + vendor list tab (pm/ops/owner only)
 
 ## Key Frontend Hooks
 

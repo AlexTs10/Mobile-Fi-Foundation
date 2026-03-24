@@ -557,4 +557,32 @@ router.post(
   }
 );
 
+// GET /api/jobs/public — no auth, active jobs for vendor form
+router.get("/public", async (_req, res) => {
+  const jobs = await db
+    .select({ id: jobsTable.id, address: jobsTable.address })
+    .from(jobsTable)
+    .where(eq(jobsTable.status, "active"))
+    .orderBy(jobsTable.address);
+
+  res.json(jobs);
+});
+
+// GET /api/jobs/:id/line-items/public — no auth, parent line items for vendor form
+router.get("/:id/line-items/public", async (req, res) => {
+  const jobId = parseInt(req.params.id);
+  if (isNaN(jobId)) {
+    res.status(400).json({ error: "Invalid job id" });
+    return;
+  }
+
+  const parents = await db
+    .select({ id: lineItemsTable.id, trade: lineItemsTable.trade })
+    .from(lineItemsTable)
+    .where(and(eq(lineItemsTable.jobId, jobId), sql`${lineItemsTable.parentLineItemId} is null`))
+    .orderBy(lineItemsTable.trade);
+
+  res.json(parents);
+});
+
 export default router;

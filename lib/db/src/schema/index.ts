@@ -16,6 +16,7 @@ export const jobStatusEnum = pgEnum("job_status", ["active", "complete", "under_
 export const changeOrderStatusEnum = pgEnum("change_order_status", ["pending", "approved", "rejected"]);
 export const drawRequestStatusEnum = pgEnum("draw_request_status", ["pending", "approved", "rejected", "paid"]);
 export const missingLineItemRequestStatusEnum = pgEnum("missing_line_item_request_status", ["pending", "approved", "rejected"]);
+export const vendorPaymentRequestStatusEnum = pgEnum("vendor_payment_request_status", ["pending", "approved", "rejected"]);
 
 export const usersTable = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -131,6 +132,34 @@ export const missingLineItemRequestsTable = pgTable("missing_line_item_requests"
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const oneTimeVendorsTable = pgTable("one_time_vendors", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  companyName: text("company_name"),
+  email: text("email").notNull().unique(),
+  phone: text("phone"),
+  w9Path: text("w9_path"),
+  achRouting: text("ach_routing").notNull(),
+  achAccount: text("ach_account").notNull(),
+  achAccountType: text("ach_account_type").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const vendorPaymentRequestsTable = pgTable("vendor_payment_requests", {
+  id: serial("id").primaryKey(),
+  vendorId: integer("vendor_id").notNull().references(() => oneTimeVendorsTable.id),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  lineItemId: integer("line_item_id").references(() => lineItemsTable.id),
+  description: text("description").notNull(),
+  amountRequested: numeric("amount_requested").notNull(),
+  invoicePath: text("invoice_path"),
+  status: vendorPaymentRequestStatusEnum("status").notNull().default("pending"),
+  approvedByUserId: integer("approved_by_user_id").references(() => usersTable.id),
+  rejectionReason: text("rejection_reason"),
+  createdNewLineItem: boolean("created_new_line_item").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const auditLogTable = pgTable("audit_log", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => usersTable.id),
@@ -155,3 +184,5 @@ export type DrawRequest = typeof drawRequestsTable.$inferSelect;
 export type ChangeOrder = typeof changeOrdersTable.$inferSelect;
 export type MissingLineItemRequest = typeof missingLineItemRequestsTable.$inferSelect;
 export type AuditLog = typeof auditLogTable.$inferSelect;
+export type OneTimeVendor = typeof oneTimeVendorsTable.$inferSelect;
+export type VendorPaymentRequest = typeof vendorPaymentRequestsTable.$inferSelect;

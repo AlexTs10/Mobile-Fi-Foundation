@@ -1,0 +1,265 @@
+PHASE 7 — One-Time Vendor Payment Requests
+
+Phases 1 through 6 are already built. Do not rebuild anything existing. No external integrations. Internal UI and data only.
+
+WHAT THIS PHASE BUILDS
+
+A permanent public-facing payment request form accessible via a single static URL
+No login required for vendors
+Returning vendors recognized by email — ACH and W9 only collected once
+Submission ties to a specific job with work description and invoice upload
+Judson assigns the payment to a budget line item at approval time
+Approved payments update the budget tracker automatically
+
+
+DATABASE UPDATES
+Add new table one_time_vendors:
+
+id, name, company_name, email, phone, w9_path (nullable), ach_routing, ach_account, ach_account_type, created_at
+
+Add new table vendor_payment_requests:
+
+id, vendor_id, job_id, line_item_id (nullable), description, amount_requested, invoice_path (nullable), status (pending | approved | rejected), approved_by_user_id (nullable), rejection_reason (nullable), created_new_line_item (boolean, default false), created_at
+
+
+BACKEND — NEW ENDPOINTS
+Vendor Lookup
+GET /api/vendor/lookup?email=
+
+Public route, no auth required
+Accepts email query parameter
+If email matches existing one_time_vendor: return is_returning = true, name, company_name — do NOT return ACH or W9 info
+If no match: return is_returning = false
+
+Vendor Payment Request Submission
+POST /api/vendor-payment-requests
+
+Public route, no auth required
+Body: email, name, company_name, phone, job_id, description, amount_requested, invoice (file upload, optional), w9 (file upload, conditional), ach_routing (conditional), ach_account (conditional), ach_account_type (conditional)
+Logic:
+
+Look up vendor by email
+If returning vendor: use existing one_time_vendor record, do not update ACH or W9
+If new vendor: require w9, ach_routing, ach_account, ach_account_type — reject with clear error if any missing. Create new one_time_vendor record. Stub: uploadToGoogleDrive(w9file) logs to console with TODO comment
+Upload invoice to Google Drive if provided — stub: uploadInvoiceToGoogleDrive(invoice) logs to console with TODO comment
+Create vendor_payment_request record with status = pending, line_item_id = null
+Return success confirmation
+
+
+
+Vendor Payment Request Management
+GET /api/vendor-payment-requests
+
+PM, ops, owner only
+Returns all vendor payment requests with: vendor name, company, job address, description, amount, status, invoice link if present, created_at
+Filter by status: all | pending | approved | rejected
+
+GET /api/vendor-payment-requests/:id
+
+PM, ops, owner only
+Full detail including vendor info
+
+PATCH /api/vendor-payment-requests/:id/approve
+
+PM, ops, owner only
+Body: line_item_id (if assigning to existing line item) OR new_line_item (object with trade, description, quantity, unit, price_per_unit if creating new)
+Validate: one of line_item_id or new_line_item must be present — reject with clear error if neither provided: "You must assign this payment to a budget line item before approving"
+If line_item_id provided:
+
+Validate line item exists and belongs to the correct job
+Set line_item_id on vendor_payment_request
+created_new_line_item = false
+
+
+If new_line_item provided:
+
+Create new line_item on that job with was_missing_from_sow = true, post_sow_addition = true, post_sow_reason = "Created from vendor payment request"
+Set line_item_id on vendor_payment_request
+created_new_line_item = true
+
+
+Update status to approved, approved_by_user_id = requesting user
+Create draw_request_line_items record so amount appears in total_drawn on that line item
+Budget tracker updates automatically via existing budget math
+Log to audit_log: action = "vendor_payment_request_approved"
+
+PATCH /api/vendor-payment-requests/:id/reject
+
+PM, ops, owner only
+Body: rejection_reason (optional)
+Update status to rejected
+Log to audit_log: action = "vendor_payment_request_rejected"
+
+GET /api/jobs/public
+
+Public route, no auth required
+Returns list of active jobs with id and address only
+
+GET /api/jobs/:id/line-items/public
+
+Public route, no auth required
+Returns parent line items only (is_parent = true) for that job with id and trade name
+Used to populate first dropdown on vendor form
+
+GET /api/line-items/:id/children/public
+
+Public route, no auth required
+Returns child line items for a given parent with id and description
+Used to populate second dropdown after parent is selected
+
+
+FRONTEND — NEW SCREENS
+Public Vendor Payment Request Form
+Accessible at /vendor/pay — static permanent URL, no login required.
+Email check (on page load, first field):
+
+Email address field
+On blur: call GET /api/vendor/lookup?email=
+If returning vendor: show "Welcome back, [name]" message, pre-fill name and company fields as read-only, hide W9 and ACH fields entirely
+If new vendor: show all fields
+
+Vendor info section:
+
+Name (pre-filled and locked if returning)
+Company name (pre-filled and locked if returning)
+Phone
+W9 upload — new vendors only, accepts PDF or image
+ACH routing number — new vendors only
+ACH account number — new vendors only
+ACH account type: checking | savings — new vendors only
+
+Payment details section (always shown):
+
+Select job — dropdown from GET /api/jobs/public showing active job addresses
+Description of work completed — required, minimum 20 characters, show character count
+Amount requesting — numeric input
+Invoice upload — optional, accepts PDF or image
+
+Review screen before submit:
+
+Shows all entered info
+Submit button
+On success: full-page confirmation "Your payment request has been submitted. Neumann Homes will be in touch once it has been reviewed."
+On error: show specific error, do not clear form
+
+UI requirements:
+
+Clean, professional, mobile-first
+Display name "Neumann Homes" — no internal app branding
+Large inputs, minimal friction
+Should feel like a simple payment portal
+
+PM / Ops / Owner — Vendor Payment Requests Screen
+Add "Vendor Payments" to PM, ops, and owner navbar.
+Vendor Payment Requests screen:
+
+Filter tabs: All | Pending | Approved | Rejected, default Pending
+Per request:
+
+Vendor name and company
+Job address
+Amount requested
+Date submitted
+Status badge
+Invoice download link if uploaded
+
+
+
+Tap to expand full detail:
+
+Full vendor info
+Work description
+Invoice preview or download link
+
+On pending records:
+
+"Approve" button (green)
+"Reject" button (red)
+
+Approve modal — three steps:
+Step 1 — Review:
+
+Vendor name, company, job address, work description, amount requested, invoice link if present
+"Assign to Budget" button to proceed
+
+Step 2 — Assign to budget (required):
+
+Dropdown 1: Select trade group — populated with parent line items for that job (is_parent = true)
+Dropdown 2: Select line item — appears after parent selected, populated with children of that parent
+
+Last option in child dropdown always: "Other / Not listed — create new line item"
+
+
+If "Other / Not listed" selected: show new line item fields below:
+
+Trade name
+Description
+Quantity
+Unit
+Price per unit (auto-calculates total)
+Note: "This will create a new post-SOW line item on this job"
+
+
+Cannot proceed to Step 3 until a child line item is selected or new line item fields are fully filled out
+
+Step 3 — Confirm:
+
+Summary: vendor name, amount, line item it will be attached to (existing or new)
+If new line item: shows what will be created
+Confirm Approve button
+Back button to return to Step 2
+
+Reject modal:
+
+Optional rejection reason text field
+Confirm Reject button
+
+Budget Tracker
+No structural changes — vendor payment approvals feed into existing budget math via draw_request_line_items. Vendor-created line items appear with Post-SOW badge. Verify approved vendor payments show correctly in drawn-to-date totals.
+One-Time Vendor List
+Add "Vendors" tab inside the Vendor Payments screen:
+
+Lists all one_time_vendors: name, company, email, phone, date added, number of requests submitted, total amount approved to date
+Read only
+
+
+VERIFICATION
+When Phase 7 is complete the following should work:
+New vendor flow:
+
+Navigate to /vendor/pay
+Enter new email — all fields appear including W9 and ACH
+Fill in all fields, select a job, describe work, upload invoice
+Submit — vendor_payment_request created with status pending, line_item_id null
+Vendor sees confirmation screen
+
+Returning vendor flow:
+
+Navigate to /vendor/pay
+Enter same email — welcome back message, name and company pre-filled, W9 and ACH hidden
+Submit payment request — uses existing vendor record, no new ACH collected
+
+Approval flow — existing line item:
+
+Judson opens pending request, clicks Approve
+Step 1: reviews submission
+Step 2: selects trade group, selects child line item
+Step 3: confirms — budget tracker updates, total_drawn increases on that line item
+
+Approval flow — new line item:
+
+Judson opens pending request, clicks Approve
+Step 2: selects trade group, selects "Other / Not listed", fills in new line item fields
+Step 3: confirms — new post-SOW line item created on job, payment attached, budget tracker reflects it
+
+Rejection flow:
+
+Judson rejects a request — status updates, no budget changes
+
+Vendor list:
+
+Vendors tab shows all vendors with correct request counts and approved totals
+
+Cannot approve without assigning to budget:
+
+Attempting to confirm approval without selecting a line item or filling out new line item fields is blocked with clear error
