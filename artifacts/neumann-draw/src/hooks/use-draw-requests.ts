@@ -38,6 +38,7 @@ export interface DrawRequest {
   submittedByUserId: number;
   contractorName: string;
   contractorCompany: string | null;
+  contractorW9OnFile: boolean;
   status: "pending" | "approved" | "rejected" | "paid";
   totalAmount: string;
   workCompletedDescription: string;

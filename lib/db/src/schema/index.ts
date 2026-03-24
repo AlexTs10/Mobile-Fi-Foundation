@@ -30,6 +30,7 @@ export const usersTable = pgTable("users", {
   achRouting: text("ach_routing"),
   achAccount: text("ach_account"),
   achAccountType: text("ach_account_type"),
+  w9OnFile: boolean("w9_on_file").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
