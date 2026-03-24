@@ -26,6 +26,7 @@ import {
   useApproveVendorPaymentRequest,
   useRejectVendorPaymentRequest,
   useVendorList,
+  useCreateGuestRequestLink,
   type VendorPaymentRequest,
   type OneTimeVendor,
 } from "@/hooks/use-vendor-payments";
@@ -1275,6 +1276,7 @@ function VendorPaymentsSection() {
   const [filter, setFilter] = useState<VendorFilterStatus>("pending");
   const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
   const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
+  const createGuestRequestLink = useCreateGuestRequestLink();
   const { data: requests, isLoading } = useVendorPaymentRequests(filter);
   const pendingCount = requests?.filter((r) => r.status === "pending").length ?? 0;
 
@@ -1297,6 +1299,21 @@ function VendorPaymentsSection() {
         <VendorListSection />
       ) : (
         <>
+          <div className="flex justify-end mb-4">
+            <Button
+              variant="outline"
+              onClick={async () => {
+                const value = window.prompt("Enter the job ID for this guest link");
+                const jobId = Number(value);
+                if (!Number.isInteger(jobId) || jobId <= 0) return;
+                const result = await createGuestRequestLink.mutateAsync({ jobId });
+                await navigator.clipboard.writeText(result.link);
+              }}
+              disabled={createGuestRequestLink.isPending}
+            >
+              {createGuestRequestLink.isPending ? "Creating Link…" : "Get Guest Request Link"}
+            </Button>
+          </div>
           {/* Status filter pills */}
           <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
             {VENDOR_FILTER_TABS.map(({ key, label }) => (
@@ -1315,7 +1332,7 @@ function VendorPaymentsSection() {
           ) : !requests || requests.length === 0 ? (
             <div className="text-center py-16 text-slate-500">
               <Store className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-              <p className="font-medium">{filter === "pending" ? "No pending vendor requests" : `No ${filter} vendor requests`}</p>
+              <p className="font-medium">{filter === "pending" ? "No pending guest requests" : `No ${filter} guest requests`}</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -1392,7 +1409,7 @@ export default function DrawRequestsPage() {
           <p className="mt-2 text-slate-600">
             {isContractor
               ? "All your submitted payment requests and their current status."
-              : "Manage and approve all incoming payment requests."}
+              : "Manage and approve all incoming guest requests."}
           </p>
         </div>
 
@@ -1417,7 +1434,7 @@ export default function DrawRequestsPage() {
                     )}
                   </span>
                 ) : (
-                  "Vendor Requests"
+                  "Guest Requests"
                 )}
               </button>
             ))}

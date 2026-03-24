@@ -13,9 +13,11 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
+import crypto from "node:crypto";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage() });
+const guestRequestTokens = new Map<string, { jobId: number; createdAt: number }>();
 
 // Stubs for file upload — replace with real Google Drive integration later
 function uploadW9ToGoogleDrive(file: Express.Multer.File): string {
@@ -221,6 +223,21 @@ router.get("/vendors/list", authenticateToken, requireRole("pm", "ops", "owner")
     .orderBy(desc(oneTimeVendorsTable.createdAt));
 
   res.json(vendors);
+});
+
+// POST /api/vendor-payment-requests/guest-link — create a shareable guest request link
+router.post("/guest-link", authenticateToken, requireRole("pm", "ops", "owner"), async (req, res) => {
+  const jobId = Number(req.body.jobId);
+  if (!Number.isInteger(jobId) || jobId <= 0) {
+    res.status(400).json({ error: "Invalid jobId" });
+    return;
+  }
+
+  const token = crypto.randomUUID();
+  guestRequestTokens.set(token, { jobId, createdAt: Date.now() });
+
+  const baseUrl = `${req.protocol}://${req.get("host")}`;
+  res.json({ link: `${baseUrl}/vendor-pay?token=${token}`, token });
 });
 
 // GET /api/vendor-payment-requests/:id

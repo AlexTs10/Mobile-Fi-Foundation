@@ -198,3 +198,19 @@ export function useVendorList() {
     },
   });
 }
+
+export function useCreateGuestRequestLink() {
+  return useMutation<{ link: string; token: string }, Error, { jobId: number }>({
+    mutationFn: async ({ jobId }) => {
+      const token = localStorage.getItem("neumann_token");
+      const res = await fetch(`${BASE}/api/vendor-payment-requests/guest-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ jobId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to create guest request link");
+      return data;
+    },
+  });
+}
