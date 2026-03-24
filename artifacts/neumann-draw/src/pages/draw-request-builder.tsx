@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Loader2, AlertCircle, FilePlus, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Loader2, AlertCircle, FilePlus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 
@@ -58,12 +58,6 @@ function LineItemCard({
     }
   };
 
-  const handleCustomFocus = () => {
-    if (state.type !== "custom") {
-      onChange({ type: "custom", customInput: "" });
-    }
-  };
-
   const handleCustomChange = (val: string) => {
     onChange({ type: "custom", customInput: val });
   };
@@ -89,56 +83,67 @@ function LineItemCard({
           {isExhausted ? (
             <p className="text-sm text-slate-400 italic mb-4">No remaining balance to request.</p>
           ) : (
-            <div className="flex gap-3 mb-4 items-start">
-              <button
-                type="button"
-                onClick={handleFullAmount}
-                className={[
-                  "flex-1 px-4 py-3 rounded-xl text-sm font-semibold border-2 transition-all text-left",
-                  isFullActive
-                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-primary/40 hover:bg-primary/5",
-                ].join(" ")}
-              >
-                <div className="flex items-center gap-2">
-                  {isFullActive && <CheckCircle2 className="w-4 h-4 flex-shrink-0" />}
-                  <div>
-                    <div>Request Full Amount</div>
-                    {isFullActive && (
-                      <div className="text-xs opacity-80 mt-0.5 font-normal">{formatMoney(budget.remaining)}</div>
-                    )}
-                  </div>
-                </div>
-              </button>
+            <div className="mb-4">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleFullAmount}
+                  className={[
+                    "flex-1 px-4 py-3 rounded-xl text-sm font-semibold border-2 transition-all text-center",
+                    isFullActive
+                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                      : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50",
+                  ].join(" ")}
+                >
+                  <div className="font-semibold">Request full amount</div>
+                  <div className="text-xs opacity-80 mt-0.5 font-normal">{formatMoney(budget.remaining)}</div>
+                </button>
 
-              <div className="flex-1 flex flex-col gap-1">
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-sm select-none">$</span>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0.00"
-                    value={isCustomActive ? state.customInput : ""}
-                    onFocus={handleCustomFocus}
-                    onChange={(e) => handleCustomChange(e.target.value)}
-                    className={[
-                      "pl-7 h-[52px] text-sm font-medium border-2 transition-all",
-                      isCustomActive
-                        ? exceedsBalance
-                          ? "border-destructive ring-1 ring-destructive/20"
-                          : "border-primary ring-1 ring-primary/10"
-                        : "border-slate-200",
-                    ].join(" ")}
-                  />
-                </div>
-                {exceedsBalance && (
-                  <p className="text-xs text-destructive font-medium">Amount exceeds available balance</p>
-                )}
-                {!exceedsBalance && isCustomActive && customAmount > 0 && (
-                  <p className="text-xs text-primary font-medium">{formatMoney(customAmount)} requested</p>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isCustomActive) {
+                      onChange({ type: "none", customInput: "" });
+                    } else {
+                      onChange({ type: "custom", customInput: "" });
+                    }
+                  }}
+                  className={[
+                    "flex-1 px-4 py-3 rounded-xl text-sm font-semibold border-2 transition-all text-center",
+                    isCustomActive
+                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                      : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50",
+                  ].join(" ")}
+                >
+                  Enter specific amount
+                </button>
               </div>
+
+              {isCustomActive && (
+                <div className="mt-3 flex flex-col gap-1">
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-sm select-none">$</span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0.00"
+                      value={state.customInput}
+                      autoFocus
+                      onChange={(e) => handleCustomChange(e.target.value)}
+                      className={[
+                        "pl-7 h-11 text-sm font-medium border-2 transition-all w-full",
+                        exceedsBalance
+                          ? "border-destructive ring-1 ring-destructive/20"
+                          : "border-primary ring-1 ring-primary/10",
+                      ].join(" ")}
+                    />
+                  </div>
+                  {exceedsBalance && (
+                    <p className="text-xs text-destructive font-medium">Exceeds available balance of {formatMoney(budget.remaining)}</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
