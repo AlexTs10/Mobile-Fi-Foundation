@@ -51,7 +51,7 @@ export function Navbar() {
               {isContractor && (
                 <>
                   <Link href="/contractor-payment-request">
-                    <Button variant={location.startsWith("/contractor-payment-request") ? "secondary" : "default"} size="sm" className="font-semibold shadow-sm">
+                    <Button variant={location.startsWith("/contractor-payment-request") ? "secondary" : "ghost"} size="sm" className="font-medium">
                       <CreditCard className="w-4 h-4 mr-2" />
                       Request Payment
                     </Button>
