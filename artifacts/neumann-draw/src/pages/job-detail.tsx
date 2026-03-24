@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useLineItemBudgets } from "@/hooks/use-draw-requests";
 import { useTemplates, useLoadTemplate } from "@/hooks/use-templates";
 import { Navbar } from "@/components/layout/navbar";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -21,8 +22,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   ArrowLeft, Plus, HardHat, FileSpreadsheet, Building, Loader2,
-  TrendingUp, ChevronDown, ChevronRight, GitBranch, AlertTriangle,
-  Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2, LayoutTemplate,
+  TrendingUp, ChevronDown, ChevronRight, ChevronUp, GitBranch, AlertTriangle,
+  Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2, LayoutTemplate, Trash2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { AnimatePresence, motion } from "framer-motion";
@@ -32,6 +33,12 @@ const getAuthHeaders = () => {
   const token = localStorage.getItem("neumann_token");
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
+
+type MobileSheetState =
+  | { type: "editChild"; item: LineItemWithChildren }
+  | { type: "addChild"; parentId: number; parentTrade: string }
+  | { type: "addParent" }
+  | null;
 
 interface LineItemWithChildren {
   id: number;
@@ -138,6 +145,10 @@ export default function JobDetail() {
   const [bulkPlaceholder, setBulkPlaceholder] = useState("");
   const [bulkPending, setBulkPending] = useState(false);
 
+  // ── mobile SOW state ─────────────────────────────────────────────────
+  const [mobileSheet, setMobileSheet] = useState<MobileSheetState>(null);
+  const [mobileExpandedCards, setMobileExpandedCards] = useState<Set<number>>(new Set());
+
   // ── API helpers ──────────────────────────────────────────────────────
   const apiPatch = useCallback(async (url: string, body: Record<string, unknown>) => {
     const res = await fetch(`${BASE}${url}`, {
@@ -165,9 +176,42 @@ export default function JobDetail() {
     return res.json();
   }, []);
 
+  const apiDelete = useCallback(async (url: string) => {
+    const res = await fetch(`${BASE}${url}`, {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error((err as { error?: string }).error || "Request failed");
+    }
+  }, []);
+
   const invalidateJob = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: [`/api/jobs/${jobId}`] });
   }, [queryClient, jobId]);
+
+  const deleteLineItem = useCallback(async (itemId: number) => {
+    try {
+      await apiDelete(`/api/line-items/${itemId}`);
+      invalidateJob();
+    } catch (e: unknown) {
+      toast({ title: "Failed to delete line item", description: e instanceof Error ? e.message : "", variant: "destructive" });
+      throw e;
+    }
+  }, [apiDelete, invalidateJob, toast]);
+
+  // Initialize all mobile trade group cards as expanded on load
+  useEffect(() => {
+    if (!job?.lineItems) return;
+    const parentIds = (job.lineItems as LineItemWithChildren[])
+      .filter(i => i.isGroup || (i.children?.length ?? 0) > 0)
+      .map(i => i.id);
+    setMobileExpandedCards(prev => {
+      if (parentIds.every(id => prev.has(id))) return prev;
+      return new Set([...prev, ...parentIds]);
+    });
+  }, [job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSowSubmit = useCallback(async () => {
     setSowSubmitting(true);
@@ -741,6 +785,451 @@ export default function JobDetail() {
     );
   }
 
+  // ── Mobile: Edit Line Item bottom sheet ─────────────────────────────
+  function EditLineItemSheet({ item }: { item: LineItemWithChildren }) {
+    const [description, setDescription] = useState(item.description);
+    const [quantity, setQuantity] = useState(item.quantity);
+    const [unit, setUnit] = useState(item.unit);
+    const [pricePerUnit, setPricePerUnit] = useState(item.pricePerUnit);
+    const [contractorVal, setContractorVal] = useState<string>(
+      item.assignedToUserId ? String(item.assignedToUserId) : item.placeholderName ? "__placeholder__" : ""
+    );
+    const [placeholderInput, setPlaceholderInput] = useState(item.placeholderName || "");
+    const [deleteConfirm, setDeleteConfirm] = useState(false);
+    const [saving, setSavingLocal] = useState(false);
+    const [localReason, setLocalReason] = useState("");
+
+    const qtyChanged = quantity !== item.quantity;
+    const ppuChanged = pricePerUnit !== item.pricePerUnit;
+    const needsReason = isPostSow && canEdit && (qtyChanged || ppuChanged);
+    const reasonLen = localReason.trim().length;
+    const total = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
+
+    const handleSave = async () => {
+      setSavingLocal(true);
+      try {
+        if (description !== item.description) await saveField(item.id, "description", description);
+        if (unit !== item.unit) await saveField(item.id, "unit", unit);
+        if (qtyChanged) {
+          if (isPostSow && canEdit) {
+            await apiPost(`/api/jobs/${jobId}/line-items/${item.id}/pm-edit`, { field: "quantity", value: quantity, reason: localReason.trim() });
+            invalidateJob();
+          } else {
+            await saveField(item.id, "quantity", quantity);
+          }
+        }
+        if (ppuChanged) {
+          if (isPostSow && canEdit) {
+            await apiPost(`/api/jobs/${jobId}/line-items/${item.id}/pm-edit`, { field: "pricePerUnit", value: pricePerUnit, reason: localReason.trim() });
+            invalidateJob();
+          } else {
+            await saveField(item.id, "pricePerUnit", pricePerUnit);
+          }
+        }
+        if (contractorVal === "__clear__") {
+          await saveAssignment(item.id, { assignedToUserId: null, placeholderName: null });
+        } else if (contractorVal === "__placeholder__") {
+          await saveAssignment(item.id, { assignedToUserId: null, placeholderName: placeholderInput.trim() || "TBD" });
+        } else if (contractorVal && contractorVal !== String(item.assignedToUserId)) {
+          await saveAssignment(item.id, { assignedToUserId: parseInt(contractorVal), placeholderName: null });
+        }
+        flashRow(String(item.id), "success");
+        setMobileSheet(null);
+        toast({ title: "Line item updated" });
+      } catch {
+        flashRow(String(item.id), "error");
+      } finally {
+        setSavingLocal(false);
+      }
+    };
+
+    const handleDelete = async () => {
+      if (!deleteConfirm) { setDeleteConfirm(true); return; }
+      setSavingLocal(true);
+      try {
+        await deleteLineItem(item.id);
+        setMobileSheet(null);
+        toast({ title: "Line item deleted" });
+      } finally {
+        setSavingLocal(false);
+      }
+    };
+
+    return (
+      <BottomSheet
+        open
+        onClose={() => setMobileSheet(null)}
+        title="Edit Line Item"
+        footer={
+          <>
+            <Button className="w-full h-12" onClick={handleSave} disabled={saving || (needsReason && reasonLen < 20)}>
+              {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : "Save"}
+            </Button>
+            {canEdit && (
+              <Button
+                variant="outline"
+                className={`w-full h-11 ${deleteConfirm ? "border-red-400 text-red-600 bg-red-50 hover:bg-red-100" : "border-red-200 text-red-500 hover:bg-red-50"}`}
+                onClick={handleDelete}
+                disabled={saving}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                {deleteConfirm ? "Tap again to confirm delete" : "Delete Line Item"}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <Label className="text-sm font-medium text-slate-700">Description</Label>
+            <Input value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Line item description" />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <Label className="text-xs font-medium text-slate-600">Quantity</Label>
+              <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
+              {isPostSow && canEdit && qtyChanged && (
+                <p className="text-xs text-amber-600 mt-1 leading-tight">Will create change order</p>
+              )}
+            </div>
+            <div>
+              <Label className="text-xs font-medium text-slate-600">Unit</Label>
+              <Input value={unit} onChange={e => setUnit(e.target.value)} className="mt-1 h-11 text-sm" placeholder="sqft" />
+            </div>
+            <div>
+              <Label className="text-xs font-medium text-slate-600">$/Unit</Label>
+              <div className="relative mt-1">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
+              </div>
+              {isPostSow && canEdit && ppuChanged && (
+                <p className="text-xs text-amber-600 mt-1 leading-tight">Will create change order</p>
+              )}
+            </div>
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex justify-between items-center">
+            <span className="text-sm font-medium text-slate-600">Total</span>
+            <span className="text-xl font-bold text-slate-900">{formatMoney(total)}</span>
+          </div>
+          {needsReason && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                <p className="text-xs font-semibold text-amber-800">This job's SOW has been submitted. Saving will create a change order.</p>
+              </div>
+              <textarea
+                value={localReason}
+                onChange={e => setLocalReason(e.target.value)}
+                placeholder="Reason for change (min 20 characters)…"
+                rows={2}
+                className="w-full resize-none border border-amber-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-200 bg-white"
+              />
+              <p className={`text-xs font-medium ${reasonLen >= 20 ? "text-green-600" : "text-amber-600"}`}>
+                {reasonLen >= 20 ? "✓ Minimum met" : `${20 - reasonLen} more chars needed`}
+              </p>
+            </div>
+          )}
+          <div>
+            <Label className="text-sm font-medium text-slate-700">Contractor</Label>
+            <Select value={contractorVal} onValueChange={v => { setContractorVal(v); if (v === "__placeholder__") setPlaceholderInput(item.placeholderName || ""); }}>
+              <SelectTrigger className="mt-1 h-11">
+                <SelectValue placeholder="Assign contractor…" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__clear__">— TBD / Unassigned —</SelectItem>
+                {contractors?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                <SelectItem value="__placeholder__">Set placeholder name…</SelectItem>
+              </SelectContent>
+            </Select>
+            {contractorVal === "__placeholder__" && (
+              <Input value={placeholderInput} onChange={e => setPlaceholderInput(e.target.value)} placeholder="e.g. TBD Plumber" className="mt-2 h-10 text-sm" />
+            )}
+          </div>
+        </div>
+      </BottomSheet>
+    );
+  }
+
+  // ── Mobile: Add Line Item bottom sheet ───────────────────────────────
+  function AddLineItemSheet({ parentId, parentTrade }: { parentId: number; parentTrade: string }) {
+    const [description, setDescription] = useState("");
+    const [quantity, setQuantity] = useState("");
+    const [unit, setUnit] = useState("lot");
+    const [pricePerUnit, setPricePerUnit] = useState("");
+    const [contractorVal, setContractorVal] = useState("");
+    const [placeholderInput, setPlaceholderInput] = useState("");
+    const [localReason, setLocalReason] = useState("");
+    const [saving, setSavingLocal] = useState(false);
+
+    const total = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
+    const reasonLen = localReason.trim().length;
+    const canSave = !isPostSow || reasonLen >= 20;
+
+    const handleAdd = async () => {
+      const hasData = description.trim() || quantity || pricePerUnit;
+      if (!hasData) { setMobileSheet(null); return; }
+      setSavingLocal(true);
+      try {
+        await createChildItem({
+          parentLineItemId: parentId,
+          trade: parentTrade,
+          description,
+          quantity: quantity || "1",
+          unit,
+          pricePerUnit: pricePerUnit || "0",
+          ...(isPostSow && canEdit ? { postSowReason: localReason.trim() } : {}),
+        });
+        setMobileSheet(null);
+        toast({ title: "Line item added" });
+      } catch (e: unknown) {
+        toast({ title: "Failed to add line item", description: e instanceof Error ? e.message : "", variant: "destructive" });
+      } finally {
+        setSavingLocal(false);
+      }
+    };
+
+    return (
+      <BottomSheet
+        open
+        onClose={() => setMobileSheet(null)}
+        title="Add Line Item"
+        footer={
+          <>
+            <Button className="w-full h-12" onClick={handleAdd} disabled={saving || !canSave}>
+              {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Adding…</> : "Add Line Item"}
+            </Button>
+            <Button variant="outline" className="w-full h-11" onClick={() => setMobileSheet(null)}>Cancel</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="bg-primary/5 border border-primary/20 rounded-xl px-3 py-2.5">
+            <p className="text-xs text-slate-500 mb-0.5">Adding to:</p>
+            <p className="text-sm font-bold text-slate-800">{parentTrade}</p>
+          </div>
+          {isPostSow && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                <p className="text-xs font-semibold text-amber-800">This job's SOW has been submitted. This will be added as a post-SOW line item.</p>
+              </div>
+              <textarea
+                value={localReason}
+                onChange={e => setLocalReason(e.target.value)}
+                placeholder="Reason for post-SOW addition (min 20 characters)…"
+                rows={2}
+                className="w-full resize-none border border-amber-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-200 bg-white"
+              />
+              <p className={`text-xs font-medium ${reasonLen >= 20 ? "text-green-600" : "text-amber-600"}`}>
+                {reasonLen >= 20 ? "✓ Minimum met" : `${20 - reasonLen} more chars needed`}
+              </p>
+            </div>
+          )}
+          <div>
+            <Label className="text-sm font-medium text-slate-700">Description</Label>
+            <Input autoFocus value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Line item description" />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <Label className="text-xs font-medium text-slate-600">Quantity</Label>
+              <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
+            </div>
+            <div>
+              <Label className="text-xs font-medium text-slate-600">Unit</Label>
+              <Input value={unit} onChange={e => setUnit(e.target.value)} className="mt-1 h-11 text-sm" placeholder="sqft" />
+            </div>
+            <div>
+              <Label className="text-xs font-medium text-slate-600">$/Unit</Label>
+              <div className="relative mt-1">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
+              </div>
+            </div>
+          </div>
+          {total > 0 && (
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex justify-between items-center">
+              <span className="text-sm font-medium text-slate-600">Total</span>
+              <span className="text-xl font-bold text-slate-900">{formatMoney(total)}</span>
+            </div>
+          )}
+          <div>
+            <Label className="text-sm font-medium text-slate-700">Contractor</Label>
+            <Select value={contractorVal} onValueChange={v => { setContractorVal(v); if (v !== "__placeholder__") setPlaceholderInput(""); }}>
+              <SelectTrigger className="mt-1 h-11">
+                <SelectValue placeholder="Assign contractor (or leave TBD)…" />
+              </SelectTrigger>
+              <SelectContent>
+                {contractors?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                <SelectItem value="__placeholder__">Set placeholder name…</SelectItem>
+              </SelectContent>
+            </Select>
+            {contractorVal === "__placeholder__" && (
+              <Input value={placeholderInput} onChange={e => setPlaceholderInput(e.target.value)} placeholder="e.g. TBD Plumber" className="mt-2 h-10 text-sm" />
+            )}
+          </div>
+        </div>
+      </BottomSheet>
+    );
+  }
+
+  // ── Mobile: Add Trade Group bottom sheet ─────────────────────────────
+  function AddTradeGroupSheet() {
+    const [name, setName] = useState("");
+    const [saving, setSavingLocal] = useState(false);
+
+    const handleAdd = async () => {
+      if (!name.trim()) { setMobileSheet(null); return; }
+      setSavingLocal(true);
+      try {
+        await createParentItem(name.trim());
+        setMobileSheet(null);
+        toast({ title: "Trade group added" });
+      } catch (e: unknown) {
+        toast({ title: "Failed to add trade group", description: e instanceof Error ? e.message : "", variant: "destructive" });
+      } finally {
+        setSavingLocal(false);
+      }
+    };
+
+    return (
+      <BottomSheet
+        open
+        onClose={() => setMobileSheet(null)}
+        title="Add Trade Group"
+        footer={
+          <>
+            <Button className="w-full h-12" onClick={handleAdd} disabled={saving || !name.trim()}>
+              {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Adding…</> : "Add Trade Group"}
+            </Button>
+            <Button variant="outline" className="w-full h-11" onClick={() => setMobileSheet(null)}>Cancel</Button>
+          </>
+        }
+      >
+        <div>
+          <Label className="text-sm font-medium text-slate-700">Trade group name</Label>
+          <Input
+            autoFocus
+            value={name}
+            onChange={e => setName(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") handleAdd(); }}
+            className="mt-1 h-12 text-base"
+            placeholder="e.g. Plumbing, Electrical, Framing…"
+          />
+        </div>
+      </BottomSheet>
+    );
+  }
+
+  // ── Mobile: Stacked trade group cards ────────────────────────────────
+  function MobileSowCards() {
+    return (
+      <div className="space-y-3">
+        {lineItems.map(item => {
+          if (!item.isGroup && !(item.children?.length > 0)) return null;
+          const isExpanded = mobileExpandedCards.has(item.id);
+          const childTotal = item.children.reduce((s, c) => {
+            const cb = budgetByItemId[c.id];
+            return s + (cb ? cb.totalAuthorized : Number(c.totalBudgeted));
+          }, 0);
+
+          return (
+            <div key={item.id} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <button
+                className="w-full px-4 py-3.5 flex items-center justify-between bg-slate-50 active:bg-slate-100 transition-colors text-left"
+                onClick={() => setMobileExpandedCards(prev => {
+                  const n = new Set(prev);
+                  n.has(item.id) ? n.delete(item.id) : n.add(item.id);
+                  return n;
+                })}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <GitBranch className="w-4 h-4 text-primary/60 flex-shrink-0" />
+                  <div className="min-w-0">
+                    <span className="font-bold text-slate-900 text-sm">{item.trade}</span>
+                    <span className="text-xs text-slate-400 ml-2">{item.children.length} item{item.children.length !== 1 ? "s" : ""}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 flex-shrink-0 ml-2">
+                  <span className="font-semibold text-slate-900 text-sm">{formatMoney(childTotal)}</span>
+                  {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                </div>
+              </button>
+
+              {isExpanded && (
+                <div className="divide-y divide-slate-100">
+                  {item.children.map(child => {
+                    const cb = budgetByItemId[child.id];
+                    const displayTotal = cb ? cb.totalAuthorized : Number(child.totalBudgeted);
+                    const flash = flashRows[String(child.id)];
+                    const contractorName = child.assignedToUserId ? child.assignedToUserName : child.placeholderName ?? null;
+
+                    return (
+                      <button
+                        key={child.id}
+                        className={`w-full px-4 py-3 text-left transition-colors duration-700 ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "active:bg-slate-50"} ${canEdit ? "cursor-pointer" : "cursor-default"}`}
+                        onClick={() => { if (canEdit) setMobileSheet({ type: "editChild", item: child }); }}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.description || child.trade}</span>
+                              {child.postSowAddition && (
+                                <span className="text-xs bg-orange-100 text-orange-700 border border-orange-200 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">Post-SOW</span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              {child.quantity} {child.unit} × {formatMoney(child.pricePerUnit)}
+                            </p>
+                            {contractorName ? (
+                              <p className="text-xs text-slate-500 mt-0.5">{contractorName}</p>
+                            ) : (
+                              <p className="text-xs text-red-500 font-medium mt-0.5">TBD</p>
+                            )}
+                          </div>
+                          <div className="text-right flex-shrink-0">
+                            {cb && cb.approvedChangeOrderTotal !== 0 ? (
+                              <div>
+                                <div className="font-semibold text-slate-900 text-sm">{formatMoney(cb.totalAuthorized)}</div>
+                                <div className="text-xs text-emerald-600 mt-0.5">+{formatMoney(cb.approvedChangeOrderTotal)} CO</div>
+                              </div>
+                            ) : (
+                              <span className="font-semibold text-slate-900 text-sm">{formatMoney(displayTotal)}</span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {canEdit && (
+                    <button
+                      className="w-full px-4 py-3.5 flex items-center gap-2 text-primary text-sm font-medium active:bg-primary/5 transition-colors"
+                      onClick={() => setMobileSheet({ type: "addChild", parentId: item.id, parentTrade: item.trade })}
+                    >
+                      <Plus className="w-4 h-4" />Add Line Item
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {canEdit && (
+          <button
+            className="w-full h-12 rounded-2xl border-2 border-dashed border-primary/25 text-primary text-sm font-medium flex items-center justify-center gap-2 active:bg-primary/5 transition-colors"
+            onClick={() => setMobileSheet({ type: "addParent" })}
+          >
+            <FolderPlus className="w-4 h-4" />Add Trade Group
+          </button>
+        )}
+
+        {mobileSheet?.type === "editChild" && <EditLineItemSheet item={mobileSheet.item} />}
+        {mobileSheet?.type === "addChild" && <AddLineItemSheet parentId={mobileSheet.parentId} parentTrade={mobileSheet.parentTrade} />}
+        {mobileSheet?.type === "addParent" && <AddTradeGroupSheet />}
+      </div>
+    );
+  }
+
   // ── bulk assign ──────────────────────────────────────────────────────
   const handleBulkAssign = async () => {
     const ids = Array.from(selectedIds);
@@ -908,8 +1397,12 @@ export default function JobDetail() {
             </div>
           </div>
         ) : (
-          /* ── Privileged inline table view ── */
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          /* ── Privileged view (mobile cards + desktop table) ── */
+          <>
+          <div className="md:hidden">
+            <MobileSowCards />
+          </div>
+          <div className="hidden md:block bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             {bulkMode && (
               <div className="px-6 py-3 bg-primary/5 border-b border-primary/10 text-sm text-primary font-medium flex items-center gap-2">
                 <CheckSquare className="w-4 h-4" />Click a trade group to select all its sub-items, or check individual items.
@@ -957,6 +1450,7 @@ export default function JobDetail() {
               </div>
             )}
           </div>
+          </>
         )}
         {/* SOW Submit button / submitted badge */}
         {canEdit && !isContractor && jobStatus === "under_contract" && (

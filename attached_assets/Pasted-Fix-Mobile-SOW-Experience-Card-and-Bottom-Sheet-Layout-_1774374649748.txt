@@ -1,0 +1,110 @@
+Fix — Mobile SOW Experience: Card and Bottom Sheet Layout
+The SOW table on mobile requires horizontal scrolling and is unusable. Replace the mobile SOW layout with a card and bottom sheet pattern. The desktop table layout stays exactly as is — this change applies to mobile screen widths only (under 768px).
+
+MOBILE SOW LAYOUT
+Replace the table with stacked cards on mobile:
+Trade group cards:
+
+Each trade group (parent) is a full-width card
+Card header shows: trade name on the left, aggregated total on the right, expand/collapse chevron
+Tapping the header expands or collapses the card
+All trade groups start expanded by default
+At the bottom of each expanded card: "+ Add Line Item" button full width
+At the bottom of the entire SOW below all cards: "+ Add Trade Group" button full width
+
+Child line items inside each card:
+
+Each child shows as a row inside the card: description on the left, total amount on the right
+Below the description in smaller text: quantity + unit + price per unit (e.g. "15 sqft × $4.50")
+Contractor name below that in gray
+Tapping anywhere on the row opens the edit bottom sheet for that line item
+If job is active and SOW is submitted: small orange "Post-SOW" badge on any post_sow_addition items
+If line item has no contractor assigned: show "TBD" in red instead of gray
+
+
+BOTTOM SHEET COMPONENT
+Build a reusable bottom sheet component:
+
+Slides up from bottom of screen
+Backdrop overlay behind it, tapping backdrop closes it
+Drag handle at top center
+Close X button top right
+Scrollable content area
+Sticky action buttons at bottom of sheet
+Smooth open and close animation
+
+
+EDIT LINE ITEM BOTTOM SHEET
+Opens when contractor taps an existing child line item on mobile.
+Fields (all full width):
+
+Description — text input
+Quantity — numeric input
+Unit — text input
+Price per unit — numeric input, shows $ prefix
+Total — auto-calculated, read only, shown in larger text so it's prominent
+Contractor — dropdown of assigned contractors on this job, plus "TBD" option
+
+If job is active and SOW submitted:
+
+Editing quantity or price per unit shows inline warning below those fields: "This job's SOW has been submitted. Saving will create a change order."
+Required reason text field appears below the warning when either of those fields is changed
+Save button triggers existing change order creation logic
+
+Buttons at bottom of sheet:
+
+Save button (full width, primary)
+Delete line item button (full width, red outline) with confirmation: "Delete this line item?" — only visible to PM and owner
+
+On save: sheet closes, card updates immediately with new values, green flash on that row
+
+ADD LINE ITEM BOTTOM SHEET
+Opens when tapping "+ Add Line Item" under a trade group on mobile.
+Fields identical to edit sheet but all blank:
+
+Description
+Quantity
+Unit
+Price per unit
+Total — auto-calculates
+Contractor — dropdown
+
+Trade group is shown at top of sheet as read-only context: "Adding to: [trade name]"
+Buttons at bottom:
+
+Add Line Item (full width, primary)
+Cancel (full width, secondary)
+
+If all fields are blank and user closes sheet: close silently with no save
+If job is active and SOW submitted:
+
+Orange banner at top of sheet: "This job's SOW has been submitted. This will be added as a post-SOW line item."
+Required reason field shown immediately — same post-SOW interruption logic, just inline in the sheet instead of a separate screen
+
+
+ADD TRADE GROUP BOTTOM SHEET
+Opens when tapping "+ Add Trade Group" at bottom of SOW on mobile.
+Single field:
+
+Trade name — text input, auto-focused
+
+Buttons at bottom:
+
+Add Trade Group (full width, primary)
+Cancel (full width, secondary)
+
+On save: sheet closes, new empty trade group card appears at bottom of SOW ready for line items
+
+VERIFICATION
+
+On mobile width, SOW shows as stacked cards not a table
+Each trade group card expands and collapses on tap
+Tapping a line item opens edit bottom sheet with correct values pre-filled
+Editing description saves correctly with green flash
+Editing price per unit on active job shows change order warning and requires reason
+Tapping + Add Line Item opens add sheet pre-labeled with correct trade group
+Adding a line item saves and appears in the card immediately
+Tapping + Add Trade Group opens single field sheet
+New trade group appears with + Add Line Item button ready
+Closing any sheet by tapping backdrop works correctly
+On desktop width: table layout completely unchanged

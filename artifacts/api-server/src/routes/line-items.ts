@@ -144,6 +144,41 @@ router.patch(
   }
 );
 
+// DELETE /api/line-items/:id — delete a line item and its children (pm/owner only)
+router.delete(
+  "/:id",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const lineItemId = parseInt(req.params.id);
+    if (isNaN(lineItemId)) {
+      res.status(400).json({ error: "Invalid line item id" });
+      return;
+    }
+
+    const [existing] = await db
+      .select()
+      .from(lineItemsTable)
+      .where(eq(lineItemsTable.id, lineItemId))
+      .limit(1);
+
+    if (!existing) {
+      res.status(404).json({ error: "Line item not found" });
+      return;
+    }
+
+    // Delete children first
+    await db
+      .delete(lineItemsTable)
+      .where(eq(lineItemsTable.parentLineItemId, lineItemId));
+
+    // Delete the item itself
+    await db.delete(lineItemsTable).where(eq(lineItemsTable.id, lineItemId));
+
+    res.status(204).end();
+  }
+);
+
 // GET /api/line-items/:id/children/public — no auth, child line items for vendor form
 router.get("/:id/children/public", async (req, res) => {
   const parentId = parseInt(req.params.id);
