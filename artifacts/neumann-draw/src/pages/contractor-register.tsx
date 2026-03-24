@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { HardHat, ArrowRight, Loader2, UploadCloud, AlertCircle, Link2 } from "lucide-react";
+import { HardHat, ArrowRight, Loader2, AlertCircle, Link2, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 
@@ -95,9 +95,17 @@ export default function ContractorRegister() {
     password: "",
     achRouting: "",
     achAccount: "",
-    achAccountType: "checking" as "checking" | "savings"
+    achAccountType: "checking" as "checking" | "savings",
+    legalName: "",
+    taxId: "",
+    w9AddressLine1: "",
+    w9AddressLine2: "",
+    w9City: "",
+    w9State: "",
+    w9Zip: "",
   });
-  const [w9File, setW9File] = useState<File | null>(null);
+  const [taxIdType, setTaxIdType] = useState<"ssn" | "ein">("ssn");
+  const [showTaxId, setShowTaxId] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData(prev => ({ ...prev, [e.target.id]: e.target.value }));
@@ -108,15 +116,10 @@ export default function ContractorRegister() {
     setIsLoading(true);
 
     try {
-      const data = new FormData();
-      Object.entries(formData).forEach(([key, value]) => {
-        data.append(key, value);
-      });
-      if (w9File) data.append("w9File", w9File);
-
       const res = await fetch(`${BASE}/api/auth/register/${token}`, {
         method: "POST",
-        body: data,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...formData, taxIdType }),
       });
 
       if (!res.ok) {
@@ -257,24 +260,98 @@ export default function ContractorRegister() {
                   </RadioGroup>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100">
-                  <Label className="mb-3 block">W-9 Form Upload</Label>
-                  <input 
-                    type="file" 
-                    id="w9" 
-                    className="hidden" 
-                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
-                    onChange={(e) => setW9File(e.target.files?.[0] || null)}
+              </CardContent>
+            </Card>
+
+            {/* W9 Tax Information */}
+            <Card className="border-slate-200 shadow-xl shadow-slate-200/50">
+              <CardHeader className="bg-slate-50/50 border-b">
+                <CardTitle className="text-xl font-display">W9 Tax Information</CardTitle>
+                <CardDescription>Required for payment processing. All fields required except address line 2.</CardDescription>
+              </CardHeader>
+              <CardContent className="pt-6 space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="legalName">Legal name *</Label>
+                  <Input
+                    id="legalName"
+                    value={formData.legalName}
+                    onChange={handleChange}
+                    placeholder="Name as it appears on tax returns"
+                    required
                   />
-                  <label 
-                    htmlFor="w9"
-                    className="cursor-pointer flex items-center justify-center gap-3 w-full p-4 border-2 border-dashed border-slate-300 rounded-xl hover:bg-slate-50 hover:border-primary/50 transition-colors"
-                  >
-                    <UploadCloud className="w-5 h-5 text-slate-500" />
-                    <span className="text-sm font-medium text-slate-700">
-                      {w9File ? w9File.name : "Click to upload W-9 form"}
-                    </span>
-                  </label>
+                </div>
+                <div className="space-y-3">
+                  <Label>Tax ID type *</Label>
+                  <RadioGroup value={taxIdType} onValueChange={(v) => setTaxIdType(v as "ssn" | "ein")} className="flex gap-6">
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="ssn" id="reg-ssn" />
+                      <Label htmlFor="reg-ssn" className="cursor-pointer">SSN</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="ein" id="reg-ein" />
+                      <Label htmlFor="reg-ein" className="cursor-pointer">EIN</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="taxId">
+                    {taxIdType === "ssn" ? "Social Security Number" : "Employer Identification Number"} *
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="taxId"
+                      type={showTaxId ? "text" : "password"}
+                      value={formData.taxId}
+                      onChange={handleChange}
+                      placeholder={taxIdType === "ssn" ? "XXX-XX-XXXX" : "XX-XXXXXXX"}
+                      autoComplete="off"
+                      className="pr-10"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      onClick={() => setShowTaxId((s) => !s)}
+                      tabIndex={-1}
+                    >
+                      {showTaxId ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="w9AddressLine1">Address line 1 *</Label>
+                  <Input
+                    id="w9AddressLine1"
+                    value={formData.w9AddressLine1}
+                    onChange={handleChange}
+                    placeholder="123 Main St"
+                    autoComplete="street-address"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="w9AddressLine2">Address line 2</Label>
+                  <Input
+                    id="w9AddressLine2"
+                    value={formData.w9AddressLine2}
+                    onChange={handleChange}
+                    placeholder="Apt, suite, unit (optional)"
+                    autoComplete="address-line2"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="w9City">City *</Label>
+                    <Input id="w9City" value={formData.w9City} onChange={handleChange} placeholder="Raleigh" autoComplete="address-level2" required />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="w9State">State *</Label>
+                    <Input id="w9State" value={formData.w9State} onChange={handleChange} placeholder="NC" maxLength={2} autoComplete="address-level1" required />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="w9Zip">ZIP code *</Label>
+                  <Input id="w9Zip" value={formData.w9Zip} onChange={handleChange} placeholder="27601" autoComplete="postal-code" required />
                 </div>
               </CardContent>
             </Card>

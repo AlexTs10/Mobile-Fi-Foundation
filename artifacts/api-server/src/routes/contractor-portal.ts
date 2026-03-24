@@ -87,7 +87,6 @@ router.post("/migrate", async (req, res) => {
       achRouting: vendor.achRouting,
       achAccount: vendor.achAccount,
       achAccountType: vendor.achAccountType,
-      w9OnFile: !!vendor.w9Path,
     });
 
     await db

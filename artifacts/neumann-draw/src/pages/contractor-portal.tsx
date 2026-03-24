@@ -6,6 +6,7 @@ import {
   usePortalRegister,
   usePortalLogin,
   useSubmitContractorPaymentRequest,
+  type PortalRegisterPayload,
 } from "@/hooks/use-vendor-payments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +29,8 @@ import {
   UploadCloud,
   LayoutDashboard,
   ChevronRight,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -62,11 +65,19 @@ export default function ContractorPortal() {
   const [regPhone, setRegPhone] = useState("");
   const [regUsername, setRegUsername] = useState("");
   const [regPassword, setRegPassword] = useState("");
-  const [regW9, setRegW9] = useState<File | null>(null);
   const [regAchRouting, setRegAchRouting] = useState("");
   const [regAchAccount, setRegAchAccount] = useState("");
   const [regAchType, setRegAchType] = useState<"checking" | "savings">("checking");
-  const w9InputRef = useRef<HTMLInputElement>(null);
+  // W9 info fields
+  const [regLegalName, setRegLegalName] = useState("");
+  const [regTaxIdType, setRegTaxIdType] = useState<"ssn" | "ein">("ssn");
+  const [regTaxId, setRegTaxId] = useState("");
+  const [showTaxId, setShowTaxId] = useState(false);
+  const [regW9Addr1, setRegW9Addr1] = useState("");
+  const [regW9Addr2, setRegW9Addr2] = useState("");
+  const [regW9City, setRegW9City] = useState("");
+  const [regW9State, setRegW9State] = useState("");
+  const [regW9Zip, setRegW9Zip] = useState("");
 
   // Payment form
   const [payJobId, setPayJobId] = useState<string>(preselectedJobId ?? "");
@@ -139,30 +150,38 @@ export default function ContractorPortal() {
     e.preventDefault();
     setError("");
     if (!regName.trim() || !regPhone.trim() || !regUsername.trim() || !regPassword) {
-      setError("All fields are required");
-      return;
-    }
-    if (!regW9) {
-      setError("W9 document is required");
+      setError("Name, phone, username, and password are required");
       return;
     }
     if (!regAchRouting.trim() || !regAchAccount.trim()) {
       setError("ACH routing and account number are required");
       return;
     }
-    const formData = new FormData();
-    formData.append("name", regName.trim());
-    formData.append("companyName", regCompany.trim());
-    formData.append("email", email.trim().toLowerCase());
-    formData.append("phone", regPhone.trim());
-    formData.append("username", regUsername.trim());
-    formData.append("password", regPassword);
-    formData.append("achRouting", regAchRouting.trim());
-    formData.append("achAccount", regAchAccount.trim());
-    formData.append("achAccountType", regAchType);
-    formData.append("w9", regW9);
+    if (!regLegalName.trim() || !regTaxId.trim() || !regW9Addr1.trim() || !regW9City.trim() || !regW9State.trim() || !regW9Zip.trim()) {
+      setError("All W9 fields are required");
+      return;
+    }
+    const payload: PortalRegisterPayload = {
+      name: regName.trim(),
+      companyName: regCompany.trim(),
+      email: email.trim().toLowerCase(),
+      phone: regPhone.trim(),
+      username: regUsername.trim(),
+      password: regPassword,
+      achRouting: regAchRouting.trim(),
+      achAccount: regAchAccount.trim(),
+      achAccountType: regAchType,
+      legalName: regLegalName.trim(),
+      taxIdType: regTaxIdType,
+      taxId: regTaxId.trim(),
+      w9AddressLine1: regW9Addr1.trim(),
+      w9AddressLine2: regW9Addr2.trim(),
+      w9City: regW9City.trim(),
+      w9State: regW9State.trim(),
+      w9Zip: regW9Zip.trim(),
+    };
     try {
-      const result = await registerPortal.mutateAsync(formData);
+      const result = await registerPortal.mutateAsync(payload);
       setSession(result.token, result.user);
       setStep("payment");
     } catch (e: unknown) {
@@ -295,26 +314,88 @@ export default function ContractorPortal() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label>W9 Document <span className="text-red-500">*</span></Label>
-                    <div
-                      className="border-2 border-dashed border-slate-200 rounded-xl p-4 flex flex-col items-center gap-2 cursor-pointer hover:border-primary/50 hover:bg-slate-50 transition-colors"
-                      onClick={() => w9InputRef.current?.click()}
-                    >
-                      <UploadCloud className="h-6 w-6 text-slate-400" />
-                      {regW9 ? (
-                        <p className="text-sm font-medium text-green-700">{regW9.name}</p>
-                      ) : (
-                        <p className="text-sm text-slate-500">Click to upload W9 (PDF or image)</p>
-                      )}
+                  <div className="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50">
+                    <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">W9 Tax Information</p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-legal-name">Legal name <span className="text-red-500">*</span></Label>
+                      <Input
+                        id="reg-legal-name"
+                        value={regLegalName}
+                        onChange={(e) => setRegLegalName(e.target.value)}
+                        placeholder="Name as it appears on tax returns"
+                      />
                     </div>
-                    <input
-                      ref={w9InputRef}
-                      type="file"
-                      accept=".pdf,image/*"
-                      className="hidden"
-                      onChange={(e) => setRegW9(e.target.files?.[0] ?? null)}
-                    />
+                    <div className="space-y-1.5">
+                      <Label>Tax ID type <span className="text-red-500">*</span></Label>
+                      <RadioGroup value={regTaxIdType} onValueChange={(v) => setRegTaxIdType(v as "ssn" | "ein")} className="flex gap-4 mt-1">
+                        <div className="flex items-center gap-2">
+                          <RadioGroupItem value="ssn" id="taxid-ssn" />
+                          <Label htmlFor="taxid-ssn" className="font-normal">SSN</Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <RadioGroupItem value="ein" id="taxid-ein" />
+                          <Label htmlFor="taxid-ein" className="font-normal">EIN</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-tax-id">
+                        {regTaxIdType === "ssn" ? "Social Security Number" : "Employer Identification Number"} <span className="text-red-500">*</span>
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          id="reg-tax-id"
+                          type={showTaxId ? "text" : "password"}
+                          value={regTaxId}
+                          onChange={(e) => setRegTaxId(e.target.value)}
+                          placeholder={regTaxIdType === "ssn" ? "XXX-XX-XXXX" : "XX-XXXXXXX"}
+                          className="pr-10"
+                          autoComplete="off"
+                        />
+                        <button
+                          type="button"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                          onClick={() => setShowTaxId((s) => !s)}
+                          tabIndex={-1}
+                        >
+                          {showTaxId ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-w9-addr1">Address line 1 <span className="text-red-500">*</span></Label>
+                      <Input
+                        id="reg-w9-addr1"
+                        value={regW9Addr1}
+                        onChange={(e) => setRegW9Addr1(e.target.value)}
+                        placeholder="123 Main St"
+                        autoComplete="street-address"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-w9-addr2">Address line 2</Label>
+                      <Input
+                        id="reg-w9-addr2"
+                        value={regW9Addr2}
+                        onChange={(e) => setRegW9Addr2(e.target.value)}
+                        placeholder="Apt, suite, unit (optional)"
+                        autoComplete="address-line2"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="reg-w9-city">City <span className="text-red-500">*</span></Label>
+                        <Input id="reg-w9-city" value={regW9City} onChange={(e) => setRegW9City(e.target.value)} placeholder="Raleigh" autoComplete="address-level2" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="reg-w9-state">State <span className="text-red-500">*</span></Label>
+                        <Input id="reg-w9-state" value={regW9State} onChange={(e) => setRegW9State(e.target.value)} placeholder="NC" maxLength={2} autoComplete="address-level1" />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-w9-zip">ZIP code <span className="text-red-500">*</span></Label>
+                      <Input id="reg-w9-zip" value={regW9Zip} onChange={(e) => setRegW9Zip(e.target.value)} placeholder="27601" autoComplete="postal-code" />
+                    </div>
                   </div>
 
                   <div className="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50">

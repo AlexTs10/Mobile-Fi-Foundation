@@ -32,7 +32,14 @@ export const usersTable = pgTable("users", {
   achRouting: text("ach_routing"),
   achAccount: text("ach_account"),
   achAccountType: text("ach_account_type"),
-  w9OnFile: boolean("w9_on_file").notNull().default(false),
+  legalName: text("legal_name"),
+  taxIdType: text("tax_id_type"),
+  taxId: text("tax_id"),
+  w9AddressLine1: text("w9_address_line1"),
+  w9AddressLine2: text("w9_address_line2"),
+  w9City: text("w9_city"),
+  w9State: text("w9_state"),
+  w9Zip: text("w9_zip"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

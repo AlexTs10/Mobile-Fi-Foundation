@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import multer from "multer";
+import { createCipheriv, randomBytes, createHash } from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { db } from "@workspace/db";
@@ -13,7 +13,14 @@ import { eq, and } from "drizzle-orm";
 import { JWT_SECRET, authenticateToken } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
-const upload = multer({ storage: multer.memoryStorage() });
+
+function encryptTaxId(plaintext: string): string {
+  const key = createHash("sha256").update(JWT_SECRET).digest();
+  const iv = randomBytes(16);
+  const cipher = createCipheriv("aes-256-cbc", key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  return `${iv.toString("hex")}:${encrypted.toString("hex")}`;
+}
 
 router.post("/login", async (req, res) => {
   const { username, password } = req.body;
@@ -85,8 +92,13 @@ router.get("/me", authenticateToken, async (req, res) => {
 
 // POST /api/auth/register/portal — public, no invite token, self-service contractor registration
 // MUST be defined before /register/:token so Express does not treat "portal" as a token value
-router.post("/register/portal", upload.single("w9"), async (req, res) => {
-  const { name, companyName, email, phone, username, password, achRouting, achAccount, achAccountType } = req.body;
+router.post("/register/portal", async (req, res) => {
+  const {
+    name, companyName, email, phone, username, password,
+    achRouting, achAccount, achAccountType,
+    legalName, taxIdType, taxId,
+    w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
+  } = req.body as Record<string, string>;
 
   if (!name || !username || !password || !email || !phone) {
     res.status(400).json({ error: "name, username, password, email, and phone are required" });
@@ -98,8 +110,8 @@ router.post("/register/portal", upload.single("w9"), async (req, res) => {
     return;
   }
 
-  if (!req.file) {
-    res.status(400).json({ error: "W9 document is required" });
+  if (!legalName || !taxIdType || !taxId || !w9AddressLine1 || !w9City || !w9State || !w9Zip) {
+    res.status(400).json({ error: "W9 information is required" });
     return;
   }
 
@@ -127,10 +139,8 @@ router.post("/register/portal", upload.single("w9"), async (req, res) => {
     return;
   }
 
-  // TODO: uploadToGoogleDrive(req.file) — stub, log file info to console
-  console.log(`TODO: Upload W9 file "${req.file.originalname}" (${req.file.size} bytes) to Google Drive for new portal contractor "${email}"`);
-
   const passwordHash = await bcrypt.hash(password, 10);
+  const encryptedTaxId = encryptTaxId(taxId.trim());
 
   const [user] = await db
     .insert(usersTable)
@@ -146,7 +156,14 @@ router.post("/register/portal", upload.single("w9"), async (req, res) => {
       achRouting: achRouting.trim(),
       achAccount: achAccount.trim(),
       achAccountType: achAccountType.trim(),
-      w9OnFile: true,
+      legalName: legalName.trim(),
+      taxIdType: taxIdType.trim(),
+      taxId: encryptedTaxId,
+      w9AddressLine1: w9AddressLine1.trim(),
+      w9AddressLine2: w9AddressLine2?.trim() || null,
+      w9City: w9City.trim(),
+      w9State: w9State.trim(),
+      w9Zip: w9Zip.trim(),
     })
     .returning();
 
@@ -171,13 +188,22 @@ router.post("/register/portal", upload.single("w9"), async (req, res) => {
 });
 
 // POST /api/auth/register/:token — contractor registration via invite
-router.post("/register/:token", upload.single("w9"), async (req, res) => {
+router.post("/register/:token", async (req, res) => {
   const { token } = req.params;
-  const { name, companyName, email, phone, username, password, achRouting, achAccount, achAccountType } =
-    req.body;
+  const {
+    name, companyName, email, phone, username, password,
+    achRouting, achAccount, achAccountType,
+    legalName, taxIdType, taxId,
+    w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
+  } = req.body as Record<string, string>;
 
   if (!name || !username || !password) {
     res.status(400).json({ error: "name, username, and password are required" });
+    return;
+  }
+
+  if (!legalName || !taxIdType || !taxId || !w9AddressLine1 || !w9City || !w9State || !w9Zip) {
+    res.status(400).json({ error: "W9 information is required" });
     return;
   }
 
@@ -205,12 +231,8 @@ router.post("/register/:token", upload.single("w9"), async (req, res) => {
     return;
   }
 
-  // TODO: uploadToGoogleDrive(req.file, jobFolder) — stub, log to console
-  if (req.file) {
-    console.log(`TODO: Upload W9 file "${req.file.originalname}" to Google Drive for job ${invite.jobId}`);
-  }
-
   const passwordHash = await bcrypt.hash(password, 10);
+  const encryptedTaxId = encryptTaxId(taxId.trim());
 
   const [user] = await db
     .insert(usersTable)
@@ -226,6 +248,14 @@ router.post("/register/:token", upload.single("w9"), async (req, res) => {
       achRouting: achRouting || null,
       achAccount: achAccount || null,
       achAccountType: achAccountType || null,
+      legalName: legalName.trim(),
+      taxIdType: taxIdType.trim(),
+      taxId: encryptedTaxId,
+      w9AddressLine1: w9AddressLine1.trim(),
+      w9AddressLine2: w9AddressLine2?.trim() || null,
+      w9City: w9City.trim(),
+      w9State: w9State.trim(),
+      w9Zip: w9Zip.trim(),
     })
     .returning();
 

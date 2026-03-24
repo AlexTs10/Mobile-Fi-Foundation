@@ -70,12 +70,33 @@ export interface PortalAuthResult {
   };
 }
 
+export interface PortalRegisterPayload {
+  name: string;
+  companyName: string;
+  email: string;
+  phone: string;
+  username: string;
+  password: string;
+  achRouting: string;
+  achAccount: string;
+  achAccountType: string;
+  legalName: string;
+  taxIdType: string;
+  taxId: string;
+  w9AddressLine1: string;
+  w9AddressLine2: string;
+  w9City: string;
+  w9State: string;
+  w9Zip: string;
+}
+
 export function usePortalRegister() {
-  return useMutation<PortalAuthResult, Error, FormData>({
-    mutationFn: async (formData: FormData) => {
+  return useMutation<PortalAuthResult, Error, PortalRegisterPayload>({
+    mutationFn: async (payload: PortalRegisterPayload) => {
       const res = await fetch(`${BASE}/api/auth/register/portal`, {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Registration failed");
