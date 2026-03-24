@@ -376,17 +376,17 @@ export default function ContractorPortal() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="pay-job-id">Job ID <span className="text-red-500">*</span></Label>
+                    <Label htmlFor="pay-job-address">Please enter job address <span className="text-red-500">*</span></Label>
                     <Input
-                      id="pay-job-id"
+                      id="pay-job-address"
                       value={payJobId}
-                      onChange={(e) => setPayJobId(e.target.value.replace(/[^0-9]/g, ""))}
-                      placeholder="Enter the job ID"
-                      inputMode="numeric"
+                      onChange={(e) => setPayJobId(e.target.value)}
+                      placeholder="Enter the job address"
+                      autoComplete="street-address"
                       className="h-11"
                     />
                     <p className="text-xs text-slate-400">
-                      Enter the job ID provided by Neumann Homes.
+                      Enter the address of the job site.
                     </p>
                   </div>
 
@@ -447,7 +447,7 @@ export default function ContractorPortal() {
                     className="w-full"
                     onClick={() => {
                       setError("");
-                      if (!payJobId) { setError("Please select a job"); return; }
+                      if (!payJobId.trim()) { setError("Please enter a job address"); return; }
                       if (payDescription.trim().length < 20) { setError("Description must be at least 20 characters"); return; }
                       const a = parseFloat(payAmount);
                       if (isNaN(a) || a <= 0) { setError("Please enter a valid amount"); return; }
@@ -467,8 +467,8 @@ export default function ContractorPortal() {
 
                   <div className="bg-slate-50 rounded-xl p-4 space-y-3">
                     <div>
-                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Job</p>
-                      <p className="text-sm text-slate-900 mt-0.5">{`Job #${payJobId}`}</p>
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Job Address</p>
+                      <p className="text-sm text-slate-900 mt-0.5">{payJobId}</p>
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Amount</p>
