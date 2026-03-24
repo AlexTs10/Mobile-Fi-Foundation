@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3, LayoutTemplate, CreditCard } from "lucide-react";
@@ -6,6 +7,7 @@ import { Link, useLocation } from "wouter";
 export function Navbar() {
   const { user, logout } = useAuth();
   const [location] = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const initials = user?.name
     ?.split(" ")
@@ -17,6 +19,9 @@ export function Navbar() {
   const isContractor = user?.role === "contractor";
   const isOwner = user?.role === "owner";
   const isManager = !isContractor;
+
+  const navLinkClass = (active: boolean) =>
+    `w-full justify-start ${active ? "bg-secondary text-secondary-foreground" : ""}`;
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md transition-all shadow-sm">
@@ -142,12 +147,107 @@ export function Navbar() {
           )}
 
           {user && (
-            <Button variant="ghost" size="icon" className="md:hidden">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              onClick={() => setMobileOpen((v) => !v)}
+            >
               <Menu className="h-5 w-5" />
             </Button>
           )}
         </div>
       </div>
+
+      {user && mobileOpen && (
+        <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
+          <Link href="/jobs" onClick={() => setMobileOpen(false)}>
+            <Button variant="ghost" className={navLinkClass(location.startsWith("/jobs"))}>
+              <Briefcase className="w-4 h-4 mr-2" />
+              {isContractor ? "My Jobs" : "Jobs"}
+            </Button>
+          </Link>
+
+          {isContractor && (
+            <>
+              <Link href="/contractor-portal" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/contractor-portal"))}>
+                  <CreditCard className="w-4 h-4 mr-2" />
+                  Request Payment
+                </Button>
+              </Link>
+              <Link href="/draw-requests" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/draw-requests"))}>
+                  <ClipboardList className="w-4 h-4 mr-2" />
+                  My Requests
+                </Button>
+              </Link>
+              <Link href="/change-orders" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/change-orders"))}>
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Change Orders
+                </Button>
+              </Link>
+            </>
+          )}
+
+          {isManager && (
+            <>
+              <Link href="/draw-requests" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/draw-requests"))}>
+                  <FileText className="w-4 h-4 mr-2" />
+                  Payment Requests
+                </Button>
+              </Link>
+              <Link href="/change-orders" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/change-orders"))}>
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Change Orders
+                </Button>
+              </Link>
+              <Link href="/budget-tracker" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/budget-tracker"))}>
+                  <TrendingUp className="w-4 h-4 mr-2" />
+                  Budget
+                </Button>
+              </Link>
+              <Link href="/analytics" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/analytics"))}>
+                  <BarChart3 className="w-4 h-4 mr-2" />
+                  Analytics
+                </Button>
+              </Link>
+              <Link href="/templates" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/templates"))}>
+                  <LayoutTemplate className="w-4 h-4 mr-2" />
+                  Templates
+                </Button>
+              </Link>
+            </>
+          )}
+
+          {isOwner && (
+            <Link href="/team" onClick={() => setMobileOpen(false)}>
+              <Button variant="ghost" className={navLinkClass(location.startsWith("/team"))}>
+                <Users className="w-4 h-4 mr-2" />
+                Team
+              </Button>
+            </Link>
+          )}
+
+          <Button
+            variant="outline"
+            className="w-full justify-start"
+            onClick={() => {
+              setMobileOpen(false);
+              logout();
+            }}
+          >
+            <LogOut className="h-4 w-4 mr-2" />
+            Logout
+          </Button>
+        </div>
+      )}
     </header>
   );
 }
