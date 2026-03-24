@@ -29,16 +29,11 @@ function ProgressBar({ pct }: { pct: number }) {
   const isHigh = pct >= 80;
   const barColor = isOver ? "bg-red-500" : isHigh ? "bg-yellow-400" : "bg-emerald-500";
   return (
-    <div className="flex items-center gap-2 min-w-[120px]">
-      <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-all ${barColor}`}
-          style={{ width: `${clamped}%` }}
-        />
-      </div>
-      <span className={`text-xs font-semibold tabular-nums w-12 text-right ${isOver ? "text-red-600" : isHigh ? "text-yellow-700" : "text-slate-600"}`}>
-        {fmtPct(pct)}
-      </span>
+    <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
+      <div
+        className={`h-full rounded-full transition-all ${barColor}`}
+        style={{ width: `${clamped}%` }}
+      />
     </div>
   );
 }
@@ -103,20 +98,21 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
 function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: boolean; isChild?: boolean }) {
   const isMissing = li.wasMissingFromSow;
   const isPostSow = li.postSowAddition;
-  const baseRowColor = getRowColor(li);
-  const rowColor = isMissing || isPostSow ? "bg-amber-50/60" : baseRowColor;
+  const isHighDraw = li.percentDrawn >= 80 && li.percentDrawn < 100;
+  const isOverBudget = li.remaining < 0;
   const contractorLabel = li.contractorName
     ? li.contractorName + (li.contractorCompany ? ` · ${li.contractorCompany}` : "")
     : li.placeholderName ?? "—";
 
   return (
-    <div className={`${rowColor} ${!isLast ? "border-b border-slate-100" : ""} ${isChild ? "pl-4 border-l-2 border-l-primary/20 ml-4" : ""}`}>
-      <div className="grid grid-cols-[1fr_auto] gap-2 px-4 py-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
+    <div className={`border-b border-slate-100 ${isChild ? "pl-4 border-l-2 border-l-primary/20 ml-4" : ""} ${isHighDraw ? "border-l-4 border-l-amber-300" : isOverBudget ? "border-l-4 border-l-red-400" : ""}`}>
+      <div className="px-4 py-2">
+        {/* First row: trade name and badges + drawn amount */}
+        <div className="grid grid-cols-[1fr_auto] gap-3 mb-0.5">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
             {isChild && <span className="w-2 h-2 rounded-full bg-primary/30 flex-shrink-0" />}
             <span className="font-medium text-slate-800 text-sm">{li.trade}</span>
-            {li.remaining < 0 && (
+            {isOverBudget && (
               <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">Over budget</span>
             )}
             {isMissing && (
@@ -130,34 +126,25 @@ function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: 
               </span>
             )}
           </div>
-          <div className="text-xs text-slate-500 mt-0.5 truncate">{contractorLabel}</div>
-        </div>
-        <div className="text-right text-xs text-slate-500 flex-shrink-0">
-          <div className="font-semibold text-slate-800 text-sm">{fmt(li.totalDrawn)}</div>
-          <div>of {fmt(li.totalAuthorized)}</div>
-        </div>
-      </div>
-      <div className="px-4 pb-3">
-        <ProgressBar pct={li.percentDrawn} />
-      </div>
-      <div className="hidden sm:grid sm:grid-cols-4 gap-2 px-4 pb-3 text-xs text-slate-500">
-        <div>
-          <div className="uppercase tracking-wider text-slate-400 mb-0.5">Original</div>
-          <div className="font-semibold text-slate-700">{fmt(li.totalBudgeted)}</div>
-        </div>
-        <div>
-          <div className="uppercase tracking-wider text-slate-400 mb-0.5">COs</div>
-          <div className={`font-semibold ${li.approvedChangeOrderTotal > 0 ? "text-emerald-700" : "text-slate-400"}`}>
-            {li.approvedChangeOrderTotal > 0 ? `+${fmt(li.approvedChangeOrderTotal)}` : "—"}
+          <div className="text-right flex-shrink-0">
+            <div className="text-xs font-semibold text-slate-800">
+              {fmt(li.totalDrawn)} of {fmt(li.totalAuthorized)} <span className="text-slate-500">· {fmtPct(li.percentDrawn)}</span>
+            </div>
           </div>
         </div>
-        <div>
-          <div className="uppercase tracking-wider text-slate-400 mb-0.5">Authorized</div>
-          <div className="font-semibold text-slate-700">{fmt(li.totalAuthorized)}</div>
-        </div>
-        <div>
-          <div className="uppercase tracking-wider text-slate-400 mb-0.5">Remaining</div>
-          <div className={`font-semibold ${li.remaining < 0 ? "text-red-600" : "text-slate-700"}`}>{fmt(li.remaining)}</div>
+
+        {/* Second row: contractor + detailed stats inline */}
+        <div className="text-xs text-slate-500">
+          <div className="mb-1.5">{contractorLabel}</div>
+          <div className="hidden sm:block text-slate-400 space-y-1">
+            <ProgressBar pct={li.percentDrawn} />
+            <div className="text-xs">
+              {fmt(li.totalBudgeted)} original
+              {li.approvedChangeOrderTotal > 0 && <span className="ml-2 text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
+              <span className="ml-2">· {fmt(li.totalAuthorized)} authorized</span>
+              <span className={`ml-2 ${li.remaining < 0 ? "text-red-600" : ""}`}>· {fmt(li.remaining)} remaining</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -167,62 +154,51 @@ function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: 
 // Parent category row with collapsible children
 function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
   const [open, setOpen] = useState(false);
-  const rowColor = getRowColor(li);
+  const isOverBudget = li.remaining < 0;
 
   return (
     <>
       {/* Parent header — clickable to expand */}
       <div
-        className={`${rowColor} ${!isLast || open ? "border-b border-slate-100" : ""} cursor-pointer hover:bg-slate-50/80 transition-colors`}
+        className={`border-b border-slate-100 cursor-pointer hover:bg-slate-50/80 transition-colors ${isOverBudget ? "border-l-4 border-l-red-400" : ""}`}
         onClick={() => setOpen((v) => !v)}
       >
-        <div className="grid grid-cols-[1fr_auto] gap-2 px-4 py-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
+        <div className="px-4 py-2">
+          {/* First row: trade name and badges + drawn amount */}
+          <div className="grid grid-cols-[1fr_auto] gap-3 mb-0.5">
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
               <GitBranch className="w-3.5 h-3.5 text-primary/50 flex-shrink-0" />
               <span className="font-bold text-slate-900 text-sm">{li.trade}</span>
               <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">
-                {li.children.length} sub-item{li.children.length !== 1 ? "s" : ""}
+                {li.children.length} sub
               </span>
-              {li.remaining < 0 && (
+              {isOverBudget && (
                 <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">Over budget</span>
               )}
             </div>
-            <div className="text-xs text-slate-400 mt-0.5 italic">Category rollup</div>
-          </div>
-          <div className="flex items-start gap-3 flex-shrink-0">
-            <div className="text-right text-xs text-slate-500">
-              <div className="font-semibold text-slate-800 text-sm">{fmt(li.totalDrawn)}</div>
-              <div>of {fmt(li.totalAuthorized)}</div>
-            </div>
-            {open ? (
-              <ChevronDown className="w-4 h-4 text-slate-400 mt-0.5" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-slate-400 mt-0.5" />
-            )}
-          </div>
-        </div>
-        <div className="px-4 pb-3">
-          <ProgressBar pct={li.percentDrawn} />
-        </div>
-        <div className="hidden sm:grid sm:grid-cols-4 gap-2 px-4 pb-3 text-xs text-slate-500">
-          <div>
-            <div className="uppercase tracking-wider text-slate-400 mb-0.5">Original</div>
-            <div className="font-semibold text-slate-700">{fmt(li.totalBudgeted)}</div>
-          </div>
-          <div>
-            <div className="uppercase tracking-wider text-slate-400 mb-0.5">COs</div>
-            <div className={`font-semibold ${li.approvedChangeOrderTotal > 0 ? "text-emerald-700" : "text-slate-400"}`}>
-              {li.approvedChangeOrderTotal > 0 ? `+${fmt(li.approvedChangeOrderTotal)}` : "—"}
+            <div className="flex items-center gap-3 flex-shrink-0">
+              <div className="text-right text-xs">
+                <div className="font-semibold text-slate-800">
+                  {fmt(li.totalDrawn)} of {fmt(li.totalAuthorized)} <span className="text-slate-500">· {fmtPct(li.percentDrawn)}</span>
+                </div>
+              </div>
+              {open ? (
+                <ChevronDown className="w-4 h-4 text-slate-400" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              )}
             </div>
           </div>
-          <div>
-            <div className="uppercase tracking-wider text-slate-400 mb-0.5">Authorized</div>
-            <div className="font-semibold text-slate-700">{fmt(li.totalAuthorized)}</div>
-          </div>
-          <div>
-            <div className="uppercase tracking-wider text-slate-400 mb-0.5">Remaining</div>
-            <div className={`font-semibold ${li.remaining < 0 ? "text-red-600" : "text-slate-700"}`}>{fmt(li.remaining)}</div>
+
+          {/* Progress bar + stats inline */}
+          <div className="text-xs text-slate-400 space-y-1">
+            <ProgressBar pct={li.percentDrawn} />
+            <div className="hidden sm:block text-slate-400">
+              {fmt(li.totalBudgeted)} original
+              {li.approvedChangeOrderTotal > 0 && <span className="ml-2 text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
+              <span className="ml-2">· {fmt(li.totalAuthorized)} authorized</span>
+              <span className={`ml-2 ${li.remaining < 0 ? "text-red-600" : ""}`}>· {fmt(li.remaining)} remaining</span>
+            </div>
           </div>
         </div>
       </div>
