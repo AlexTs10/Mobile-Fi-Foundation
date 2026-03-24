@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft, Plus, UserPlus, HardHat, FileSpreadsheet, Building, Loader2,
   TrendingUp, ChevronDown, ChevronRight, GitBranch, AlertTriangle, Pencil,
-  Users, X, CheckSquare,
+  Users, X, CheckSquare, FileDiff,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -591,10 +591,12 @@ export default function JobDetail() {
                       </div>
                     )}
 
-                    <Link href={`/jobs/${job.id}/line-items/${item.id}/edit`}>
-                      <Button variant="outline" size="sm" className="w-full text-slate-600 border-slate-300">
-                        <Pencil className="w-4 h-4 mr-1.5" />
-                        Edit
+                    <Link
+                      href={`/change-orders/new?jobId=${job.id}&lineItemId=${item.id}&trade=${encodeURIComponent(item.trade)}`}
+                    >
+                      <Button variant="outline" size="sm" className="w-full border-primary/30 text-primary hover:bg-primary/5">
+                        <FileDiff className="w-4 h-4 mr-1.5" />
+                        Request Change Order
                       </Button>
                     </Link>
                   </CardContent>
