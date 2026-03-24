@@ -59,7 +59,6 @@ const formatDate = (s: string) =>
   new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 type FilterStatus = "pending" | "approved" | "rejected" | "all";
-type MainTab = "requests" | "vendors";
 
 // ─── Approve Modal ─────────────────────────────────────────────────────────────
 
@@ -736,7 +735,6 @@ const FILTER_TABS: { key: FilterStatus; label: string }[] = [
 ];
 
 export default function VendorPayments() {
-  const [mainTab, setMainTab] = useState<MainTab>("requests");
   const [filter, setFilter] = useState<FilterStatus>("pending");
   const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
   const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
@@ -759,80 +757,45 @@ export default function VendorPayments() {
           </p>
         </div>
 
-        {/* Main tabs */}
-        <div className="flex gap-1 mb-6 border-b border-slate-200">
-          <button
-            onClick={() => setMainTab("requests")}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              mainTab === "requests"
-                ? "border-primary text-primary"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            Requests
-            {pendingCount > 0 && mainTab !== "requests" && (
-              <span className="ml-2 bg-yellow-100 text-yellow-800 text-xs font-semibold px-1.5 py-0.5 rounded-full">
-                {pendingCount}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setMainTab("vendors")}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              mainTab === "vendors"
-                ? "border-primary text-primary"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            Vendors
-          </button>
+        {/* Filter tabs */}
+        <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
+          {FILTER_TABS.map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => setFilter(key)}
+              className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
+                filter === key
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        {mainTab === "vendors" ? (
-          <VendorListTab />
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : !requests || requests.length === 0 ? (
+          <div className="text-center py-16 text-slate-500">
+            <FileText className="h-10 w-10 mx-auto mb-3 text-slate-300" />
+            <p className="font-medium">
+              {filter === "pending" ? "No pending requests" : `No ${filter} requests`}
+            </p>
+          </div>
         ) : (
-          <>
-            {/* Filter tabs */}
-            <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
-              {FILTER_TABS.map(({ key, label }) => (
-                <button
-                  key={key}
-                  onClick={() => setFilter(key)}
-                  className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
-                    filter === key
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {isLoading ? (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              </div>
-            ) : !requests || requests.length === 0 ? (
-              <div className="text-center py-16 text-slate-500">
-                <FileText className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-                <p className="font-medium">
-                  {filter === "pending" ? "No pending requests" : `No ${filter} requests`}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {requests.map((vpr) => (
-                  <RequestCard
-                    key={vpr.id}
-                    vpr={vpr}
-                    onApprove={() => setApprovingVpr(vpr)}
-                    onReject={() => setRejectingVpr(vpr)}
-                  />
-                ))}
-              </div>
-            )}
-          </>
+          <div className="space-y-3">
+            {requests.map((vpr) => (
+              <RequestCard
+                key={vpr.id}
+                vpr={vpr}
+                onApprove={() => setApprovingVpr(vpr)}
+                onReject={() => setRejectingVpr(vpr)}
+              />
+            ))}
+          </div>
         )}
       </main>
 
