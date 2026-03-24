@@ -7,6 +7,7 @@ import {
   numeric,
   timestamp,
   pgEnum,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -163,6 +164,43 @@ export const vendorPaymentRequestsTable = pgTable("vendor_payment_requests", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const sowTemplatesTable = pgTable("sow_templates", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  createdByUserId: integer("created_by_user_id").notNull().references(() => usersTable.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const sowTemplateLineItemsTable = pgTable("sow_template_line_items", {
+  id: serial("id").primaryKey(),
+  templateId: integer("template_id").notNull().references(() => sowTemplatesTable.id, { onDelete: "cascade" }),
+  parentId: integer("parent_id").references((): AnyPgColumn => sowTemplateLineItemsTable.id, { onDelete: "cascade" }),
+  isParent: boolean("is_parent").notNull().default(false),
+  trade: text("trade").notNull(),
+  description: text("description").notNull().default(""),
+  quantity: numeric("quantity"),
+  unit: text("unit"),
+  pricePerUnit: numeric("price_per_unit"),
+  displayOrder: integer("display_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const templateCostAccuracyLogTable = pgTable("template_cost_accuracy_log", {
+  id: serial("id").primaryKey(),
+  templateId: integer("template_id").notNull().references(() => sowTemplatesTable.id),
+  templateLineItemId: integer("template_line_item_id").notNull().references(() => sowTemplateLineItemsTable.id),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  lineItemId: integer("line_item_id").notNull().references(() => lineItemsTable.id),
+  templateUnitCost: numeric("template_unit_cost").notNull(),
+  actualUnitCost: numeric("actual_unit_cost").notNull(),
+  varianceAmount: numeric("variance_amount").notNull(),
+  variancePercent: numeric("variance_percent").notNull(),
+  flagged: boolean("flagged").notNull().default(false),
+  reviewed: boolean("reviewed").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const auditLogTable = pgTable("audit_log", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => usersTable.id),
@@ -189,3 +227,6 @@ export type MissingLineItemRequest = typeof missingLineItemRequestsTable.$inferS
 export type AuditLog = typeof auditLogTable.$inferSelect;
 export type OneTimeVendor = typeof oneTimeVendorsTable.$inferSelect;
 export type VendorPaymentRequest = typeof vendorPaymentRequestsTable.$inferSelect;
+export type SowTemplate = typeof sowTemplatesTable.$inferSelect;
+export type SowTemplateLineItem = typeof sowTemplateLineItemsTable.$inferSelect;
+export type TemplateCostAccuracyLog = typeof templateCostAccuracyLogTable.$inferSelect;

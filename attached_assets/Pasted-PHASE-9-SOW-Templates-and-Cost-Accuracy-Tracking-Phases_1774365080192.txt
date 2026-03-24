@@ -1,0 +1,238 @@
+PHASE 9 — SOW Templates and Cost Accuracy Tracking
+
+Phases 1 through 8 are already built. Do not rebuild anything existing. No external integrations. Internal UI and data only.
+
+WHAT THIS PHASE BUILDS
+
+Template maker where PM, ops, and owner can create, save, edit, and load SOW templates
+Multiple templates supported, each saved by name
+Templates include parent/child line item structure with unit costs and unit names predefined
+No contractor assignments in templates
+Loading a template onto an existing job prompts to clear or add
+Cost accuracy tracking in Analytics tab comparing template unit costs to actual completed job costs
+
+
+DATABASE UPDATES
+Add new table sow_templates:
+
+id, name, created_by_user_id, updated_at, created_at
+
+Add new table sow_template_line_items:
+
+id, template_id, parent_id (nullable, self-referencing within template), is_parent (boolean), trade, description, quantity (nullable), unit (nullable), price_per_unit (nullable), display_order (integer), created_at
+
+Add new table template_cost_accuracy_log:
+
+id, template_id, template_line_item_id, job_id, line_item_id, template_unit_cost, actual_unit_cost, variance_amount, variance_percent, flagged (boolean), reviewed (boolean, default false), created_at
+
+
+BACKEND — NEW ENDPOINTS
+Templates
+GET /api/sow-templates
+
+PM, ops, owner only
+Returns all templates with id, name, created_by, created_at, updated_at, line item count
+
+GET /api/sow-templates/:id
+
+PM, ops, owner only
+Returns full template with all line items structured as parent/child groups
+
+POST /api/sow-templates
+
+PM, ops, owner only
+Body: name
+Creates empty template
+Returns created template
+
+PATCH /api/sow-templates/:id
+
+PM, ops, owner only
+Body: name (optional)
+Updates template name
+
+DELETE /api/sow-templates/:id
+
+PM and owner only
+Deletes template and all its line items
+
+POST /api/sow-templates/:id/line-items
+
+PM, ops, owner only
+Body: is_parent, trade, description, quantity (nullable), unit (nullable), price_per_unit (nullable), parent_id (nullable), display_order
+Creates line item within template
+If is_parent = true: parent_id must be null, quantity/unit/price_per_unit must be null
+If is_parent = false: parent_id required, must reference a parent within same template
+
+PATCH /api/sow-template-line-items/:id
+
+PM, ops, owner only
+Body: any editable field
+Updates template line item
+
+DELETE /api/sow-template-line-items/:id
+
+PM, ops, owner only
+Deletes line item — if parent, also deletes all children under it
+
+Load Template onto Job
+POST /api/jobs/:id/load-template
+
+PM, ops, owner only
+Body: template_id, mode (add | replace)
+If mode = replace: delete all existing line items on the job first, then create from template
+If mode = add: append template line items to existing SOW
+For each template child line item: create a real line_item record on the job using template values — trade, description, quantity, unit, price_per_unit, total_budgeted = quantity × price_per_unit
+assigned_to_user_id = null, placeholder_name = "TBD" for all loaded line items
+If job status is active or complete: set post_sow_addition = true, was_missing_from_sow = true, post_sow_reason = "Loaded from template: [template name]" on all created line items
+If job status is under_contract: normal line item creation, no flags
+Return count of parents and children created
+
+Cost Accuracy Tracking
+POST /api/template-cost-accuracy/calculate
+
+PM, ops, owner only — or triggered automatically when a job status is set to complete
+Body: job_id
+For each completed job line item:
+
+Find matching template line item by trade name and description (exact match first, then trade name only if no exact match)
+If match found: compare price_per_unit on the job line item vs template price_per_unit
+Calculate variance_amount and variance_percent
+If variance_percent > 15%: set flagged = true
+Create template_cost_accuracy_log record
+
+
+Skip line items with was_missing_from_sow = true — these were not in the template
+
+GET /api/template-cost-accuracy
+
+PM, ops, owner only
+Returns all flagged cost accuracy log entries grouped by template line item
+Include: template name, trade, description, template unit cost, actual unit cost, variance percent, job address, date
+Filter: flagged only | all | reviewed | unreviewed
+
+PATCH /api/template-cost-accuracy/:id/reviewed
+
+PM, ops, owner only
+Marks a cost accuracy log entry as reviewed
+Body: update_template (boolean) — if true, update the template line item price_per_unit to the actual unit cost from this job
+
+
+FRONTEND — NEW SCREENS
+Templates screen
+Add "Templates" to PM, ops, and owner navbar.
+Templates list screen:
+
+List of all saved templates showing: name, line item count, created by, last updated
+"Create New Template" button at top
+Tap any template to open and edit it
+Delete button per template with confirmation modal: "Deleting this template will not affect any jobs it has already been loaded onto. Are you sure?"
+
+Template Editor screen
+Accessed from template list. Inline spreadsheet-style editing identical to the SOW inline editing built in the Fix prompt.
+Header:
+
+Template name — editable inline, click to edit
+"Back to Templates" link
+Last saved timestamp
+
+SOW table:
+
+Same parent/child inline editing as job SOW screen
+Parent rows: trade name editable inline, expand/collapse toggle, + Add Line Item button at bottom of each group
+Child rows: description, quantity, unit, price per unit all editable inline — total auto-calculates
+No contractor assignment column — templates have no contractor assignments
+Auto-save on blur with green flash
+
+
+Add Trade Group button at bottom of entire template
+
+
+
+Empty state on new template:
+
+"No line items yet. Add a trade group to get started."
+Large + Add Trade Group button centered on screen
+
+Load Template onto Job
+On Job Detail screen, add "Load Template" button next to "Submit Budget and SOW" button — only visible to PM, ops, and owner.
+Clicking "Load Template":
+
+Opens a modal showing list of available templates with name and line item count
+Tap to select a template — shows preview of its trade groups and child count per group
+If job has existing line items: show choice modal:
+
+"Replace existing SOW" — orange warning: "This will delete all current line items on this job"
+"Add to existing SOW" — adds template items alongside existing ones
+Cancel button
+
+
+If job has no line items: skip choice modal, load directly
+On confirm: call POST /api/jobs/:id/load-template
+On success: toast "Template loaded — [X] trade groups and [Y] line items added" and refresh SOW table
+All loaded line items appear with TBD in contractor column, ready for assignment
+
+Analytics Tab — Cost Accuracy section
+Add "Cost Accuracy" as a new tab inside the existing Analytics page alongside SOW Gaps, Contractor Scorecards, Portfolio Trends, Trade Group Analysis.
+Cost Accuracy tab:
+Top summary:
+
+Total flagged items needing review
+Number of templates with flagged items
+Average variance percent across all flagged items
+
+Filter bar:
+
+Filter by template
+Filter by trade
+Toggle: Flagged only | All | Unreviewed only
+
+Flagged items table:
+
+One row per flagged log entry
+Columns: template name, trade, line item description, template unit cost, actual unit cost, variance amount, variance percent (red if over 15%, yellow if 10-15%), job address, date, reviewed status
+Sort by variance percent descending by default
+
+Per row actions:
+
+"Mark Reviewed" button — marks as reviewed, row grays out
+"Update Template Price" button — updates the template line item price_per_unit to the actual unit cost from this job, marks as reviewed, shows toast "Template price updated to $X"
+
+Summary per template at bottom:
+
+For each template: how many line items are consistently over or under actual costs, average variance by trade group
+Plain language note: "Framing unit costs in [template name] are averaging 22% below actual — consider updating"
+
+
+VERIFICATION
+When Phase 9 is complete the following should work:
+Template creation:
+
+Judson navigates to Templates, clicks Create New Template
+Names it "Full Renovation Standard"
+Adds trade groups and child line items inline — same experience as SOW editing
+Template saves automatically, appears in template list with correct line item count
+
+Template editing:
+
+Judson opens existing template, edits a unit cost inline — saves automatically
+Adds a new trade group and child line item
+Deletes a child line item — parent remains
+Deletes a parent — children deleted with it, confirmation modal appears first
+
+Loading template:
+
+Judson opens a job with no line items, clicks Load Template
+Selects "Full Renovation Standard" — loads directly, SOW populates with all trade groups and children, all contractors show TBD
+Judson opens a job with existing line items, clicks Load Template
+Choice modal appears — selects Replace — existing line items deleted, template loads
+Selects Add on a different job — template items added alongside existing ones
+
+Cost accuracy tracking:
+
+A job is marked complete — cost accuracy calculation runs
+Template line items are matched to actual job line items
+Items with variance over 15% appear as flagged in Analytics Cost Accuracy tab
+Judson clicks Update Template Price on a flagged item — template updates, row grays out
+Judson clicks Mark Reviewed on another — row grays out without updating template
+Summary shows correct counts and average variances per template

@@ -1,6 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3 } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3, LayoutTemplate } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
@@ -84,6 +84,12 @@ export function Navbar() {
                     <Button variant={location.startsWith("/analytics") ? "secondary" : "ghost"} size="sm" className="font-medium">
                       <BarChart3 className="w-4 h-4 mr-2" />
                       Analytics
+                    </Button>
+                  </Link>
+                  <Link href="/templates">
+                    <Button variant={location.startsWith("/templates") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <LayoutTemplate className="w-4 h-4 mr-2" />
+                      Templates
                     </Button>
                   </Link>
                 </>

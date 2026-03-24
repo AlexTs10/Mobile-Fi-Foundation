@@ -16,6 +16,8 @@ import varianceRouter from "./variance.js";
 import vendorRouter from "./vendor.js";
 import vendorPaymentRequestsRouter from "./vendor-payment-requests.js";
 import analyticsRouter from "./analytics.js";
+import sowTemplatesRouter from "./sow-templates.js";
+import templateCostAccuracyRouter from "./template-cost-accuracy.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -34,6 +36,8 @@ router.use("/variance", varianceRouter);
 router.use("/vendor", vendorRouter);
 router.use("/vendor-payment-requests", vendorPaymentRequestsRouter);
 router.use("/analytics", analyticsRouter);
+router.use("/sow-templates", sowTemplatesRouter);
+router.use("/template-cost-accuracy", templateCostAccuracyRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(

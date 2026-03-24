@@ -6,6 +6,7 @@ import { useBulkAssignLineItems } from "@/hooks/use-line-items";
 import { useContractors } from "@/hooks/use-contractors";
 import { useAuth } from "@/hooks/use-auth";
 import { useLineItemBudgets } from "@/hooks/use-draw-requests";
+import { useTemplates, useLoadTemplate } from "@/hooks/use-templates";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,7 +22,7 @@ import { Label } from "@/components/ui/label";
 import {
   ArrowLeft, Plus, HardHat, FileSpreadsheet, Building, Loader2,
   TrendingUp, ChevronDown, ChevronRight, GitBranch, AlertTriangle,
-  Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2,
+  Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2, LayoutTemplate,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { AnimatePresence, motion } from "framer-motion";
@@ -111,6 +112,13 @@ export default function JobDetail() {
   // ── SOW submission ───────────────────────────────────────────────────
   const [sowConfirmOpen, setSowConfirmOpen] = useState(false);
   const [sowSubmitting, setSowSubmitting] = useState(false);
+
+  // ── Load Template ────────────────────────────────────────────────────
+  const [loadTemplateOpen, setLoadTemplateOpen] = useState(false);
+  const [loadTemplateSelected, setLoadTemplateSelected] = useState<number | null>(null);
+  const [loadTemplateMode, setLoadTemplateMode] = useState<"add" | "replace" | null>(null);
+  const { data: templateList } = useTemplates();
+  const loadTemplateMutation = useLoadTemplate(jobId);
 
   // ── PM amount edit (post-SOW) ────────────────────────────────────────
   const [pmEditDialog, setPmEditDialog] = useState<{
@@ -952,13 +960,33 @@ export default function JobDetail() {
         )}
         {/* SOW Submit button / submitted badge */}
         {canEdit && !isContractor && jobStatus === "under_contract" && (
-          <div className="mt-6">
+          <div className="mt-6 flex flex-wrap gap-3">
             <Button
               className="w-full sm:w-auto h-12 px-8 text-base font-semibold bg-green-600 hover:bg-green-700 text-white shadow-sm"
               onClick={() => setSowConfirmOpen(true)}
             >
               <Send className="w-5 h-5 mr-2" />
               Submit Budget and SOW
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto h-12 px-6 text-base font-semibold border-primary/30 text-primary hover:bg-primary/5"
+              onClick={() => { setLoadTemplateSelected(null); setLoadTemplateMode(null); setLoadTemplateOpen(true); }}
+            >
+              <LayoutTemplate className="w-5 h-5 mr-2" />
+              Load Template
+            </Button>
+          </div>
+        )}
+        {!isContractor && isPrivileged && jobStatus !== "under_contract" && canEdit && (
+          <div className="mt-6">
+            <Button
+              variant="outline"
+              className="h-10 px-5 text-sm font-semibold border-primary/30 text-primary hover:bg-primary/5"
+              onClick={() => { setLoadTemplateSelected(null); setLoadTemplateMode(null); setLoadTemplateOpen(true); }}
+            >
+              <LayoutTemplate className="w-4 h-4 mr-2" />
+              Load Template
             </Button>
           </div>
         )}
@@ -1141,6 +1169,134 @@ export default function JobDetail() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Load Template modal */}
+      {loadTemplateOpen && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 max-h-[80vh] overflow-y-auto">
+            {loadTemplateMode === null ? (
+              <>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-slate-900">Load Template</h3>
+                  <button onClick={() => setLoadTemplateOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                {!templateList || templateList.length === 0 ? (
+                  <p className="text-slate-500 text-sm py-4 text-center">No templates available. Create one in the Templates section.</p>
+                ) : (
+                  <div className="space-y-2 mb-4">
+                    {templateList.map((t) => (
+                      <button
+                        key={t.id}
+                        className={`w-full text-left px-4 py-3 rounded-xl border transition-all ${loadTemplateSelected === t.id ? "border-primary bg-primary/5" : "border-slate-200 hover:border-primary/30 hover:bg-slate-50"}`}
+                        onClick={() => setLoadTemplateSelected(t.id)}
+                      >
+                        <div className="font-semibold text-slate-900">{t.name}</div>
+                        <div className="text-xs text-slate-400 mt-0.5">{t.lineItemCount} line items · by {t.createdByName ?? "Unknown"}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-3 justify-end mt-2">
+                  <Button variant="outline" onClick={() => setLoadTemplateOpen(false)}>Cancel</Button>
+                  <Button
+                    disabled={!loadTemplateSelected}
+                    onClick={() => {
+                      if (!loadTemplateSelected) return;
+                      if (!lineItems || lineItems.length === 0) {
+                        setLoadTemplateMode("add");
+                      } else {
+                        setLoadTemplateMode("replace");
+                      }
+                    }}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </>
+            ) : loadTemplateMode === "replace" && lineItems?.length > 0 ? (
+              <>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-slate-900">Load Template</h3>
+                  <button onClick={() => setLoadTemplateOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <p className="text-sm text-slate-600 mb-6">This job already has line items. How would you like to load the template?</p>
+                <div className="space-y-3 mb-6">
+                  <button
+                    className="w-full text-left px-4 py-3 rounded-xl border border-orange-300 bg-orange-50 hover:bg-orange-100 transition-all"
+                    onClick={async () => {
+                      if (!loadTemplateSelected) return;
+                      try {
+                        const result = await loadTemplateMutation.mutateAsync({ templateId: loadTemplateSelected, mode: "replace" });
+                        toast({ title: `Template loaded — ${result.parentsCreated} trade groups and ${result.childrenCreated} line items added` });
+                        invalidateJob();
+                        setLoadTemplateOpen(false);
+                      } catch (e) {
+                        toast({ title: String((e as Error).message), variant: "destructive" });
+                      }
+                    }}
+                  >
+                    <div className="font-semibold text-orange-800">Replace existing SOW</div>
+                    <div className="text-xs text-orange-700 mt-0.5">This will delete all current line items on this job</div>
+                  </button>
+                  <button
+                    className="w-full text-left px-4 py-3 rounded-xl border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-all"
+                    onClick={async () => {
+                      if (!loadTemplateSelected) return;
+                      try {
+                        const result = await loadTemplateMutation.mutateAsync({ templateId: loadTemplateSelected, mode: "add" });
+                        toast({ title: `Template loaded — ${result.parentsCreated} trade groups and ${result.childrenCreated} line items added` });
+                        invalidateJob();
+                        setLoadTemplateOpen(false);
+                      } catch (e) {
+                        toast({ title: String((e as Error).message), variant: "destructive" });
+                      }
+                    }}
+                  >
+                    <div className="font-semibold text-primary">Add to existing SOW</div>
+                    <div className="text-xs text-primary/70 mt-0.5">Template items will be added alongside existing line items</div>
+                  </button>
+                </div>
+                <div className="flex justify-start">
+                  <Button variant="ghost" onClick={() => setLoadTemplateMode(null)}>← Back</Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-slate-900">Confirm Load Template</h3>
+                </div>
+                <p className="text-sm text-slate-600 mb-6">
+                  Load <strong>{templateList?.find((t) => t.id === loadTemplateSelected)?.name}</strong> onto this job?
+                </p>
+                <div className="flex gap-3 justify-end">
+                  <Button variant="outline" onClick={() => setLoadTemplateOpen(false)}>Cancel</Button>
+                  <Button
+                    disabled={loadTemplateMutation.isPending}
+                    onClick={async () => {
+                      if (!loadTemplateSelected) return;
+                      try {
+                        const result = await loadTemplateMutation.mutateAsync({ templateId: loadTemplateSelected, mode: "add" });
+                        toast({ title: `Template loaded — ${result.parentsCreated} trade groups and ${result.childrenCreated} line items added` });
+                        invalidateJob();
+                        setLoadTemplateOpen(false);
+                      } catch (e) {
+                        toast({ title: String((e as Error).message), variant: "destructive" });
+                      }
+                    }}
+                  >
+                    {loadTemplateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                    Load Template
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

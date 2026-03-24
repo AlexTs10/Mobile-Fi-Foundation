@@ -11,6 +11,8 @@ import {
   drawRequestLineItemsTable,
   drawRequestsTable,
   auditLogTable,
+  sowTemplatesTable,
+  sowTemplateLineItemsTable,
 } from "@workspace/db/schema";
 import { eq, inArray, sql, and } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
@@ -137,6 +139,11 @@ router.patch(
       recordType: "job",
       recordId: id,
     });
+
+    if (status === "complete" && job.status !== "complete") {
+      const { runCostAccuracyForJob } = await import("./template-cost-accuracy.js");
+      runCostAccuracyForJob(id).catch(() => {});
+    }
 
     res.json(updated);
   }
@@ -839,6 +846,105 @@ router.get("/public", async (_req, res) => {
 
   res.json(jobs);
 });
+
+// POST /api/jobs/:id/load-template
+router.post(
+  "/:id/load-template",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const jobId = parseInt(req.params.id);
+    if (isNaN(jobId)) { res.status(400).json({ error: "Invalid job id" }); return; }
+
+    const { template_id, mode } = req.body as { template_id?: number; mode?: "add" | "replace" };
+    if (!template_id || isNaN(template_id)) {
+      res.status(400).json({ error: "template_id is required" });
+      return;
+    }
+    if (mode !== "add" && mode !== "replace") {
+      res.status(400).json({ error: "mode must be 'add' or 'replace'" });
+      return;
+    }
+
+    const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, jobId)).limit(1);
+    if (!job) { res.status(404).json({ error: "Job not found" }); return; }
+
+    const [template] = await db.select().from(sowTemplatesTable).where(eq(sowTemplatesTable.id, template_id)).limit(1);
+    if (!template) { res.status(404).json({ error: "Template not found" }); return; }
+
+    const templateItems = await db
+      .select()
+      .from(sowTemplateLineItemsTable)
+      .where(eq(sowTemplateLineItemsTable.templateId, template_id))
+      .orderBy(sowTemplateLineItemsTable.displayOrder, sowTemplateLineItemsTable.id);
+
+    if (mode === "replace") {
+      await db.delete(lineItemsTable).where(eq(lineItemsTable.jobId, jobId));
+    }
+
+    const isPostSow = job.status === "active" || job.status === "complete";
+    const postSowReason = `Loaded from template: ${template.name}`;
+
+    const parents = templateItems.filter((i) => i.isParent);
+    const children = templateItems.filter((i) => !i.isParent);
+
+    let parentsCreated = 0;
+    let childrenCreated = 0;
+
+    const parentIdMap = new Map<number, number>();
+
+    for (const parent of parents) {
+      const [created] = await db
+        .insert(lineItemsTable)
+        .values({
+          jobId,
+          parentLineItemId: null,
+          isGroup: true,
+          trade: parent.trade,
+          description: parent.description || "",
+          quantity: "1",
+          unit: "lot",
+          pricePerUnit: "0",
+          totalBudgeted: "0",
+          assignedToUserId: null,
+          placeholderName: null,
+          wasMissingFromSow: isPostSow,
+          postSowAddition: isPostSow,
+          postSowReason: isPostSow ? postSowReason : null,
+        })
+        .returning();
+      parentIdMap.set(parent.id, created.id);
+      parentsCreated++;
+    }
+
+    for (const child of children) {
+      const realParentId = child.parentId !== null ? parentIdMap.get(child.parentId) : null;
+      const qty = child.quantity ?? "1";
+      const ppu = child.pricePerUnit ?? "0";
+      const total = (parseFloat(qty) * parseFloat(ppu)).toFixed(2);
+
+      await db.insert(lineItemsTable).values({
+        jobId,
+        parentLineItemId: realParentId ?? null,
+        isGroup: false,
+        trade: child.trade,
+        description: child.description || "",
+        quantity: qty,
+        unit: child.unit ?? "lot",
+        pricePerUnit: ppu,
+        totalBudgeted: total,
+        assignedToUserId: null,
+        placeholderName: "TBD",
+        wasMissingFromSow: isPostSow,
+        postSowAddition: isPostSow,
+        postSowReason: isPostSow ? postSowReason : null,
+      });
+      childrenCreated++;
+    }
+
+    res.json({ parentsCreated, childrenCreated, templateName: template.name });
+  }
+);
 
 // GET /api/jobs/:id/line-items/public — no auth, parent line items for vendor form
 router.get("/:id/line-items/public", async (req, res) => {

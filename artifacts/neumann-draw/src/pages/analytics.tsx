@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useToast } from "@/hooks/use-toast";
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,12 @@ import {
   type TradeRow,
   type OverallRating,
 } from "@/hooks/use-analytics";
+import {
+  useTemplates,
+  useCostAccuracyLogs,
+  useCostAccuracySummary,
+  useMarkReviewed,
+} from "@/hooks/use-templates";
 import {
   BarChart,
   Bar,
@@ -36,6 +43,9 @@ import {
   FileText,
   Wrench,
   ArrowUpDown,
+  DollarSign,
+  CheckSquare,
+  RefreshCw,
 } from "lucide-react";
 
 // ─── Formatters ──────────────────────────────────────────────────────────────
@@ -84,13 +94,14 @@ function scoreColor(score: number) {
 
 // ─── Tab definitions ──────────────────────────────────────────────────────────
 
-type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades";
+type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades" | "cost-accuracy";
 
 const TABS: { value: AnalyticsTab; label: string; icon: typeof BarChart3 }[] = [
   { value: "sow-gaps", label: "SOW Gaps", icon: FileText },
   { value: "scorecards", label: "Contractor Scorecards", icon: Users },
   { value: "portfolio", label: "Portfolio Trends", icon: TrendingUp },
   { value: "trades", label: "Trade Group Analysis", icon: Wrench },
+  { value: "cost-accuracy", label: "Cost Accuracy", icon: DollarSign },
 ];
 
 // ─── Empty state ──────────────────────────────────────────────────────────────
@@ -1155,6 +1166,202 @@ function TradeTab() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+//  TAB 5 — COST ACCURACY
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function CostAccuracyTab() {
+  const [filter, setFilter] = useState<"flagged" | "all" | "unreviewed">("flagged");
+  const [templateFilter, setTemplateFilter] = useState<number | undefined>(undefined);
+  const [tradeFilter, setTradeFilter] = useState("");
+  const { data: templates } = useTemplates();
+  const { data: logs, isLoading } = useCostAccuracyLogs(filter, templateFilter, tradeFilter || undefined);
+  const { data: summaries } = useCostAccuracySummary();
+  const markReviewed = useMarkReviewed();
+  const { toast } = useToast();
+
+  const totalFlagged = summaries?.reduce((s, t) => s + t.totalFlagged, 0) ?? 0;
+  const totalUnreviewed = summaries?.reduce((s, t) => s + t.totalUnreviewed, 0) ?? 0;
+  const templatesWithFlags = summaries?.filter((t) => t.totalFlagged > 0).length ?? 0;
+  const avgVariance =
+    (summaries?.filter((t) => t.totalFlagged > 0).reduce((s, t) => s + t.avgVariancePercent, 0) ?? 0) /
+    Math.max(1, summaries?.filter((t) => t.totalFlagged > 0).length ?? 1);
+
+  const handleMarkReviewed = async (id: number) => {
+    try {
+      await markReviewed.mutateAsync({ id, updateTemplate: false });
+      toast({ title: "Marked as reviewed" });
+    } catch {
+      toast({ title: "Failed to mark reviewed", variant: "destructive" });
+    }
+  };
+
+  const handleUpdateTemplate = async (id: number, newPrice: string) => {
+    try {
+      await markReviewed.mutateAsync({ id, updateTemplate: true });
+      toast({ title: `Template price updated to ${fmtFull(parseFloat(newPrice))}` });
+    } catch {
+      toast({ title: "Failed to update template price", variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Summary cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <StatCard label="Flagged Items" value={String(totalFlagged)} sub="variance > 15%" valueClass={totalFlagged > 0 ? "text-red-600" : "text-emerald-600"} />
+        <StatCard label="Unreviewed" value={String(totalUnreviewed)} sub="pending review" valueClass={totalUnreviewed > 0 ? "text-amber-600" : "text-emerald-600"} />
+        <StatCard label="Templates Affected" value={String(templatesWithFlags)} sub="with flagged items" />
+        <StatCard label="Avg Variance" value={`${avgVariance >= 0 ? "+" : ""}${avgVariance.toFixed(1)}%`} sub="across flagged items" valueClass={Math.abs(avgVariance) > 15 ? "text-red-600" : "text-amber-600"} />
+      </div>
+
+      {/* Filter bar */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
+          {(["flagged", "all", "unreviewed"] as const).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors capitalize ${filter === f ? "bg-white shadow-sm text-slate-900" : "text-slate-500 hover:text-slate-700"}`}
+            >
+              {f === "flagged" ? "Flagged Only" : f === "unreviewed" ? "Unreviewed" : "All"}
+            </button>
+          ))}
+        </div>
+
+        <select
+          value={templateFilter ?? ""}
+          onChange={(e) => setTemplateFilter(e.target.value ? parseInt(e.target.value) : undefined)}
+          className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 bg-white"
+        >
+          <option value="">All Templates</option>
+          {templates?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+
+        <input
+          type="text"
+          placeholder="Filter by trade…"
+          value={tradeFilter}
+          onChange={(e) => setTradeFilter(e.target.value)}
+          className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 bg-white"
+        />
+      </div>
+
+      {/* Flagged items table */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-16"><Loader2 className="w-8 h-8 text-primary animate-spin" /></div>
+      ) : !logs || logs.length === 0 ? (
+        <EmptyState message={filter === "flagged" ? "No flagged items. Template unit costs are within 15% of actual costs." : "No cost accuracy data yet. Mark a job complete to generate comparisons."} />
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/60">
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Template</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Trade</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Description</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Template $/unit</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Actual $/unit</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Variance</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Job</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+                  <th className="px-4 py-3 w-48"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.map((log) => {
+                  const vp = parseFloat(log.variancePercent);
+                  const vColor = Math.abs(vp) > 15 ? "text-red-600 font-semibold" : Math.abs(vp) > 10 ? "text-amber-600" : "text-emerald-600";
+                  return (
+                    <tr key={log.id} className={`border-b border-slate-100 transition-colors ${log.reviewed ? "opacity-50 bg-slate-50" : "hover:bg-slate-50/60"}`}>
+                      <td className="px-4 py-3 text-slate-700 font-medium whitespace-nowrap">{log.templateName ?? "—"}</td>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{log.templateItemTrade ?? "—"}</td>
+                      <td className="px-4 py-3 text-slate-600">{log.templateItemDescription ?? "—"}</td>
+                      <td className="px-4 py-3 text-right text-slate-700">{fmtFull(parseFloat(log.templateUnitCost))}</td>
+                      <td className="px-4 py-3 text-right text-slate-700">{fmtFull(parseFloat(log.actualUnitCost))}</td>
+                      <td className={`px-4 py-3 text-right ${vColor}`}>
+                        {vp >= 0 ? "+" : ""}{vp.toFixed(1)}%
+                        <div className="text-xs text-slate-400 font-normal">{parseFloat(log.varianceAmount) >= 0 ? "+" : ""}{fmtFull(parseFloat(log.varianceAmount))}</div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{log.jobAddress ?? "—"}</td>
+                      <td className="px-4 py-3">
+                        {log.reviewed ? (
+                          <span className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="w-3 h-3" /> Reviewed
+                          </span>
+                        ) : log.flagged ? (
+                          <span className="inline-flex items-center gap-1 text-xs bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full">
+                            <AlertTriangle className="w-3 h-3" /> Flagged
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3">
+                        {!log.reviewed && (
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              disabled={markReviewed.isPending}
+                              onClick={() => handleMarkReviewed(log.id)}
+                            >
+                              <CheckSquare className="w-3 h-3 mr-1" /> Mark Reviewed
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/5"
+                              disabled={markReviewed.isPending}
+                              onClick={() => handleUpdateTemplate(log.id, log.actualUnitCost)}
+                            >
+                              <RefreshCw className="w-3 h-3 mr-1" /> Update Template Price
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Summary per template */}
+      {summaries && summaries.some((s) => s.totalFlagged > 0) && (
+        <div className="space-y-3">
+          <SectionHeader><BarChart3 className="w-4 h-4" />Summary per Template</SectionHeader>
+          {summaries.filter((s) => s.totalFlagged > 0).map((s) => (
+            <div key={s.templateId} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-4 mb-2">
+                <div className="font-semibold text-slate-900">{s.templateName}</div>
+                <div className="flex gap-3 text-xs shrink-0">
+                  <span className="text-red-600">{s.totalFlagged} flagged</span>
+                  <span className="text-slate-500">{s.totalUnreviewed} unreviewed</span>
+                  <span className={`font-medium ${Math.abs(s.avgVariancePercent) > 15 ? "text-red-600" : "text-amber-600"}`}>
+                    avg {s.avgVariancePercent >= 0 ? "+" : ""}{s.avgVariancePercent.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+              {s.tradeNotes.length > 0 && (
+                <ul className="space-y-1 mt-2">
+                  {s.tradeNotes.map((note, i) => (
+                    <li key={i} className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded px-3 py-1.5 flex items-center gap-2">
+                      <AlertTriangle className="w-3 h-3 text-amber-500 flex-shrink-0" />{note}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 //  MAIN PAGE
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -1195,6 +1402,7 @@ export default function AnalyticsPage() {
         {tab === "scorecards" && <ScorecardTab />}
         {tab === "portfolio" && <PortfolioTab />}
         {tab === "trades" && <TradeTab />}
+        {tab === "cost-accuracy" && <CostAccuracyTab />}
       </main>
     </div>
   );
