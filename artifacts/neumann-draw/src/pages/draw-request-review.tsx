@@ -4,7 +4,6 @@ import { useCreateDrawRequest, type LineItemBudget } from "@/hooks/use-draw-requ
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Loader2, CheckCircle, MapPin, FileText } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
@@ -60,11 +59,10 @@ export default function DrawRequestReview() {
 
   const selectedItems = draft.budgets
     .filter((b) => (draft.selections[b.lineItemId] ?? 0) > 0)
-    .map((b) => {
-      const pct = draft.selections[b.lineItemId];
-      const dollar = b.totalAuthorized * (pct / 100);
-      return { ...b, selectedPct: pct, selectedDollar: dollar };
-    });
+    .map((b) => ({
+      ...b,
+      selectedDollar: draft.selections[b.lineItemId],
+    }));
 
   const totalAmount = selectedItems.reduce((sum, li) => sum + li.selectedDollar, 0);
 
@@ -75,7 +73,7 @@ export default function DrawRequestReview() {
         workCompletedDescription: draft.workCompletedDescription,
         lineItems: selectedItems.map((li) => ({
           lineItemId: li.lineItemId,
-          percentRequested: li.selectedPct,
+          amountRequested: li.selectedDollar,
         })),
       });
       localStorage.removeItem(DRAFT_KEY);
@@ -109,9 +107,8 @@ export default function DrawRequestReview() {
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="space-y-5"
+          className="space-y-4"
         >
-          {/* Job info */}
           <Card className="border-slate-200 shadow-sm">
             <CardContent className="p-5 flex items-start gap-3">
               <MapPin className="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" />
@@ -122,7 +119,6 @@ export default function DrawRequestReview() {
             </CardContent>
           </Card>
 
-          {/* Work description */}
           <Card className="border-slate-200 shadow-sm">
             <CardContent className="p-5 flex items-start gap-3">
               <FileText className="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" />
@@ -133,7 +129,6 @@ export default function DrawRequestReview() {
             </CardContent>
           </Card>
 
-          {/* Line items */}
           <Card className="border-slate-200 shadow-sm">
             <CardHeader className="pb-3 px-5 pt-5">
               <CardTitle className="text-base font-display">Line Items</CardTitle>
@@ -146,11 +141,8 @@ export default function DrawRequestReview() {
                       <div className="font-semibold text-slate-900 text-sm">{li.trade}</div>
                       <div className="text-xs text-slate-500 mt-0.5">{li.description}</div>
                     </div>
-                    <div className="text-right ml-4 flex-shrink-0">
-                      <Badge variant="outline" className="text-xs font-bold text-primary border-primary/20 bg-primary/5 mb-1">
-                        {li.selectedPct}%
-                      </Badge>
-                      <div className="font-bold text-slate-900 text-sm">{formatMoney(li.selectedDollar)}</div>
+                    <div className="font-bold text-slate-900 text-sm ml-4 flex-shrink-0">
+                      {formatMoney(li.selectedDollar)}
                     </div>
                   </div>
                 ))}
@@ -158,17 +150,15 @@ export default function DrawRequestReview() {
             </CardContent>
           </Card>
 
-          {/* Total */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center justify-between shadow-sm">
             <div className="text-sm font-semibold text-slate-500">Total Amount</div>
             <div className="text-2xl font-display font-bold text-primary">{formatMoney(totalAmount)}</div>
           </div>
 
-          {/* Actions */}
           <div className="flex gap-3 pt-2">
             <Link href={`/jobs/${jobId}/draw-request/new`} className="flex-1">
               <Button variant="outline" className="w-full" disabled={createDrawRequest.isPending}>
-                Go Back
+                Back
               </Button>
             </Link>
             <Button

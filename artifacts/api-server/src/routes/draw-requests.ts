@@ -22,11 +22,9 @@ interface OverrideBody {
 
 const router: IRouter = Router();
 
-const VALID_PERCENTS = [0, 20, 40, 60, 80, 100];
-
 interface DrawRequestLineItemInput {
   lineItemId: string | number;
-  percentRequested: string | number;
+  amountRequested: string | number;
 }
 
 interface DrawRequestBody {
@@ -126,44 +124,36 @@ router.post(
 
     for (const li of lineItems) {
       const lineItemId = parseInt(String(li.lineItemId));
-      const percentRequested = parseInt(String(li.percentRequested));
+      const amountRequested = parseFloat(String(li.amountRequested));
 
-      if (!VALID_PERCENTS.includes(percentRequested)) {
-        res.status(400).json({ error: `Invalid percent_requested: ${percentRequested}. Must be 0, 20, 40, 60, 80, or 100.` });
-        return;
-      }
-
-      if (percentRequested === 0) continue;
+      if (isNaN(amountRequested) || amountRequested <= 0) continue;
 
       const dbItem = dbLineItems.find(i => i.id === lineItemId)!;
       const { totalAuthorized, totalDrawn } = await computeLineItemBudget(lineItemId, dbItem.totalBudgeted);
 
-      const dollarAmount = totalAuthorized * (percentRequested / 100);
+      const remaining = totalAuthorized - totalDrawn;
 
-      if (totalDrawn + dollarAmount > totalAuthorized + 0.01) {
-        let maxPct = 0;
-        for (const pct of [20, 40, 60, 80, 100]) {
-          if (totalDrawn + (totalAuthorized * pct / 100) <= totalAuthorized + 0.01) {
-            maxPct = pct;
-          }
-        }
+      if (amountRequested > remaining + 0.01) {
         res.status(400).json({
-          error: `Line item "${dbItem.trade}" exceeds authorized budget. Maximum requestable is ${maxPct}%.`
+          error: `Line item "${dbItem.trade}" amount exceeds available balance of $${remaining.toFixed(2)}.`
         });
         return;
       }
 
+      const dollarAmount = parseFloat(Math.min(amountRequested, remaining).toFixed(2));
+      const percentRequested = totalAuthorized > 0 ? parseFloat((dollarAmount / totalAuthorized * 100).toFixed(4)) : 0;
+
       processedItems.push({
         lineItemId,
         percentRequested,
-        dollarAmount: parseFloat(dollarAmount.toFixed(2)),
+        dollarAmount,
         trade: dbItem.trade,
         description: dbItem.description,
       });
     }
 
     if (processedItems.length === 0) {
-      res.status(400).json({ error: "At least one line item must have a non-zero percentage" });
+      res.status(400).json({ error: "At least one line item must have an amount greater than zero" });
       return;
     }
 

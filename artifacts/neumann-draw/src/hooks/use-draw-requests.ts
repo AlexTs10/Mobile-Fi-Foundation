@@ -90,7 +90,7 @@ export function useCreateDrawRequest() {
     mutationFn: async (body: {
       jobId: number;
       workCompletedDescription: string;
-      lineItems: { lineItemId: number; percentRequested: number }[];
+      lineItems: { lineItemId: number; amountRequested: number }[];
     }) => {
       const res = await fetch(`${BASE}/api/draw-requests`, {
         method: "POST",
