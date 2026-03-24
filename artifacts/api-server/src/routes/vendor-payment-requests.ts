@@ -50,10 +50,10 @@ router.post(
   upload.single("invoice"),
   async (req, res) => {
     const user = req.user!;
-    const { job_id, description, amount_requested } = req.body;
+    const { job_address, description, amount_requested } = req.body;
 
-    if (!job_id || !description || !amount_requested) {
-      res.status(400).json({ error: "job_id, description, and amount_requested are required" });
+    if (!job_address || !description || !amount_requested) {
+      res.status(400).json({ error: "job_address, description, and amount_requested are required" });
       return;
     }
 
@@ -68,23 +68,6 @@ router.post(
       return;
     }
 
-    const parsedJobId = parseInt(String(job_id));
-    if (isNaN(parsedJobId)) {
-      res.status(400).json({ error: "Invalid job_id" });
-      return;
-    }
-
-    const [job] = await db
-      .select({ id: jobsTable.id })
-      .from(jobsTable)
-      .where(and(eq(jobsTable.id, parsedJobId), eq(jobsTable.status, "active")))
-      .limit(1);
-
-    if (!job) {
-      res.status(404).json({ error: "Job not found or not active" });
-      return;
-    }
-
     const invoicePath = req.file ? uploadInvoiceToGoogleDrive(req.file) : null;
 
     const [vpr] = await db
@@ -92,7 +75,8 @@ router.post(
       .values({
         submittedByUserId: user.id,
         vendorId: null,
-        jobId: parsedJobId,
+        jobId: null,
+        jobAddress: String(job_address).trim(),
         lineItemId: null,
         description: description.trim(),
         amountRequested: amount.toFixed(2),
@@ -141,7 +125,7 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
     .from(vendorPaymentRequestsTable)
     .leftJoin(usersTable, eq(usersTable.id, vendorPaymentRequestsTable.submittedByUserId))
     .leftJoin(oneTimeVendorsTable, eq(oneTimeVendorsTable.id, vendorPaymentRequestsTable.vendorId))
-    .innerJoin(jobsTable, eq(jobsTable.id, vendorPaymentRequestsTable.jobId))
+    .leftJoin(jobsTable, eq(jobsTable.id, vendorPaymentRequestsTable.jobId))
     .orderBy(desc(vendorPaymentRequestsTable.createdAt));
 
   const normalized = rows.map((r) => ({
@@ -260,7 +244,7 @@ router.get("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (
     .from(vendorPaymentRequestsTable)
     .leftJoin(usersTable, eq(usersTable.id, vendorPaymentRequestsTable.submittedByUserId))
     .leftJoin(oneTimeVendorsTable, eq(oneTimeVendorsTable.id, vendorPaymentRequestsTable.vendorId))
-    .innerJoin(jobsTable, eq(jobsTable.id, vendorPaymentRequestsTable.jobId))
+    .leftJoin(jobsTable, eq(jobsTable.id, vendorPaymentRequestsTable.jobId))
     .where(eq(vendorPaymentRequestsTable.id, id))
     .limit(1);
 

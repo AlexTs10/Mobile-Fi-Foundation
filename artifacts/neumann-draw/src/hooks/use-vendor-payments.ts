@@ -129,8 +129,8 @@ export interface VendorPaymentRequest {
   vendorAchAccount?: string | null;
   vendorAchAccountType?: string | null;
   vendorW9Path?: string | null;
-  jobId: number;
-  jobAddress: string;
+  jobId: number | null;
+  jobAddress: string | null;
   description: string;
   amountRequested: string;
   invoicePath: string | null;
