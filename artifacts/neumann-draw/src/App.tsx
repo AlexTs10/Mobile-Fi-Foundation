@@ -13,6 +13,7 @@ import JobsList from "@/pages/jobs-list";
 import CreateJob from "@/pages/create-job";
 import JobDetail from "@/pages/job-detail";
 import AddLineItem from "@/pages/add-line-item";
+import EditLineItem from "@/pages/edit-line-item";
 import CsvImport from "@/pages/csv-import";
 import SendInvite from "@/pages/send-invite";
 import ContractorRegister from "@/pages/contractor-register";
@@ -134,7 +135,8 @@ function Router() {
       <Route path="/dashboard">{() => <ProtectedRoute component={Dashboard} />}</Route>
       <Route path="/jobs">{() => <ProtectedRoute component={JobsList} />}</Route>
       <Route path="/jobs/new">{() => <ProtectedRoute component={CreateJob} />}</Route>
-      <Route path="/jobs/:id/line-items/new">{() => <ProtectedRoute component={AddLineItem} />}</Route>
+      <Route path="/jobs/:jobId/line-items/new">{() => <ProtectedRoute component={AddLineItem} />}</Route>
+      <Route path="/jobs/:jobId/line-items/:lineItemId/edit">{() => <ProtectedRoute component={EditLineItem} />}</Route>
       <Route path="/jobs/:id/import">{() => <ProtectedRoute component={CsvImport} />}</Route>
       <Route path="/jobs/:id/invite">{() => <ProtectedRoute component={SendInvite} />}</Route>
       <Route path="/jobs/:id/draw-request/review">{() => <ContractorRoute component={DrawRequestReview} />}</Route>

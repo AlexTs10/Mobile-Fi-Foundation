@@ -9,7 +9,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Plus, UserPlus, HardHat, FileSpreadsheet, Building, Loader2, TrendingUp, ChevronDown, ChevronRight, GitBranch, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Plus, UserPlus, HardHat, FileSpreadsheet, Building, Loader2, TrendingUp, ChevronDown, ChevronRight, GitBranch, AlertTriangle, Pencil } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -237,6 +237,11 @@ export default function JobDetail() {
         <td className="px-6 py-4 align-top">
           <div className="flex flex-col gap-2">
             <AssigneeCell item={item} />
+            <Link href={`/jobs/${job.id}/line-items/${item.id}/edit`}>
+              <Button size="sm" variant="ghost" className="h-7 text-xs text-slate-400 hover:text-slate-700 hover:bg-slate-100 px-2">
+                <Pencil className="w-3 h-3 mr-1" /> Edit
+              </Button>
+            </Link>
             {isPrivileged && isRoot && !isChild && (
               <Link
                 href={`/jobs/${job.id}/line-items/new?parentLineItemId=${item.id}&parentTrade=${encodeURIComponent(item.trade)}`}
@@ -423,7 +428,7 @@ export default function JobDetail() {
                     </div>
 
                     {b && (
-                      <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden text-sm">
+                      <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden text-sm mb-4">
                         <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50">
                           <span className="text-slate-500">Original budget</span>
                           <span className="font-medium text-slate-800">{formatMoney(Number(item.totalBudgeted))}</span>
@@ -451,6 +456,13 @@ export default function JobDetail() {
                         </div>
                       </div>
                     )}
+
+                    <Link href={`/jobs/${job.id}/line-items/${item.id}/edit`}>
+                      <Button variant="outline" size="sm" className="w-full text-slate-600 border-slate-300">
+                        <Pencil className="w-4 h-4 mr-1.5" />
+                        Edit
+                      </Button>
+                    </Link>
                   </CardContent>
                 </Card>
               );
