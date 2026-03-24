@@ -549,6 +549,64 @@ router.post(
   }
 );
 
+// PATCH /api/jobs/:id/line-items/bulk-assign — bulk assign multiple leaf items (pm/owner only)
+router.patch(
+  "/:id/line-items/bulk-assign",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const jobId = parseInt(req.params.id);
+    const { lineItemIds, assignedToUserId, placeholderName } = req.body;
+
+    if (!Array.isArray(lineItemIds) || lineItemIds.length === 0) {
+      res.status(400).json({ error: "lineItemIds must be a non-empty array" });
+      return;
+    }
+
+    if (!assignedToUserId && !placeholderName) {
+      res.status(400).json({ error: "Either assignedToUserId or placeholderName is required" });
+      return;
+    }
+
+    if (assignedToUserId && placeholderName) {
+      res.status(400).json({ error: "Cannot set both assignedToUserId and placeholderName" });
+      return;
+    }
+
+    const ids = lineItemIds.map((id: unknown) => parseInt(String(id))).filter((id: number) => !isNaN(id));
+
+    await db
+      .update(lineItemsTable)
+      .set({
+        assignedToUserId: assignedToUserId ? parseInt(String(assignedToUserId)) : null,
+        placeholderName: placeholderName || null,
+      })
+      .where(and(inArray(lineItemsTable.id, ids), eq(lineItemsTable.jobId, jobId)));
+
+    // Ensure job assignment exists for the contractor
+    if (assignedToUserId) {
+      const userId = parseInt(String(assignedToUserId));
+      const existing = await db
+        .select()
+        .from(jobAssignmentsTable)
+        .where(and(eq(jobAssignmentsTable.jobId, jobId), eq(jobAssignmentsTable.userId, userId)));
+
+      if (existing.length === 0) {
+        await db.insert(jobAssignmentsTable).values({ jobId, userId });
+      }
+    }
+
+    await db.insert(auditLogTable).values({
+      userId: req.user!.id,
+      action: `bulk_assign: ${ids.length} items → ${assignedToUserId ? `user:${assignedToUserId}` : placeholderName}`,
+      recordType: "job",
+      recordId: jobId,
+    });
+
+    res.json({ updated: ids.length });
+  }
+);
+
 // POST /api/jobs/:id/line-items/import — CSV import (pm/owner only)
 router.post(
   "/:id/line-items/import",

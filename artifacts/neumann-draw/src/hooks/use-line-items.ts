@@ -35,6 +35,24 @@ export function useUpdateLineItem() {
   });
 }
 
+export function useBulkAssignLineItems(jobId: number) {
+  const queryClient = useQueryClient();
+  const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+  return {
+    mutateAsync: async (payload: { lineItemIds: number[]; assignedToUserId: number | null; placeholderName: string | null }) => {
+      const res = await fetch(`${BASE}/api/jobs/${jobId}/line-items/bulk-assign`, {
+        method: "PATCH",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Bulk assign failed");
+      queryClient.invalidateQueries({ queryKey: [`/api/jobs/${jobId}`] });
+      return data;
+    },
+  };
+}
+
 export function useImportLineItems() {
   const queryClient = useQueryClient();
   return useGeneratedImportLineItems({
