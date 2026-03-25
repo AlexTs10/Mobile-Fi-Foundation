@@ -7,6 +7,7 @@ import {
   changeOrdersTable,
   drawRequestsTable,
   drawRequestLineItemsTable,
+  materialsSpendingTable,
 } from "@workspace/db/schema";
 import { eq, inArray, sql, and } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
@@ -20,6 +21,8 @@ type LineItemRow = {
   trade: string;
   description: string;
   totalBudgeted: string;
+  laborBudget: string | null;
+  materialsBudget: string | null;
   assignedToUserId: number | null;
   placeholderName: string | null;
   contractorName: string | null;
@@ -38,6 +41,8 @@ type BudgetLineItem = {
   contractorCompany: string | null;
   placeholderName: string | null;
   totalBudgeted: number;
+  laborBudget: number;
+  materialsBudget: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
@@ -51,6 +56,8 @@ type BudgetLineItem = {
 
 type Totals = {
   totalBudgeted: number;
+  laborBudget: number;
+  materialsBudget: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
@@ -60,16 +67,33 @@ type Totals = {
 
 function computeTotals(items: BudgetLineItem[]): Totals {
   const totalBudgeted = items.reduce((s, i) => s + i.totalBudgeted, 0);
+  const laborBudget = items.reduce((s, i) => s + i.laborBudget, 0);
+  const materialsBudget = items.reduce((s, i) => s + i.materialsBudget, 0);
   const approvedChangeOrderTotal = items.reduce((s, i) => s + i.approvedChangeOrderTotal, 0);
   const totalAuthorized = items.reduce((s, i) => s + i.totalAuthorized, 0);
   const totalDrawn = items.reduce((s, i) => s + i.totalDrawn, 0);
   const remaining = totalAuthorized - totalDrawn;
   const percentDrawn = totalAuthorized > 0 ? parseFloat(((totalDrawn / totalAuthorized) * 100).toFixed(1)) : 0;
-  return { totalBudgeted, approvedChangeOrderTotal, totalAuthorized, totalDrawn, remaining, percentDrawn };
+  return { totalBudgeted, laborBudget, materialsBudget, approvedChangeOrderTotal, totalAuthorized, totalDrawn, remaining, percentDrawn };
 }
 
 async function buildBudgetData(jobIds: number[]) {
-  if (jobIds.length === 0) return { jobs: [], portfolioTotals: computeTotals([]) };
+  if (jobIds.length === 0) {
+    const emptyTotals = computeTotals([]);
+    return {
+      jobs: [],
+      portfolioTotals: {
+        ...emptyTotals,
+        totalMaterialsBudget: 0,
+        totalMaterialsSpent: 0,
+        materialsRemaining: 0,
+        materialsVariancePct: 0,
+        trueTotalBudget: 0,
+        trueTotalCost: 0,
+        trueRemaining: 0,
+      },
+    };
+  }
 
   // Fetch all line items with contractor info and parentLineItemId
   const rawLineItems: LineItemRow[] = await db
@@ -80,6 +104,8 @@ async function buildBudgetData(jobIds: number[]) {
       trade: lineItemsTable.trade,
       description: lineItemsTable.description,
       totalBudgeted: lineItemsTable.totalBudgeted,
+      laborBudget: lineItemsTable.laborBudget,
+      materialsBudget: lineItemsTable.materialsBudget,
       assignedToUserId: lineItemsTable.assignedToUserId,
       placeholderName: lineItemsTable.placeholderName,
       contractorName: usersTable.name,
@@ -92,17 +118,54 @@ async function buildBudgetData(jobIds: number[]) {
     .where(inArray(lineItemsTable.jobId, jobIds))
     .orderBy(lineItemsTable.jobId, lineItemsTable.id);
 
+  // Fetch materials spending per job
+  const materialsSpendingRows = await db
+    .select({
+      jobId: materialsSpendingTable.jobId,
+      total: sql<string>`coalesce(sum(${materialsSpendingTable.amount}::numeric), 0)`,
+    })
+    .from(materialsSpendingTable)
+    .where(inArray(materialsSpendingTable.jobId, jobIds))
+    .groupBy(materialsSpendingTable.jobId);
+
+  const materialsSpentByJob: Record<number, number> = {};
+  for (const row of materialsSpendingRows) {
+    materialsSpentByJob[row.jobId] = parseFloat(row.total);
+  }
+
   if (rawLineItems.length === 0) {
     const jobs = await db.select().from(jobsTable).where(inArray(jobsTable.id, jobIds));
+    const emptyTotals = computeTotals([]);
     return {
-      jobs: jobs.map((j) => ({
-        id: j.id,
-        address: j.address,
-        status: j.status,
-        lineItems: [],
-        jobTotals: computeTotals([]),
-      })),
-      portfolioTotals: computeTotals([]),
+      jobs: jobs.map((j) => {
+        const materialsSpent = materialsSpentByJob[j.id] ?? 0;
+        return {
+          id: j.id,
+          address: j.address,
+          status: j.status,
+          lineItems: [],
+          jobTotals: {
+            ...emptyTotals,
+            totalMaterialsBudget: 0,
+            totalMaterialsSpent: materialsSpent,
+            materialsRemaining: -materialsSpent,
+            materialsVariancePct: 0,
+            trueTotalBudget: 0,
+            trueTotalCost: materialsSpent,
+            trueRemaining: -materialsSpent,
+          },
+        };
+      }),
+      portfolioTotals: {
+        ...emptyTotals,
+        totalMaterialsBudget: 0,
+        totalMaterialsSpent: Object.values(materialsSpentByJob).reduce((s, v) => s + v, 0),
+        materialsRemaining: 0,
+        materialsVariancePct: 0,
+        trueTotalBudget: 0,
+        trueTotalCost: 0,
+        trueRemaining: 0,
+      },
     };
   }
 
@@ -168,7 +231,6 @@ async function buildBudgetData(jobIds: number[]) {
     const isParent = parentIdSet.has(li.id);
 
     if (isParent) {
-      // Parent items: financial totals will be filled from children later
       enrichedMap.set(li.id, {
         id: li.id,
         jobId: li.jobId,
@@ -179,6 +241,8 @@ async function buildBudgetData(jobIds: number[]) {
         contractorCompany: li.contractorCompany,
         placeholderName: li.placeholderName,
         totalBudgeted: 0,
+        laborBudget: 0,
+        materialsBudget: 0,
         approvedChangeOrderTotal: 0,
         totalAuthorized: 0,
         totalDrawn: 0,
@@ -191,8 +255,12 @@ async function buildBudgetData(jobIds: number[]) {
       });
     } else {
       const totalBudgeted = parseFloat(li.totalBudgeted);
+      // Backward compat: if no split, labor = totalBudgeted, materials = 0
+      const laborBudget = li.laborBudget != null ? parseFloat(li.laborBudget) : totalBudgeted;
+      const materialsBudget = li.materialsBudget != null ? parseFloat(li.materialsBudget) : 0;
       const approvedChangeOrderTotal = coTotalByLI[li.id] ?? 0;
-      const totalAuthorized = totalBudgeted + approvedChangeOrderTotal;
+      // Contractor authorization is based on labor budget only
+      const totalAuthorized = laborBudget + approvedChangeOrderTotal;
       const totalDrawn = drawnByLI[li.id] ?? 0;
       const remaining = totalAuthorized - totalDrawn;
       const percentDrawn = totalAuthorized > 0
@@ -209,6 +277,8 @@ async function buildBudgetData(jobIds: number[]) {
         contractorCompany: li.contractorCompany,
         placeholderName: li.placeholderName,
         totalBudgeted,
+        laborBudget,
+        materialsBudget,
         approvedChangeOrderTotal,
         totalAuthorized,
         totalDrawn,
@@ -239,6 +309,8 @@ async function buildBudgetData(jobIds: number[]) {
     if (item.isParent && item.children.length > 0) {
       const childTotals = computeTotals(item.children);
       item.totalBudgeted = childTotals.totalBudgeted;
+      item.laborBudget = childTotals.laborBudget;
+      item.materialsBudget = childTotals.materialsBudget;
       item.approvedChangeOrderTotal = childTotals.approvedChangeOrderTotal;
       item.totalAuthorized = childTotals.totalAuthorized;
       item.totalDrawn = childTotals.totalDrawn;
@@ -263,20 +335,63 @@ async function buildBudgetData(jobIds: number[]) {
     byJob[li.jobId].push(li);
   }
 
+  function buildJobTotalsWithMaterials(leafItems: BudgetLineItem[], jobId: number) {
+    const base = computeTotals(leafItems);
+    const totalMaterialsBudget = base.materialsBudget;
+    const totalMaterialsSpent = materialsSpentByJob[jobId] ?? 0;
+    const materialsRemaining = totalMaterialsBudget - totalMaterialsSpent;
+    const materialsVariancePct = totalMaterialsBudget > 0
+      ? parseFloat(((totalMaterialsSpent / totalMaterialsBudget) * 100).toFixed(1))
+      : 0;
+    const trueTotalBudget = base.laborBudget + totalMaterialsBudget;
+    const trueTotalCost = base.totalDrawn + totalMaterialsSpent;
+    const trueRemaining = trueTotalBudget - trueTotalCost;
+    return {
+      ...base,
+      totalMaterialsBudget,
+      totalMaterialsSpent,
+      materialsRemaining,
+      materialsVariancePct,
+      trueTotalBudget,
+      trueTotalCost,
+      trueRemaining,
+    };
+  }
+
   const jobResults = jobs.map((j) => {
     const items = byJob[j.id] ?? [];
-    // Job totals come from leaf items only
     const leafForJob = allLeafEnriched.filter((li) => li.jobId === j.id);
     return {
       id: j.id,
       address: j.address,
       status: j.status,
       lineItems: items,
-      jobTotals: computeTotals(leafForJob),
+      jobTotals: buildJobTotalsWithMaterials(leafForJob, j.id),
     };
   });
 
-  const portfolioTotals = computeTotals(allLeafEnriched);
+  // Portfolio totals
+  const baseTotals = computeTotals(allLeafEnriched);
+  const portfolioMaterialsBudget = baseTotals.materialsBudget;
+  const portfolioMaterialsSpent = Object.values(materialsSpentByJob).reduce((s, v) => s + v, 0);
+  const portfolioMaterialsRemaining = portfolioMaterialsBudget - portfolioMaterialsSpent;
+  const portfolioMaterialsVariancePct = portfolioMaterialsBudget > 0
+    ? parseFloat(((portfolioMaterialsSpent / portfolioMaterialsBudget) * 100).toFixed(1))
+    : 0;
+  const portfolioTrueTotalBudget = baseTotals.laborBudget + portfolioMaterialsBudget;
+  const portfolioTrueTotalCost = baseTotals.totalDrawn + portfolioMaterialsSpent;
+  const portfolioTrueRemaining = portfolioTrueTotalBudget - portfolioTrueTotalCost;
+
+  const portfolioTotals = {
+    ...baseTotals,
+    totalMaterialsBudget: portfolioMaterialsBudget,
+    totalMaterialsSpent: portfolioMaterialsSpent,
+    materialsRemaining: portfolioMaterialsRemaining,
+    materialsVariancePct: portfolioMaterialsVariancePct,
+    trueTotalBudget: portfolioTrueTotalBudget,
+    trueTotalCost: portfolioTrueTotalCost,
+    trueRemaining: portfolioTrueRemaining,
+  };
 
   return { jobs: jobResults, portfolioTotals };
 }

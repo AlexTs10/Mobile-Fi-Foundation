@@ -25,6 +25,8 @@ router.patch(
       pricePerUnit,
       assignedToUserId,
       placeholderName,
+      laborBudget,
+      materialsBudget,
     } = req.body;
 
     // Fetch the existing line item
@@ -65,20 +67,29 @@ router.patch(
       }
     }
 
-    const qty = quantity != null ? parseFloat(quantity) : parseFloat(existing.quantity);
-    const ppu = pricePerUnit != null ? parseFloat(pricePerUnit) : parseFloat(existing.pricePerUnit);
-    const total = (qty * ppu).toFixed(2);
-
-    const updates: Record<string, any> = {};
+    const updates: Record<string, unknown> = {};
     if (trade !== undefined) updates.trade = trade;
     if (description !== undefined) updates.description = description;
-    if (quantity !== undefined) {
-      updates.quantity = qty.toString();
-      updates.totalBudgeted = total;
-    }
     if (unit !== undefined) updates.unit = unit;
-    if (pricePerUnit !== undefined) {
-      updates.pricePerUnit = ppu.toString();
+
+    // Labor/materials split takes priority over qty * ppu
+    if (laborBudget !== undefined || materialsBudget !== undefined) {
+      const newLabor = laborBudget !== undefined
+        ? parseFloat(laborBudget)
+        : parseFloat(existing.laborBudget ?? existing.totalBudgeted);
+      const newMaterials = materialsBudget !== undefined
+        ? parseFloat(materialsBudget)
+        : parseFloat(existing.materialsBudget ?? "0");
+      const total = (newLabor + newMaterials).toFixed(2);
+      updates.laborBudget = newLabor.toString();
+      updates.materialsBudget = newMaterials.toString();
+      updates.totalBudgeted = total;
+    } else if (quantity !== undefined || pricePerUnit !== undefined) {
+      const qty = quantity != null ? parseFloat(quantity) : parseFloat(existing.quantity);
+      const ppu = pricePerUnit != null ? parseFloat(pricePerUnit) : parseFloat(existing.pricePerUnit);
+      const total = (qty * ppu).toFixed(2);
+      if (quantity !== undefined) updates.quantity = qty.toString();
+      if (pricePerUnit !== undefined) updates.pricePerUnit = ppu.toString();
       updates.totalBudgeted = total;
     }
 
@@ -131,6 +142,8 @@ router.patch(
         unit: lineItemsTable.unit,
         pricePerUnit: lineItemsTable.pricePerUnit,
         totalBudgeted: lineItemsTable.totalBudgeted,
+        laborBudget: lineItemsTable.laborBudget,
+        materialsBudget: lineItemsTable.materialsBudget,
         assignedToUserId: lineItemsTable.assignedToUserId,
         assignedToUserName: usersTable.name,
         placeholderName: lineItemsTable.placeholderName,
@@ -140,7 +153,7 @@ router.patch(
       .leftJoin(usersTable, eq(usersTable.id, lineItemsTable.assignedToUserId))
       .where(eq(lineItemsTable.id, lineItemId));
 
-    res.json(full);
+    res.json(full ?? updated);
   }
 );
 

@@ -81,6 +81,8 @@ export const lineItemsTable = pgTable("line_items", {
   unit: text("unit").notNull(),
   pricePerUnit: numeric("price_per_unit").notNull(),
   totalBudgeted: numeric("total_budgeted").notNull(),
+  laborBudget: numeric("labor_budget"),
+  materialsBudget: numeric("materials_budget"),
   assignedToUserId: integer("assigned_to_user_id").references(() => usersTable.id),
   placeholderName: text("placeholder_name"),
   wasMissingFromSow: boolean("was_missing_from_sow").notNull().default(false),
@@ -211,7 +213,18 @@ export const sowTemplateLineItemsTable = pgTable("sow_template_line_items", {
   quantity: numeric("quantity"),
   unit: text("unit"),
   pricePerUnit: numeric("price_per_unit"),
+  laborBudget: numeric("labor_budget"),
+  materialsBudget: numeric("materials_budget"),
   displayOrder: integer("display_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const materialsSpendingTable = pgTable("materials_spending", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  amount: numeric("amount").notNull(),
+  note: text("note"),
+  enteredByUserId: integer("entered_by_user_id").notNull().references(() => usersTable.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -259,3 +272,4 @@ export type VendorPaymentRequest = typeof vendorPaymentRequestsTable.$inferSelec
 export type SowTemplate = typeof sowTemplatesTable.$inferSelect;
 export type SowTemplateLineItem = typeof sowTemplateLineItemsTable.$inferSelect;
 export type TemplateCostAccuracyLog = typeof templateCostAccuracyLogTable.$inferSelect;
+export type MaterialsSpending = typeof materialsSpendingTable.$inferSelect;

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useBudgetTracker, type BudgetJob, type BudgetLineItem, type BudgetTotals } from "@/hooks/use-budget-tracker";
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, ChevronDown, ChevronUp, TrendingUp, AlertTriangle, CheckCircle2, ChevronRight, GitBranch } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, TrendingUp, AlertTriangle, CheckCircle2, ChevronRight, GitBranch, Package } from "lucide-react";
 import { motion } from "framer-motion";
 import { Link } from "wouter";
 
@@ -10,12 +10,6 @@ const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
 
 const fmtPct = (n: number) => `${n.toFixed(1)}%`;
-
-function getRowColor(li: BudgetLineItem): string {
-  if (li.remaining < 0) return "bg-red-50";
-  if (li.percentDrawn >= 80) return "bg-yellow-50";
-  return "";
-}
 
 function getJobHeaderColor(totals: BudgetTotals): string {
   if (totals.totalDrawn > totals.totalAuthorized) return "border-l-4 border-l-red-500";
@@ -48,7 +42,20 @@ function StatusIcon({ totals }: { totals: BudgetTotals }) {
   return <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />;
 }
 
+function MaterialsBar({ spent, budget }: { spent: number; budget: number }) {
+  const pct = budget > 0 ? Math.min((spent / budget) * 100, 100) : 0;
+  const isOver = budget > 0 && spent > budget;
+  const isHigh = pct >= 80;
+  const barColor = isOver ? "bg-red-500" : isHigh ? "bg-yellow-400" : "bg-violet-500";
+  return (
+    <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
+      <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
 function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
+  const hasMaterials = totals.totalMaterialsBudget > 0 || totals.totalMaterialsSpent > 0;
   return (
     <Card className="border-slate-200 shadow-sm mb-6 bg-slate-900 text-white">
       <CardContent className="p-5">
@@ -56,39 +63,105 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
           <TrendingUp className="w-5 h-5 text-emerald-400" />
           <h2 className="font-display font-bold text-lg text-white">Portfolio Summary</h2>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          <div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Original Budget</div>
-            <div className="text-lg font-bold text-white font-display">{fmt(totals.totalBudgeted)}</div>
+
+        {/* Labor / Draw tracking */}
+        <div className="mb-3">
+          <div className="text-xs text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+            Labor &amp; Draw Authorization
           </div>
-          <div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Change Orders</div>
-            <div className="text-lg font-bold text-emerald-400 font-display">+{fmt(totals.approvedChangeOrderTotal)}</div>
-          </div>
-          <div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Total Authorized</div>
-            <div className="text-lg font-bold text-white font-display">{fmt(totals.totalAuthorized)}</div>
-          </div>
-          <div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Drawn</div>
-            <div className="text-lg font-bold text-blue-400 font-display">{fmt(totals.totalDrawn)}</div>
-          </div>
-          <div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Remaining</div>
-            <div className={`text-lg font-bold font-display ${totals.remaining < 0 ? "text-red-400" : "text-white"}`}>
-              {fmt(totals.remaining)}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+            <div>
+              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Labor Budget</div>
+              <div className="text-lg font-bold text-white font-display">{fmt(totals.laborBudget)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Change Orders</div>
+              <div className="text-lg font-bold text-emerald-400 font-display">+{fmt(totals.approvedChangeOrderTotal)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Authorized</div>
+              <div className="text-lg font-bold text-white font-display">{fmt(totals.totalAuthorized)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Drawn</div>
+              <div className="text-lg font-bold text-blue-400 font-display">{fmt(totals.totalDrawn)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Remaining</div>
+              <div className={`text-lg font-bold font-display ${totals.remaining < 0 ? "text-red-400" : "text-white"}`}>
+                {fmt(totals.remaining)}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">% Drawn</div>
+              <div className={`text-lg font-bold font-display ${totals.percentDrawn > 100 ? "text-red-400" : totals.percentDrawn >= 80 ? "text-yellow-400" : "text-emerald-400"}`}>
+                {fmtPct(totals.percentDrawn)}
+              </div>
             </div>
           </div>
-          <div>
-            <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">% Drawn</div>
-            <div className={`text-lg font-bold font-display ${totals.percentDrawn > 100 ? "text-red-400" : totals.percentDrawn >= 80 ? "text-yellow-400" : "text-emerald-400"}`}>
-              {fmtPct(totals.percentDrawn)}
-            </div>
+          <div className="mt-3">
+            <ProgressBar pct={totals.percentDrawn} />
           </div>
         </div>
-        <div className="mt-4">
-          <ProgressBar pct={totals.percentDrawn} />
-        </div>
+
+        {/* Materials tracking */}
+        {hasMaterials && (
+          <div className="mt-4 pt-4 border-t border-slate-700">
+            <div className="text-xs text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+              <Package className="w-3 h-3 text-violet-400" />
+              Materials Spending
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div>
+                <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Mat. Budget</div>
+                <div className="text-lg font-bold text-white font-display">{fmt(totals.totalMaterialsBudget)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Mat. Spent</div>
+                <div className="text-lg font-bold text-violet-400 font-display">{fmt(totals.totalMaterialsSpent)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Mat. Remaining</div>
+                <div className={`text-lg font-bold font-display ${totals.materialsRemaining < 0 ? "text-red-400" : "text-white"}`}>
+                  {fmt(totals.materialsRemaining)}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">% Used</div>
+                <div className={`text-lg font-bold font-display ${totals.materialsVariancePct > 100 ? "text-red-400" : totals.materialsVariancePct >= 80 ? "text-yellow-400" : "text-violet-400"}`}>
+                  {fmtPct(totals.materialsVariancePct)}
+                </div>
+              </div>
+            </div>
+            <div className="mt-3">
+              <MaterialsBar spent={totals.totalMaterialsSpent} budget={totals.totalMaterialsBudget} />
+            </div>
+          </div>
+        )}
+
+        {/* True total if materials are tracked */}
+        {hasMaterials && (
+          <div className="mt-4 pt-4 border-t border-slate-700">
+            <div className="text-xs text-slate-400 uppercase tracking-wider mb-2">True Total (Labor + Materials)</div>
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <div className="text-xs text-slate-400 mb-1">Total Budget</div>
+                <div className="text-lg font-bold text-white font-display">{fmt(totals.trueTotalBudget)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-400 mb-1">Total Cost</div>
+                <div className="text-lg font-bold text-blue-400 font-display">{fmt(totals.trueTotalCost)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-400 mb-1">Remaining</div>
+                <div className={`text-lg font-bold font-display ${totals.trueRemaining < 0 ? "text-red-400" : "text-white"}`}>
+                  {fmt(totals.trueRemaining)}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -103,6 +176,8 @@ function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: 
   const contractorLabel = li.contractorName
     ? li.contractorName + (li.contractorCompany ? ` · ${li.contractorCompany}` : "")
     : li.placeholderName ?? "—";
+
+  const hasMaterialsSplit = li.materialsBudget > 0;
 
   return (
     <div className={`border-b border-slate-100 ${isChild ? "pl-4 border-l-2 border-l-primary/20 ml-4" : ""} ${isHighDraw ? "border-l-4 border-l-amber-300" : isOverBudget ? "border-l-4 border-l-red-400" : ""}`}>
@@ -139,7 +214,8 @@ function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: 
           <div className="hidden sm:block text-slate-400 space-y-1">
             <ProgressBar pct={li.percentDrawn} />
             <div className="text-xs">
-              {fmt(li.totalBudgeted)} original
+              {fmt(li.laborBudget)} labor
+              {hasMaterialsSplit && <span className="ml-2 text-violet-600">· {fmt(li.materialsBudget)} materials</span>}
               {li.approvedChangeOrderTotal > 0 && <span className="ml-2 text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
               <span className="ml-2">· {fmt(li.totalAuthorized)} authorized</span>
               <span className={`ml-2 ${li.remaining < 0 ? "text-red-600" : ""}`}>· {fmt(li.remaining)} remaining</span>
@@ -155,6 +231,7 @@ function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: 
 function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
   const [open, setOpen] = useState(false);
   const isOverBudget = li.remaining < 0;
+  const hasMaterialsSplit = li.materialsBudget > 0;
 
   return (
     <>
@@ -194,7 +271,8 @@ function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
           <div className="text-xs text-slate-400 space-y-1">
             <ProgressBar pct={li.percentDrawn} />
             <div className="hidden sm:block text-slate-400">
-              {fmt(li.totalBudgeted)} original
+              {fmt(li.laborBudget)} labor
+              {hasMaterialsSplit && <span className="ml-2 text-violet-600">· {fmt(li.materialsBudget)} materials</span>}
               {li.approvedChangeOrderTotal > 0 && <span className="ml-2 text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
               <span className="ml-2">· {fmt(li.totalAuthorized)} authorized</span>
               <span className={`ml-2 ${li.remaining < 0 ? "text-red-600" : ""}`}>· {fmt(li.remaining)} remaining</span>
@@ -234,6 +312,7 @@ function JobCard({ job }: { job: BudgetJob }) {
   const { jobTotals } = job;
   const borderColor = getJobHeaderColor(jobTotals);
   const totalCount = countAll(job.lineItems);
+  const hasMaterials = jobTotals.totalMaterialsBudget > 0 || jobTotals.totalMaterialsSpent > 0;
 
   return (
     <Card className={`border-slate-200 shadow-sm overflow-hidden ${borderColor}`}>
@@ -259,15 +338,46 @@ function JobCard({ job }: { job: BudgetJob }) {
                 <span className="ml-2 text-emerald-600">+{fmt(jobTotals.approvedChangeOrderTotal)} in COs</span>
               )}
             </div>
+            {hasMaterials && (
+              <div className="mt-2">
+                <MaterialsBar spent={jobTotals.totalMaterialsSpent} budget={jobTotals.totalMaterialsBudget} />
+                <div className="mt-1 text-xs text-slate-400">
+                  <Package className="w-3 h-3 inline mr-1 text-violet-500" />
+                  {fmt(jobTotals.totalMaterialsSpent)} of {fmt(jobTotals.totalMaterialsBudget)} materials spent
+                  <span className={`ml-2 font-medium ${jobTotals.materialsRemaining < 0 ? "text-red-600" : "text-violet-600"}`}>
+                    · {fmt(jobTotals.materialsRemaining)} remaining
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
           <div className="flex-shrink-0 flex flex-col items-end gap-1 ml-4">
-            <span className={`text-lg font-display font-bold ${jobTotals.remaining < 0 ? "text-red-600" : "text-slate-900"}`}>
-              {fmt(jobTotals.remaining)}
-            </span>
-            <span className="text-xs text-slate-400">remaining</span>
+            {hasMaterials ? (
+              <>
+                <span className={`text-lg font-display font-bold ${jobTotals.trueRemaining < 0 ? "text-red-600" : "text-slate-900"}`}>
+                  {fmt(jobTotals.trueRemaining)}
+                </span>
+                <span className="text-xs text-slate-400">true remaining</span>
+                <span className="text-xs text-slate-300 line-through">{fmt(jobTotals.remaining)} labor</span>
+              </>
+            ) : (
+              <>
+                <span className={`text-lg font-display font-bold ${jobTotals.remaining < 0 ? "text-red-600" : "text-slate-900"}`}>
+                  {fmt(jobTotals.remaining)}
+                </span>
+                <span className="text-xs text-slate-400">remaining</span>
+              </>
+            )}
             <span className="text-xs text-slate-400 mt-1">
               {totalCount} line item{totalCount !== 1 ? "s" : ""}
             </span>
+            <Link
+              href={`/jobs/${job.id}`}
+              onClick={e => e.stopPropagation()}
+              className="text-xs text-primary hover:underline mt-1"
+            >
+              View job
+            </Link>
             {expanded ? (
               <ChevronUp className="w-4 h-4 text-slate-400 mt-1" />
             ) : (
@@ -328,17 +438,18 @@ export default function BudgetTracker() {
           </div>
         ) : (
           <div className="space-y-4">
-              {data.jobs.map((job, i) => (
-                <motion.div
-                  key={job.id}
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, delay: i * 0.06 }}
-                >
-                  <JobCard job={job} />
-                </motion.div>
-              ))}
-            </div>
+            <PortfolioSummary totals={data.portfolioTotals} />
+            {data.jobs.map((job, i) => (
+              <motion.div
+                key={job.id}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: i * 0.06 }}
+              >
+                <JobCard job={job} />
+              </motion.div>
+            ))}
+          </div>
         )}
       </main>
     </div>

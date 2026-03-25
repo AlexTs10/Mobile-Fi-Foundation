@@ -16,6 +16,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, inArray, sql, and } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
+import materialsSpendingRouter from "./materials-spending.js";
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -453,6 +454,9 @@ router.get("/:id/sow", authenticateToken, requireRole("pm", "ops", "owner"), asy
   res.json(result.filter((p) => p.children.length > 0));
 });
 
+// Materials spending sub-router — must be before /:id
+router.use("/:id/materials-spending", materialsSpendingRouter);
+
 // GET /api/jobs/public — no auth, all jobs for PM approval matching and guest link creation
 router.get("/public", async (_req, res) => {
   const jobs = await db
@@ -574,6 +578,8 @@ router.post(
       placeholderName,
       parentLineItemId,
       postSowReason,
+      laborBudget,
+      materialsBudget,
     } = req.body;
 
     const isCategory = !parentLineItemId;
@@ -670,7 +676,13 @@ router.post(
 
     const qty = parseFloat(quantity);
     const ppu = parseFloat(pricePerUnit);
-    const total = (qty * ppu).toFixed(2);
+    // If labor/materials split provided, use sum; otherwise qty * ppu
+    const hasLaborMaterialsSplit = laborBudget != null || materialsBudget != null;
+    const laborVal = hasLaborMaterialsSplit ? parseFloat(laborBudget ?? "0") : null;
+    const materialsVal = hasLaborMaterialsSplit ? parseFloat(materialsBudget ?? "0") : null;
+    const total = hasLaborMaterialsSplit
+      ? ((laborVal ?? 0) + (materialsVal ?? 0)).toFixed(2)
+      : (qty * ppu).toFixed(2);
 
     const [lineItem] = await db
       .insert(lineItemsTable)
@@ -684,6 +696,8 @@ router.post(
         unit,
         pricePerUnit: ppu.toString(),
         totalBudgeted: total,
+        laborBudget: laborVal != null ? laborVal.toString() : null,
+        materialsBudget: materialsVal != null ? materialsVal.toString() : null,
         assignedToUserId: assignedToUserId ? parseInt(assignedToUserId) : null,
         placeholderName: placeholderName || null,
         postSowAddition: isPostSow,
@@ -976,7 +990,12 @@ router.post(
       const realParentId = child.parentId !== null ? parentIdMap.get(child.parentId) : null;
       const qty = child.quantity ?? "1";
       const ppu = child.pricePerUnit ?? "0";
-      const total = (parseFloat(qty) * parseFloat(ppu)).toFixed(2);
+      const hasLaborMaterialsSplit = child.laborBudget != null || child.materialsBudget != null;
+      const laborVal = hasLaborMaterialsSplit ? parseFloat(child.laborBudget ?? "0") : null;
+      const materialsVal = hasLaborMaterialsSplit ? parseFloat(child.materialsBudget ?? "0") : null;
+      const total = hasLaborMaterialsSplit
+        ? ((laborVal ?? 0) + (materialsVal ?? 0)).toFixed(2)
+        : (parseFloat(qty) * parseFloat(ppu)).toFixed(2);
 
       await db.insert(lineItemsTable).values({
         jobId,
@@ -988,6 +1007,8 @@ router.post(
         unit: child.unit ?? "lot",
         pricePerUnit: ppu,
         totalBudgeted: total,
+        laborBudget: laborVal != null ? laborVal.toString() : null,
+        materialsBudget: materialsVal != null ? materialsVal.toString() : null,
         assignedToUserId: null,
         placeholderName: "TBD",
         wasMissingFromSow: isPostSow,
