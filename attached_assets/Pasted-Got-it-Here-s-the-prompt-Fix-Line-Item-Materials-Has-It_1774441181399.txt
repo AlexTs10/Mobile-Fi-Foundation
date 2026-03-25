@@ -1,0 +1,119 @@
+Got it. Here's the prompt:
+
+Fix — Line Item Materials Has Its Own Quantity, Unit, and Cost Per Unit
+The current implementation is incorrectly copying labor values into the materials fields. Fix this so materials has its own independent quantity, unit, and cost per unit that calculates separately and adds to the labor total.
+
+DATA STRUCTURE PER LINE ITEM
+Each child line item has two independent calculation rows:
+Labor:
+
+labor_quantity
+labor_unit
+labor_cost_per_unit
+labor_total = labor_quantity × labor_cost_per_unit
+
+Materials:
+
+materials_quantity
+materials_unit
+materials_cost_per_unit
+materials_total = materials_quantity × materials_cost_per_unit
+
+Line item total:
+
+total_budgeted = labor_total + materials_total
+
+All six fields are independent. Materials quantity and unit have nothing to do with labor quantity and unit.
+
+DATABASE UPDATES
+Update line_items table — replace existing labor/materials fields with:
+
+labor_quantity (numeric, nullable)
+labor_unit (text, nullable)
+labor_cost_per_unit (numeric, nullable)
+labor_total (numeric, computed or stored)
+materials_quantity (numeric, nullable)
+materials_unit (text, nullable)
+materials_cost_per_unit (numeric, nullable)
+materials_total (numeric, computed or stored)
+total_budgeted = labor_total + materials_total
+
+Remove any existing fields that were incorrectly copying values between labor and materials.
+
+BACKEND UPDATES
+Update POST /api/jobs/:id/line-items and PATCH /api/line-items/:id:
+
+Accept all six fields independently
+Compute labor_total = labor_quantity × labor_cost_per_unit
+Compute materials_total = materials_quantity × materials_cost_per_unit
+Compute total_budgeted = labor_total + materials_total
+If materials fields are all null or zero: materials_total = 0, total_budgeted = labor_total only
+Never copy labor values to materials fields or vice versa
+
+Update GET /api/jobs/:id/line-items:
+
+Return all six fields plus labor_total, materials_total, total_budgeted
+
+Update template line items to store same six fields independently.
+
+FRONTEND UPDATES
+Desktop SOW table — PM, ops, owner view
+Each child line item row expands to show two sub-rows:
+Labor row:
+
+Label: "Labor"
+Quantity — editable inline
+Unit — editable inline
+Cost per unit — editable inline
+Labor total — auto-calculated, read only
+
+Materials row:
+
+Label: "Materials"
+Quantity — editable inline (independent from labor)
+Unit — editable inline (independent from labor)
+Cost per unit — editable inline
+Materials total — auto-calculated, read only
+
+Line item total shown at the right of the parent row: labor_total + materials_total
+If materials fields are all empty: materials row still shows but fields are blank — does not copy from labor
+Mobile bottom sheet — PM, ops, owner
+Two clearly separated sections within the sheet:
+Labor section:
+
+Section label: "Labor"
+Quantity field
+Unit field
+Cost per unit field
+Labor total auto-displays below: "Labor total: $X,XXX"
+
+Materials section:
+
+Section label: "Materials"
+Quantity field — independent, starts blank
+Unit field — independent, starts blank
+Cost per unit field
+Materials total auto-displays below: "Materials total: $X,XXX"
+
+Line item total at bottom of sheet:
+
+"Line item total: $X,XXX" = labor total + materials total, updates in real time
+
+Template editor
+Same two-section layout as mobile bottom sheet for each line item in the template editor.
+Contractor screens — no changes
+Contractors still only see and request against labor_total. No materials fields visible to contractors. Total authorized for contractor purposes = labor_total + approved_change_orders.
+
+VERIFICATION
+
+Judson opens a line item for Electrical
+Labor section: quantity 1, unit "lot", cost per unit $4,000 — labor total shows $4,000
+Materials section: quantity 150, unit "ft", cost per unit $2.50 — materials total shows $375
+Line item total shows $4,375
+Changing materials quantity to 200 updates materials total to $500 and line item total to $4,500
+Labor fields unchanged when materials fields are edited
+Materials fields unchanged when labor fields are edited
+Contractor logs in — sees $4,000 available to request, not $4,375
+Budget tracker shows labor and materials split correctly
+Template with labor and materials fields loads onto a job with correct independent values
+

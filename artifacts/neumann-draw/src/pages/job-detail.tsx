@@ -57,8 +57,10 @@ interface LineItemWithChildren {
   unit: string;
   pricePerUnit: string;
   totalBudgeted: string;
-  laborBudget: string | null;
-  materialsBudget: string | null;
+  materialsQuantity: string | null;
+  materialsUnit: string | null;
+  materialsCostPerUnit: string | null;
+  materialsTotal: string | null;
   assignedToUserId: number | null;
   assignedToUserName: string | null;
   placeholderName: string | null;
@@ -76,8 +78,6 @@ interface NewChildRow {
   quantity: string;
   unit: string;
   pricePerUnit: string;
-  laborBudget?: string;
-  materialsBudget?: string;
 }
 
 const formatMoney = (amount: string | number) =>
@@ -300,8 +300,6 @@ export default function JobDetail() {
       pricePerUnit: data.pricePerUnit || "0",
       parentLineItemId: data.parentLineItemId ?? undefined,
       placeholderName: "TBD",
-      ...(data.laborBudget !== undefined ? { laborBudget: data.laborBudget } : {}),
-      ...(data.materialsBudget !== undefined ? { materialsBudget: data.materialsBudget } : {}),
       ...(data.postSowReason ? { postSowReason: data.postSowReason } : {}),
     });
     invalidateJob();
@@ -547,9 +545,7 @@ export default function JobDetail() {
             />
           </div>
         </td>
-        <td className="px-4 py-2 align-top hidden lg:table-cell" />
-        <td className="px-4 py-2 align-top hidden lg:table-cell" />
-        <td className="px-6 py-2 align-top text-right font-semibold text-slate-700 text-sm">
+        <td className="px-4 py-2 align-top text-right font-semibold text-slate-700 text-sm">
           {total > 0 ? formatMoney(total) : "—"}
         </td>
         <td className="px-4 py-2 align-top">
@@ -567,117 +563,144 @@ export default function JobDetail() {
   function InlineLeafRow({ item, isChild = false }: { item: LineItemWithChildren; isChild?: boolean }) {
     const [draftQty, setDraftQty] = useState<string | null>(null);
     const [draftPpu, setDraftPpu] = useState<string | null>(null);
-    const liveTotal = ((parseFloat(draftQty ?? item.quantity) || 0) * (parseFloat(draftPpu ?? item.pricePerUnit) || 0));
+    const [draftMatQty, setDraftMatQty] = useState<string | null>(null);
+    const [draftMatCpu, setDraftMatCpu] = useState<string | null>(null);
+
+    const liveLabor = ((parseFloat(draftQty ?? item.quantity) || 0) * (parseFloat(draftPpu ?? item.pricePerUnit) || 0));
+    const liveMat = ((parseFloat(draftMatQty ?? item.materialsQuantity ?? "0") || 0) * (parseFloat(draftMatCpu ?? item.materialsCostPerUnit ?? "0") || 0));
+    const liveTotal = liveLabor + liveMat;
     const displayTotal = liveTotal > 0 ? liveTotal : Number(item.totalBudgeted);
+
     const flash = flashRows[String(item.id)];
     const isSelected = selectedIds.has(item.id);
+    const hasMaterials = !!(item.materialsQuantity || item.materialsCostPerUnit || item.materialsTotal);
+    const showMatRow = canEdit || hasMaterials;
+
+    const rowBase = `transition-colors duration-700 group ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : isSelected ? "bg-primary/5" : "hover:bg-slate-50/60"}`;
 
     return (
-      <tr
-        className={`transition-colors duration-700 group ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : isSelected ? "bg-primary/5" : "hover:bg-slate-50/60"}`}
-        onClick={() => bulkMode && toggleItem(item.id)}
-      >
-        {bulkMode && (
-          <td className="pl-4 py-3 align-top w-8">
-            <input type="checkbox" checked={isSelected} readOnly onClick={e => e.stopPropagation()}
-              className="w-4 h-4 accent-primary cursor-pointer" />
-          </td>
-        )}
-        <td className={`py-3 align-top ${isChild ? "pl-10 pr-4" : bulkMode ? "pr-4" : "px-6"}`}>
-          {isChild && <span className="inline-block w-3 h-3 mr-2 border-l-2 border-b-2 border-slate-300 rounded-bl" />}
-          <div className="flex items-center gap-2 flex-wrap mb-0.5">
-            <InlineCell value={item.trade} placeholder="Trade name"
-              onSave={v => saveField(item.id, "trade", v)}
-              className="font-semibold text-slate-900" />
-            {item.wasMissingFromSow && (
-              <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-medium">
-                <AlertTriangle className="w-3 h-3" /> Missing from SOW
-              </span>
-            )}
-          </div>
-          <InlineCell value={item.description} placeholder="Add description…"
-            onSave={v => saveField(item.id, "description", v)}
-            className="text-slate-500 text-sm" />
-        </td>
-        <td className="px-4 py-3 align-top hidden sm:table-cell">
-          <div className="flex items-center gap-1 flex-wrap">
-            <InlineCell value={item.quantity} type="number" placeholder="qty"
-              onSave={v => {
-                if (isPostSow && canEdit) {
-                  setPmEditDialog({ itemId: item.id, field: "quantity", newValue: v });
-                  setPmEditReason("");
-                } else {
-                  saveField(item.id, "quantity", v);
-                }
-              }}
-              onDraftChange={v => setDraftQty(v)}
-              className="w-14 text-slate-700" />
-            <InlineCell value={item.unit} placeholder="unit"
-              onSave={v => saveField(item.id, "unit", v)}
-              className="w-12 text-slate-600 text-xs" />
-            <span className="text-slate-300 text-xs">×</span>
-            <InlineCell value={item.pricePerUnit} type="number" placeholder="price"
-              onSave={v => {
-                if (isPostSow && canEdit) {
-                  setPmEditDialog({ itemId: item.id, field: "pricePerUnit", newValue: v });
-                  setPmEditReason("");
-                } else {
-                  saveField(item.id, "pricePerUnit", v);
-                }
-              }}
-              onDraftChange={v => setDraftPpu(v)}
-              className="w-20 text-slate-700" />
-          </div>
-        </td>
-        {/* Labor Budget */}
-        <td className="px-4 py-3 align-top text-right hidden lg:table-cell">
-          <InlineCell
-            value={item.laborBudget ?? item.totalBudgeted}
-            type="number"
-            placeholder="—"
-            onSave={v => saveField(item.id, "laborBudget", v)}
-            className={`text-right w-24 ${!item.laborBudget ? "text-slate-400 italic text-xs" : "text-slate-800"}`}
-          />
-          {!item.laborBudget && <div className="text-[10px] text-slate-300 italic">no split</div>}
-        </td>
-        {/* Materials Budget */}
-        <td className="px-4 py-3 align-top text-right hidden lg:table-cell">
-          <InlineCell
-            value={item.materialsBudget ?? ""}
-            type="number"
-            placeholder="—"
-            onSave={v => saveField(item.id, "materialsBudget", v)}
-            className="text-right w-24 text-violet-700"
-          />
-        </td>
-        <td className="px-4 py-3 align-top text-right">
-          {(() => {
-            const b = budgetByItemId[item.id];
-            if (b && b.approvedChangeOrderTotal !== 0) {
-              return (
-                <div className="flex flex-col items-end gap-0.5">
-                  <span className="font-semibold text-slate-900">{formatMoney(b.totalAuthorized)}</span>
-                  <span className="text-xs text-slate-400">
-                    <span className="mr-1">Original:</span>
-                    <span className="line-through">{formatMoney(b.totalBudgeted)}</span>
-                  </span>
-                  <span className="inline-flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.approvedChangeOrderTotal)} CO</span>
-                </div>
-              );
-            }
-            return <span className="font-semibold text-slate-900">{formatMoney(displayTotal)}</span>;
-          })()}
-        </td>
-        <td className="px-4 py-3 align-top">
-          {bulkMode ? (
-            <span className={`text-xs ${isSelected ? "text-primary font-medium" : "text-slate-400"}`}>
-              {isSelected ? "Selected" : "Click to select"}
-            </span>
-          ) : (
-            <InlineAssignee item={item} />
+      <>
+        {/* Row 1: Labor */}
+        <tr className={rowBase} onClick={() => bulkMode && toggleItem(item.id)}>
+          {bulkMode && (
+            <td className="pl-4 py-3 align-top w-8">
+              <input type="checkbox" checked={isSelected} readOnly onClick={e => e.stopPropagation()}
+                className="w-4 h-4 accent-primary cursor-pointer" />
+            </td>
           )}
-        </td>
-      </tr>
+          <td className={`py-3 align-top ${isChild ? "pl-10 pr-4" : bulkMode ? "pr-4" : "px-6"}`}>
+            {isChild && <span className="inline-block w-3 h-3 mr-2 border-l-2 border-b-2 border-slate-300 rounded-bl" />}
+            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+              <InlineCell value={item.trade} placeholder="Trade name"
+                onSave={v => saveField(item.id, "trade", v)}
+                className="font-semibold text-slate-900" />
+              {item.wasMissingFromSow && (
+                <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-medium">
+                  <AlertTriangle className="w-3 h-3" /> Missing from SOW
+                </span>
+              )}
+            </div>
+            <InlineCell value={item.description} placeholder="Add description…"
+              onSave={v => saveField(item.id, "description", v)}
+              className="text-slate-500 text-sm" />
+          </td>
+          <td className="px-4 py-3 align-top hidden sm:table-cell">
+            <div className="text-[10px] text-slate-400 font-medium uppercase tracking-wide mb-1">Labor</div>
+            <div className="flex items-center gap-1 flex-wrap">
+              <InlineCell value={item.quantity} type="number" placeholder="qty"
+                onSave={v => {
+                  if (isPostSow && canEdit) {
+                    setPmEditDialog({ itemId: item.id, field: "quantity", newValue: v });
+                    setPmEditReason("");
+                  } else {
+                    saveField(item.id, "quantity", v);
+                  }
+                }}
+                onDraftChange={v => setDraftQty(v)}
+                className="w-14 text-slate-700" />
+              <InlineCell value={item.unit} placeholder="unit"
+                onSave={v => saveField(item.id, "unit", v)}
+                className="w-12 text-slate-600 text-xs" />
+              <span className="text-slate-300 text-xs">×</span>
+              <InlineCell value={item.pricePerUnit} type="number" placeholder="price"
+                onSave={v => {
+                  if (isPostSow && canEdit) {
+                    setPmEditDialog({ itemId: item.id, field: "pricePerUnit", newValue: v });
+                    setPmEditReason("");
+                  } else {
+                    saveField(item.id, "pricePerUnit", v);
+                  }
+                }}
+                onDraftChange={v => setDraftPpu(v)}
+                className="w-20 text-slate-700" />
+            </div>
+          </td>
+          <td className="px-4 py-3 align-top text-right">
+            {(() => {
+              const b = budgetByItemId[item.id];
+              if (b && b.approvedChangeOrderTotal !== 0) {
+                return (
+                  <div className="flex flex-col items-end gap-0.5">
+                    <span className="font-semibold text-slate-900">{formatMoney(b.totalAuthorized)}</span>
+                    <span className="text-xs text-slate-400">
+                      <span className="mr-1">Original:</span>
+                      <span className="line-through">{formatMoney(b.totalBudgeted)}</span>
+                    </span>
+                    <span className="inline-flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.approvedChangeOrderTotal)} CO</span>
+                  </div>
+                );
+              }
+              return <span className="font-semibold text-slate-900">{formatMoney(displayTotal)}</span>;
+            })()}
+          </td>
+          <td className="px-4 py-3 align-top">
+            {bulkMode ? (
+              <span className={`text-xs ${isSelected ? "text-primary font-medium" : "text-slate-400"}`}>
+                {isSelected ? "Selected" : "Click to select"}
+              </span>
+            ) : (
+              <InlineAssignee item={item} />
+            )}
+          </td>
+        </tr>
+
+        {/* Row 2: Materials (only for privileged / when there are material values) */}
+        {showMatRow && !bulkMode && (
+          <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-violet-50/30"} border-t border-violet-100/60`}>
+            <td className={`py-2 align-top ${isChild ? "pl-10 pr-4" : "px-6"}`}>
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-600 uppercase tracking-wide">
+                <Package className="w-3 h-3" /> Materials
+              </span>
+            </td>
+            <td className="px-4 py-2 align-top hidden sm:table-cell">
+              <div className="flex items-center gap-1 flex-wrap">
+                <InlineCell value={item.materialsQuantity ?? ""} type="number" placeholder="qty"
+                  onSave={v => saveField(item.id, "materialsQuantity", v)}
+                  onDraftChange={v => setDraftMatQty(v)}
+                  className="w-14 text-violet-700" />
+                <InlineCell value={item.materialsUnit ?? ""} placeholder="unit"
+                  onSave={v => saveField(item.id, "materialsUnit", v)}
+                  className="w-12 text-violet-600 text-xs" />
+                <span className="text-slate-300 text-xs">×</span>
+                <InlineCell value={item.materialsCostPerUnit ?? ""} type="number" placeholder="$/unit"
+                  onSave={v => saveField(item.id, "materialsCostPerUnit", v)}
+                  onDraftChange={v => setDraftMatCpu(v)}
+                  className="w-20 text-violet-700" />
+              </div>
+            </td>
+            <td className="px-4 py-2 align-top text-right">
+              {hasMaterials || liveMat > 0 ? (
+                <span className="text-sm font-semibold text-violet-700">
+                  {formatMoney(liveMat > 0 ? liveMat : parseFloat(item.materialsTotal ?? "0"))}
+                </span>
+              ) : (
+                <span className="text-xs text-slate-300 italic">—</span>
+              )}
+            </td>
+            <td className="px-4 py-2 align-top" />
+          </tr>
+        )}
+      </>
     );
   }
 
@@ -771,16 +794,6 @@ export default function JobDetail() {
             </div>
           </td>
           <td className="px-4 py-3 align-middle hidden sm:table-cell text-slate-400 text-sm italic">— sub-items</td>
-          <td className="px-4 py-3 align-middle text-right hidden lg:table-cell text-slate-600 text-sm">
-            {item.children.length > 0
-              ? formatMoney(item.children.reduce((s, c) => s + parseFloat(c.laborBudget ?? c.totalBudgeted), 0))
-              : "—"}
-          </td>
-          <td className="px-4 py-3 align-middle text-right hidden lg:table-cell text-violet-600 text-sm">
-            {item.children.some(c => c.materialsBudget)
-              ? formatMoney(item.children.reduce((s, c) => s + parseFloat(c.materialsBudget ?? "0"), 0))
-              : <span className="text-slate-300">—</span>}
-          </td>
           <td className="px-4 py-3 align-middle text-right font-semibold text-slate-700">{formatMoney(childTotal)}</td>
           <td className="px-4 py-3 align-middle">
             {!bulkMode && canEdit && (
@@ -820,7 +833,7 @@ export default function JobDetail() {
 
     return (
       <tr className="bg-primary/5 border-l-2 border-primary/40">
-        <td className="px-6 py-3" colSpan={6}>
+        <td className="px-6 py-3" colSpan={4}>
           <div className="flex items-center gap-3">
             <GitBranch className="w-4 h-4 text-primary/60 flex-shrink-0" />
             <input
@@ -845,9 +858,9 @@ export default function JobDetail() {
     const [quantity, setQuantity] = useState(item.quantity);
     const [unit, setUnit] = useState(item.unit);
     const [pricePerUnit, setPricePerUnit] = useState(item.pricePerUnit);
-    const [laborBudget, setLaborBudget] = useState(item.laborBudget ?? item.totalBudgeted);
-    const [materialsBudget, setMaterialsBudget] = useState(item.materialsBudget ?? "");
-    const [useSplit, setUseSplit] = useState(!!(item.laborBudget || item.materialsBudget));
+    const [matQty, setMatQty] = useState(item.materialsQuantity ?? "");
+    const [matUnit, setMatUnit] = useState(item.materialsUnit ?? "");
+    const [matCpu, setMatCpu] = useState(item.materialsCostPerUnit ?? "");
     const [contractorVal, setContractorVal] = useState<string>(
       item.assignedToUserId ? String(item.assignedToUserId) : item.placeholderName ? "__placeholder__" : ""
     );
@@ -860,9 +873,9 @@ export default function JobDetail() {
     const ppuChanged = pricePerUnit !== item.pricePerUnit;
     const needsReason = isPostSow && canEdit && (qtyChanged || ppuChanged);
     const reasonLen = localReason.trim().length;
-    const splitTotal = (parseFloat(laborBudget) || 0) + (parseFloat(materialsBudget) || 0);
-    const qtyTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
-    const total = useSplit ? splitTotal : qtyTotal;
+    const laborTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
+    const matsTotal = (parseFloat(matQty) || 0) * (parseFloat(matCpu) || 0);
+    const total = laborTotal + matsTotal;
 
     const handleSave = async () => {
       setSavingLocal(true);
@@ -885,16 +898,18 @@ export default function JobDetail() {
             await saveField(item.id, "pricePerUnit", pricePerUnit);
           }
         }
-        if (isPrivileged && !isContractor && useSplit) {
-          const lb = laborBudget || "0";
-          const mb = materialsBudget || "0";
-          if (lb !== item.laborBudget || mb !== item.materialsBudget) {
-            await saveField(item.id, "laborBudget", lb);
-            await saveField(item.id, "materialsBudget", mb);
+        if (isPrivileged && !isContractor) {
+          const matQtyChanged = matQty !== (item.materialsQuantity ?? "");
+          const matUnitChanged = matUnit !== (item.materialsUnit ?? "");
+          const matCpuChanged = matCpu !== (item.materialsCostPerUnit ?? "");
+          if (matQtyChanged || matUnitChanged || matCpuChanged) {
+            await apiPatch(`/api/line-items/${item.id}`, {
+              materialsQuantity: matQty || null,
+              materialsUnit: matUnit || null,
+              materialsCostPerUnit: matCpu || null,
+            });
+            invalidateJob();
           }
-        } else if (isPrivileged && !isContractor && !useSplit && (item.laborBudget || item.materialsBudget)) {
-          await saveField(item.id, "laborBudget", null);
-          await saveField(item.id, "materialsBudget", null);
         }
         if (contractorVal === "__clear__") {
           await saveAssignment(item.id, { assignedToUserId: null, placeholderName: null });
@@ -954,70 +969,77 @@ export default function JobDetail() {
             <Label className="text-sm font-medium text-slate-700">Description</Label>
             <Input value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Line item description" />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div>
-              <Label className="text-xs font-medium text-slate-600">Quantity</Label>
-              <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
-              {isPostSow && canEdit && qtyChanged && (
-                <p className="text-xs text-amber-600 mt-1 leading-tight">Will create change order</p>
-              )}
+
+          {/* Labor section */}
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+              <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Labor</span>
             </div>
-            <div>
-              <Label className="text-xs font-medium text-slate-600">Unit</Label>
-              <Input value={unit} onChange={e => setUnit(e.target.value)} className="mt-1 h-11 text-sm" placeholder="sqft" />
-            </div>
-            <div>
-              <Label className="text-xs font-medium text-slate-600">$/Unit</Label>
-              <div className="relative mt-1">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
+            <div className="px-4 py-3 grid grid-cols-3 gap-2">
+              <div>
+                <Label className="text-xs font-medium text-slate-600">Qty</Label>
+                <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
+                {isPostSow && canEdit && qtyChanged && (
+                  <p className="text-xs text-amber-600 mt-1 leading-tight">Creates CO</p>
+                )}
               </div>
-              {isPostSow && canEdit && ppuChanged && (
-                <p className="text-xs text-amber-600 mt-1 leading-tight">Will create change order</p>
-              )}
+              <div>
+                <Label className="text-xs font-medium text-slate-600">Unit</Label>
+                <Input value={unit} onChange={e => setUnit(e.target.value)} className="mt-1 h-11 text-sm" placeholder="sqft" />
+              </div>
+              <div>
+                <Label className="text-xs font-medium text-slate-600">$/Unit</Label>
+                <div className="relative mt-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                  <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
+                </div>
+                {isPostSow && canEdit && ppuChanged && (
+                  <p className="text-xs text-amber-600 mt-1 leading-tight">Creates CO</p>
+                )}
+              </div>
+            </div>
+            <div className="px-4 pb-3 flex justify-between items-center">
+              <span className="text-xs text-slate-500">Labor total</span>
+              <span className="font-semibold text-slate-900">{formatMoney(laborTotal)}</span>
             </div>
           </div>
+
+          {/* Materials section — privileged non-contractor only */}
           {isPrivileged && !isContractor && (
             <div className="border border-violet-200 rounded-xl overflow-hidden">
-              <button
-                type="button"
-                className="w-full flex items-center justify-between px-4 py-3 bg-violet-50 hover:bg-violet-100 transition-colors"
-                onClick={() => setUseSplit(v => !v)}
-              >
-                <span className="flex items-center gap-2 text-sm font-medium text-violet-800">
-                  <Package className="w-4 h-4 text-violet-600" />
-                  Labor / Materials Split
-                </span>
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${useSplit ? "bg-violet-600 text-white" : "bg-slate-200 text-slate-500"}`}>
-                  {useSplit ? "ON" : "OFF"}
-                </span>
-              </button>
-              {useSplit && (
-                <div className="px-4 py-3 bg-white space-y-3">
-                  <div>
-                    <Label className="text-xs font-medium text-slate-600">Labor Budget</Label>
-                    <div className="relative mt-1">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                      <Input type="number" value={laborBudget} onChange={e => setLaborBudget(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">Contractor draw authorization</p>
-                  </div>
-                  <div>
-                    <Label className="text-xs font-medium text-violet-700">Materials Budget</Label>
-                    <div className="relative mt-1">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                      <Input type="number" value={materialsBudget} onChange={e => setMaterialsBudget(e.target.value)} className="pl-6 h-11 text-sm border-violet-200 focus:ring-violet-200" placeholder="0.00" />
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">Tracked separately via Materials Spending</p>
+              <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex items-center gap-2">
+                <Package className="w-3.5 h-3.5 text-violet-600" />
+                <span className="text-xs font-semibold text-violet-700 uppercase tracking-wide">Materials</span>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-3 gap-2">
+                <div>
+                  <Label className="text-xs font-medium text-violet-700">Qty</Label>
+                  <Input type="number" value={matQty} onChange={e => setMatQty(e.target.value)} className="mt-1 h-11 text-sm border-violet-200" placeholder="0" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium text-violet-700">Unit</Label>
+                  <Input value={matUnit} onChange={e => setMatUnit(e.target.value)} className="mt-1 h-11 text-sm border-violet-200" placeholder="each" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium text-violet-700">$/Unit</Label>
+                  <div className="relative mt-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-violet-400 text-sm pointer-events-none">$</span>
+                    <Input type="number" value={matCpu} onChange={e => setMatCpu(e.target.value)} className="pl-6 h-11 text-sm border-violet-200" placeholder="0.00" />
                   </div>
                 </div>
-              )}
+              </div>
+              <div className="px-4 pb-3 flex justify-between items-center">
+                <span className="text-xs text-slate-500">Materials total</span>
+                <span className="font-semibold text-violet-700">{formatMoney(matsTotal)}</span>
+              </div>
             </div>
           )}
+
           <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex justify-between items-center">
-            <span className="text-sm font-medium text-slate-600">Total</span>
+            <span className="text-sm font-medium text-slate-600">Total Budget</span>
             <span className="text-xl font-bold text-slate-900">{formatMoney(total)}</span>
           </div>
+
           {needsReason && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
               <div className="flex items-start gap-2">
@@ -1063,22 +1085,22 @@ export default function JobDetail() {
     const [quantity, setQuantity] = useState("");
     const [unit, setUnit] = useState("lot");
     const [pricePerUnit, setPricePerUnit] = useState("");
-    const [laborBudget, setLaborBudget] = useState("");
-    const [materialsBudget, setMaterialsBudget] = useState("");
-    const [useSplit, setUseSplit] = useState(false);
+    const [matQty, setMatQty] = useState("");
+    const [matUnit, setMatUnit] = useState("");
+    const [matCpu, setMatCpu] = useState("");
     const [contractorVal, setContractorVal] = useState("");
     const [placeholderInput, setPlaceholderInput] = useState("");
     const [localReason, setLocalReason] = useState("");
     const [saving, setSavingLocal] = useState(false);
 
-    const splitTotal = (parseFloat(laborBudget) || 0) + (parseFloat(materialsBudget) || 0);
-    const qtyTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
-    const total = useSplit ? splitTotal : qtyTotal;
+    const laborTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
+    const matsTotal = (parseFloat(matQty) || 0) * (parseFloat(matCpu) || 0);
+    const total = laborTotal + matsTotal;
     const reasonLen = localReason.trim().length;
     const canSave = !isPostSow || reasonLen >= 20;
 
     const handleAdd = async () => {
-      const hasData = description.trim() || quantity || pricePerUnit || laborBudget;
+      const hasData = description.trim() || quantity || pricePerUnit;
       if (!hasData) { setMobileSheet(null); return; }
       setSavingLocal(true);
       try {
@@ -1089,12 +1111,22 @@ export default function JobDetail() {
           quantity: quantity || "1",
           unit,
           pricePerUnit: pricePerUnit || "0",
-          ...(isPrivileged && !isContractor && useSplit ? {
-            laborBudget: laborBudget || "0",
-            materialsBudget: materialsBudget || "0",
-          } : {}),
           ...(isPostSow && canEdit ? { postSowReason: localReason.trim() } : {}),
         });
+        // If materials were provided, patch them in
+        if (isPrivileged && !isContractor && (matQty || matCpu)) {
+          const items = (job?.lineItems as LineItemWithChildren[]) || [];
+          const allLeaf = items.flatMap(i => i.children?.length > 0 ? i.children : [i]);
+          const justCreated = allLeaf.slice(-1)[0];
+          if (justCreated) {
+            await apiPatch(`/api/line-items/${justCreated.id}`, {
+              materialsQuantity: matQty || null,
+              materialsUnit: matUnit || null,
+              materialsCostPerUnit: matCpu || null,
+            });
+            invalidateJob();
+          }
+        }
         setMobileSheet(null);
         toast({ title: "Line item added" });
       } catch (e: unknown) {
@@ -1145,63 +1177,61 @@ export default function JobDetail() {
             <Label className="text-sm font-medium text-slate-700">Description</Label>
             <Input autoFocus value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Line item description" />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div>
-              <Label className="text-xs font-medium text-slate-600">Quantity</Label>
-              <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
+
+          {/* Labor section */}
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+              <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Labor</span>
             </div>
-            <div>
-              <Label className="text-xs font-medium text-slate-600">Unit</Label>
-              <Input value={unit} onChange={e => setUnit(e.target.value)} className="mt-1 h-11 text-sm" placeholder="sqft" />
-            </div>
-            <div>
-              <Label className="text-xs font-medium text-slate-600">$/Unit</Label>
-              <div className="relative mt-1">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
+            <div className="px-4 py-3 grid grid-cols-3 gap-2">
+              <div>
+                <Label className="text-xs font-medium text-slate-600">Qty</Label>
+                <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
+              </div>
+              <div>
+                <Label className="text-xs font-medium text-slate-600">Unit</Label>
+                <Input value={unit} onChange={e => setUnit(e.target.value)} className="mt-1 h-11 text-sm" placeholder="sqft" />
+              </div>
+              <div>
+                <Label className="text-xs font-medium text-slate-600">$/Unit</Label>
+                <div className="relative mt-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                  <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
+                </div>
               </div>
             </div>
           </div>
+
+          {/* Materials section — privileged non-contractor only */}
           {isPrivileged && !isContractor && (
             <div className="border border-violet-200 rounded-xl overflow-hidden">
-              <button
-                type="button"
-                className="w-full flex items-center justify-between px-4 py-3 bg-violet-50 hover:bg-violet-100 transition-colors"
-                onClick={() => setUseSplit(v => !v)}
-              >
-                <span className="flex items-center gap-2 text-sm font-medium text-violet-800">
-                  <Package className="w-4 h-4 text-violet-600" />
-                  Labor / Materials Split
-                </span>
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${useSplit ? "bg-violet-600 text-white" : "bg-slate-200 text-slate-500"}`}>
-                  {useSplit ? "ON" : "OFF"}
-                </span>
-              </button>
-              {useSplit && (
-                <div className="px-4 py-3 bg-white space-y-3">
-                  <div>
-                    <Label className="text-xs font-medium text-slate-600">Labor Budget</Label>
-                    <div className="relative mt-1">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                      <Input type="number" value={laborBudget} onChange={e => setLaborBudget(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">Contractor draw authorization</p>
-                  </div>
-                  <div>
-                    <Label className="text-xs font-medium text-violet-700">Materials Budget</Label>
-                    <div className="relative mt-1">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                      <Input type="number" value={materialsBudget} onChange={e => setMaterialsBudget(e.target.value)} className="pl-6 h-11 text-sm border-violet-200 focus:ring-violet-200" placeholder="0.00" />
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">Tracked separately via Materials Spending</p>
+              <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex items-center gap-2">
+                <Package className="w-3.5 h-3.5 text-violet-600" />
+                <span className="text-xs font-semibold text-violet-700 uppercase tracking-wide">Materials (optional)</span>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-3 gap-2">
+                <div>
+                  <Label className="text-xs font-medium text-violet-700">Qty</Label>
+                  <Input type="number" value={matQty} onChange={e => setMatQty(e.target.value)} className="mt-1 h-11 text-sm border-violet-200" placeholder="0" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium text-violet-700">Unit</Label>
+                  <Input value={matUnit} onChange={e => setMatUnit(e.target.value)} className="mt-1 h-11 text-sm border-violet-200" placeholder="each" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium text-violet-700">$/Unit</Label>
+                  <div className="relative mt-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-violet-400 text-sm pointer-events-none">$</span>
+                    <Input type="number" value={matCpu} onChange={e => setMatCpu(e.target.value)} className="pl-6 h-11 text-sm border-violet-200" placeholder="0.00" />
                   </div>
                 </div>
-              )}
+              </div>
             </div>
           )}
+
           {total > 0 && (
             <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex justify-between items-center">
-              <span className="text-sm font-medium text-slate-600">Total</span>
+              <span className="text-sm font-medium text-slate-600">Total Budget</span>
               <span className="text-xl font-bold text-slate-900">{formatMoney(total)}</span>
             </div>
           )}
@@ -1574,9 +1604,7 @@ export default function JobDetail() {
                   <tr>
                     {bulkMode && <th className="pl-4 py-3 w-8" />}
                     <th className="px-6 py-3">Trade / Description</th>
-                    <th className="px-4 py-3 hidden sm:table-cell">Qty · Unit · Price</th>
-                    <th className="px-4 py-3 text-right hidden lg:table-cell">Labor</th>
-                    <th className="px-4 py-3 text-right hidden lg:table-cell">Materials</th>
+                    <th className="px-4 py-3 hidden sm:table-cell">Qty · Unit · $/Unit</th>
                     <th className="px-4 py-3 text-right">Total</th>
                     <th className="px-4 py-3">Assignee</th>
                   </tr>
@@ -1611,7 +1639,7 @@ export default function JobDetail() {
         {/* Materials Spending Section — privileged non-contractor only */}
         {isPrivileged && !isContractor && (() => {
           const allLeafItems = lineItems.flatMap(i => i.children?.length > 0 ? i.children : [i]);
-          const totalMatBudget = allLeafItems.reduce((s, i) => s + parseFloat(i.materialsBudget ?? "0"), 0);
+          const totalMatBudget = allLeafItems.reduce((s, i) => s + parseFloat(i.materialsTotal ?? "0"), 0);
           const totalMatSpent = (materialsSpending || []).reduce((s, e) => s + parseFloat(e.amount), 0);
           const matRemaining = totalMatBudget - totalMatSpent;
           const matPct = totalMatBudget > 0 ? Math.min((totalMatSpent / totalMatBudget) * 100, 100) : 0;

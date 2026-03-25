@@ -21,8 +21,7 @@ type LineItemRow = {
   trade: string;
   description: string;
   totalBudgeted: string;
-  laborBudget: string | null;
-  materialsBudget: string | null;
+  materialsTotal: string | null;
   assignedToUserId: number | null;
   placeholderName: string | null;
   contractorName: string | null;
@@ -41,8 +40,8 @@ type BudgetLineItem = {
   contractorCompany: string | null;
   placeholderName: string | null;
   totalBudgeted: number;
-  laborBudget: number;
-  materialsBudget: number;
+  laborTotal: number;
+  materialsTotal: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
@@ -56,8 +55,8 @@ type BudgetLineItem = {
 
 type Totals = {
   totalBudgeted: number;
-  laborBudget: number;
-  materialsBudget: number;
+  laborTotal: number;
+  materialsTotal: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
@@ -67,14 +66,14 @@ type Totals = {
 
 function computeTotals(items: BudgetLineItem[]): Totals {
   const totalBudgeted = items.reduce((s, i) => s + i.totalBudgeted, 0);
-  const laborBudget = items.reduce((s, i) => s + i.laborBudget, 0);
-  const materialsBudget = items.reduce((s, i) => s + i.materialsBudget, 0);
+  const laborTotal = items.reduce((s, i) => s + i.laborTotal, 0);
+  const materialsTotal = items.reduce((s, i) => s + i.materialsTotal, 0);
   const approvedChangeOrderTotal = items.reduce((s, i) => s + i.approvedChangeOrderTotal, 0);
   const totalAuthorized = items.reduce((s, i) => s + i.totalAuthorized, 0);
   const totalDrawn = items.reduce((s, i) => s + i.totalDrawn, 0);
   const remaining = totalAuthorized - totalDrawn;
   const percentDrawn = totalAuthorized > 0 ? parseFloat(((totalDrawn / totalAuthorized) * 100).toFixed(1)) : 0;
-  return { totalBudgeted, laborBudget, materialsBudget, approvedChangeOrderTotal, totalAuthorized, totalDrawn, remaining, percentDrawn };
+  return { totalBudgeted, laborTotal, materialsTotal, approvedChangeOrderTotal, totalAuthorized, totalDrawn, remaining, percentDrawn };
 }
 
 async function buildBudgetData(jobIds: number[]) {
@@ -104,8 +103,7 @@ async function buildBudgetData(jobIds: number[]) {
       trade: lineItemsTable.trade,
       description: lineItemsTable.description,
       totalBudgeted: lineItemsTable.totalBudgeted,
-      laborBudget: lineItemsTable.laborBudget,
-      materialsBudget: lineItemsTable.materialsBudget,
+      materialsTotal: lineItemsTable.materialsTotal,
       assignedToUserId: lineItemsTable.assignedToUserId,
       placeholderName: lineItemsTable.placeholderName,
       contractorName: usersTable.name,
@@ -241,8 +239,8 @@ async function buildBudgetData(jobIds: number[]) {
         contractorCompany: li.contractorCompany,
         placeholderName: li.placeholderName,
         totalBudgeted: 0,
-        laborBudget: 0,
-        materialsBudget: 0,
+        laborTotal: 0,
+        materialsTotal: 0,
         approvedChangeOrderTotal: 0,
         totalAuthorized: 0,
         totalDrawn: 0,
@@ -255,12 +253,11 @@ async function buildBudgetData(jobIds: number[]) {
       });
     } else {
       const totalBudgeted = parseFloat(li.totalBudgeted);
-      // Backward compat: if no split, labor = totalBudgeted, materials = 0
-      const laborBudget = li.laborBudget != null ? parseFloat(li.laborBudget) : totalBudgeted;
-      const materialsBudget = li.materialsBudget != null ? parseFloat(li.materialsBudget) : 0;
+      const matTotal = li.materialsTotal != null ? parseFloat(li.materialsTotal) : 0;
+      const laborTotal = totalBudgeted - matTotal;
       const approvedChangeOrderTotal = coTotalByLI[li.id] ?? 0;
       // Contractor authorization is based on labor budget only
-      const totalAuthorized = laborBudget + approvedChangeOrderTotal;
+      const totalAuthorized = laborTotal + approvedChangeOrderTotal;
       const totalDrawn = drawnByLI[li.id] ?? 0;
       const remaining = totalAuthorized - totalDrawn;
       const percentDrawn = totalAuthorized > 0
@@ -277,8 +274,8 @@ async function buildBudgetData(jobIds: number[]) {
         contractorCompany: li.contractorCompany,
         placeholderName: li.placeholderName,
         totalBudgeted,
-        laborBudget,
-        materialsBudget,
+        laborTotal,
+        materialsTotal: matTotal,
         approvedChangeOrderTotal,
         totalAuthorized,
         totalDrawn,
@@ -309,8 +306,8 @@ async function buildBudgetData(jobIds: number[]) {
     if (item.isParent && item.children.length > 0) {
       const childTotals = computeTotals(item.children);
       item.totalBudgeted = childTotals.totalBudgeted;
-      item.laborBudget = childTotals.laborBudget;
-      item.materialsBudget = childTotals.materialsBudget;
+      item.laborTotal = childTotals.laborTotal;
+      item.materialsTotal = childTotals.materialsTotal;
       item.approvedChangeOrderTotal = childTotals.approvedChangeOrderTotal;
       item.totalAuthorized = childTotals.totalAuthorized;
       item.totalDrawn = childTotals.totalDrawn;
@@ -337,13 +334,13 @@ async function buildBudgetData(jobIds: number[]) {
 
   function buildJobTotalsWithMaterials(leafItems: BudgetLineItem[], jobId: number) {
     const base = computeTotals(leafItems);
-    const totalMaterialsBudget = base.materialsBudget;
+    const totalMaterialsBudget = base.materialsTotal;
     const totalMaterialsSpent = materialsSpentByJob[jobId] ?? 0;
     const materialsRemaining = totalMaterialsBudget - totalMaterialsSpent;
     const materialsVariancePct = totalMaterialsBudget > 0
       ? parseFloat(((totalMaterialsSpent / totalMaterialsBudget) * 100).toFixed(1))
       : 0;
-    const trueTotalBudget = base.laborBudget + totalMaterialsBudget;
+    const trueTotalBudget = base.laborTotal + totalMaterialsBudget;
     const trueTotalCost = base.totalDrawn + totalMaterialsSpent;
     const trueRemaining = trueTotalBudget - trueTotalCost;
     return {
@@ -372,13 +369,13 @@ async function buildBudgetData(jobIds: number[]) {
 
   // Portfolio totals
   const baseTotals = computeTotals(allLeafEnriched);
-  const portfolioMaterialsBudget = baseTotals.materialsBudget;
+  const portfolioMaterialsBudget = baseTotals.materialsTotal;
   const portfolioMaterialsSpent = Object.values(materialsSpentByJob).reduce((s, v) => s + v, 0);
   const portfolioMaterialsRemaining = portfolioMaterialsBudget - portfolioMaterialsSpent;
   const portfolioMaterialsVariancePct = portfolioMaterialsBudget > 0
     ? parseFloat(((portfolioMaterialsSpent / portfolioMaterialsBudget) * 100).toFixed(1))
     : 0;
-  const portfolioTrueTotalBudget = baseTotals.laborBudget + portfolioMaterialsBudget;
+  const portfolioTrueTotalBudget = baseTotals.laborTotal + portfolioMaterialsBudget;
   const portfolioTrueTotalCost = baseTotals.totalDrawn + portfolioMaterialsSpent;
   const portfolioTrueRemaining = portfolioTrueTotalBudget - portfolioTrueTotalCost;
 

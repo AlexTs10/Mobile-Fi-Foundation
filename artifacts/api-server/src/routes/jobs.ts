@@ -510,9 +510,15 @@ router.get("/:id", authenticateToken, async (req, res) => {
       unit: lineItemsTable.unit,
       pricePerUnit: lineItemsTable.pricePerUnit,
       totalBudgeted: lineItemsTable.totalBudgeted,
+      materialsQuantity: lineItemsTable.materialsQuantity,
+      materialsUnit: lineItemsTable.materialsUnit,
+      materialsCostPerUnit: lineItemsTable.materialsCostPerUnit,
+      materialsTotal: lineItemsTable.materialsTotal,
       assignedToUserId: lineItemsTable.assignedToUserId,
       assignedToUserName: usersTable.name,
       placeholderName: lineItemsTable.placeholderName,
+      wasMissingFromSow: lineItemsTable.wasMissingFromSow,
+      postSowAddition: lineItemsTable.postSowAddition,
       createdAt: lineItemsTable.createdAt,
     })
     .from(lineItemsTable)
@@ -578,8 +584,9 @@ router.post(
       placeholderName,
       parentLineItemId,
       postSowReason,
-      laborBudget,
-      materialsBudget,
+      materialsQuantity,
+      materialsUnit,
+      materialsCostPerUnit,
     } = req.body;
 
     const isCategory = !parentLineItemId;
@@ -676,13 +683,13 @@ router.post(
 
     const qty = parseFloat(quantity);
     const ppu = parseFloat(pricePerUnit);
-    // If labor/materials split provided, use sum; otherwise qty * ppu
-    const hasLaborMaterialsSplit = laborBudget != null || materialsBudget != null;
-    const laborVal = hasLaborMaterialsSplit ? parseFloat(laborBudget ?? "0") : null;
-    const materialsVal = hasLaborMaterialsSplit ? parseFloat(materialsBudget ?? "0") : null;
-    const total = hasLaborMaterialsSplit
-      ? ((laborVal ?? 0) + (materialsVal ?? 0)).toFixed(2)
-      : (qty * ppu).toFixed(2);
+    const laborTotal = qty * ppu;
+
+    // Compute materials total if materials fields are provided
+    const matQty = materialsQuantity != null && materialsQuantity !== "" ? parseFloat(materialsQuantity) : null;
+    const matCpu = materialsCostPerUnit != null && materialsCostPerUnit !== "" ? parseFloat(materialsCostPerUnit) : null;
+    const matTotal = matQty !== null && matCpu !== null ? matQty * matCpu : 0;
+    const total = (laborTotal + matTotal).toFixed(2);
 
     const [lineItem] = await db
       .insert(lineItemsTable)
@@ -696,8 +703,10 @@ router.post(
         unit,
         pricePerUnit: ppu.toString(),
         totalBudgeted: total,
-        laborBudget: laborVal != null ? laborVal.toString() : null,
-        materialsBudget: materialsVal != null ? materialsVal.toString() : null,
+        materialsQuantity: matQty !== null ? matQty.toString() : null,
+        materialsUnit: materialsUnit || null,
+        materialsCostPerUnit: matCpu !== null ? matCpu.toString() : null,
+        materialsTotal: matQty !== null && matCpu !== null ? matTotal.toFixed(2) : null,
         assignedToUserId: assignedToUserId ? parseInt(assignedToUserId) : null,
         placeholderName: placeholderName || null,
         postSowAddition: isPostSow,
@@ -746,6 +755,10 @@ router.post(
         unit: lineItemsTable.unit,
         pricePerUnit: lineItemsTable.pricePerUnit,
         totalBudgeted: lineItemsTable.totalBudgeted,
+        materialsQuantity: lineItemsTable.materialsQuantity,
+        materialsUnit: lineItemsTable.materialsUnit,
+        materialsCostPerUnit: lineItemsTable.materialsCostPerUnit,
+        materialsTotal: lineItemsTable.materialsTotal,
         assignedToUserId: lineItemsTable.assignedToUserId,
         assignedToUserName: usersTable.name,
         placeholderName: lineItemsTable.placeholderName,
@@ -990,12 +1003,12 @@ router.post(
       const realParentId = child.parentId !== null ? parentIdMap.get(child.parentId) : null;
       const qty = child.quantity ?? "1";
       const ppu = child.pricePerUnit ?? "0";
-      const hasLaborMaterialsSplit = child.laborBudget != null || child.materialsBudget != null;
-      const laborVal = hasLaborMaterialsSplit ? parseFloat(child.laborBudget ?? "0") : null;
-      const materialsVal = hasLaborMaterialsSplit ? parseFloat(child.materialsBudget ?? "0") : null;
-      const total = hasLaborMaterialsSplit
-        ? ((laborVal ?? 0) + (materialsVal ?? 0)).toFixed(2)
-        : (parseFloat(qty) * parseFloat(ppu)).toFixed(2);
+      const laborTotal = parseFloat(qty) * parseFloat(ppu);
+
+      const matQty = child.materialsQuantity != null ? parseFloat(child.materialsQuantity) : null;
+      const matCpu = child.materialsCostPerUnit != null ? parseFloat(child.materialsCostPerUnit) : null;
+      const matTotal = matQty !== null && matCpu !== null ? matQty * matCpu : 0;
+      const total = (laborTotal + matTotal).toFixed(2);
 
       await db.insert(lineItemsTable).values({
         jobId,
@@ -1007,8 +1020,10 @@ router.post(
         unit: child.unit ?? "lot",
         pricePerUnit: ppu,
         totalBudgeted: total,
-        laborBudget: laborVal != null ? laborVal.toString() : null,
-        materialsBudget: materialsVal != null ? materialsVal.toString() : null,
+        materialsQuantity: matQty !== null ? matQty.toString() : null,
+        materialsUnit: child.materialsUnit ?? null,
+        materialsCostPerUnit: matCpu !== null ? matCpu.toString() : null,
+        materialsTotal: matQty !== null && matCpu !== null ? matTotal.toFixed(2) : null,
         assignedToUserId: null,
         placeholderName: "TBD",
         wasMissingFromSow: isPostSow,

@@ -17,8 +17,8 @@ export interface BudgetLineItem {
   contractorCompany: string | null;
   placeholderName: string | null;
   totalBudgeted: number;
-  laborBudget: number;
-  materialsBudget: number;
+  laborTotal: number;
+  materialsTotal: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
@@ -32,8 +32,8 @@ export interface BudgetLineItem {
 
 export interface BudgetTotals {
   totalBudgeted: number;
-  laborBudget: number;
-  materialsBudget: number;
+  laborTotal: number;
+  materialsTotal: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;

@@ -25,8 +25,9 @@ router.patch(
       pricePerUnit,
       assignedToUserId,
       placeholderName,
-      laborBudget,
-      materialsBudget,
+      materialsQuantity,
+      materialsUnit,
+      materialsCostPerUnit,
     } = req.body;
 
     // Fetch the existing line item
@@ -70,31 +71,46 @@ router.patch(
     const updates: Record<string, unknown> = {};
     if (trade !== undefined) updates.trade = trade;
     if (description !== undefined) updates.description = description;
-    if (unit !== undefined) updates.unit = unit;
 
-    // Labor/materials split takes priority over qty * ppu
-    if (laborBudget !== undefined || materialsBudget !== undefined) {
-      const newLabor = laborBudget !== undefined
-        ? (laborBudget === "" || laborBudget === null ? null : parseFloat(laborBudget))
-        : (existing.laborBudget ? parseFloat(existing.laborBudget) : parseFloat(existing.totalBudgeted ?? "0"));
-      const newMaterials = materialsBudget !== undefined
-        ? (materialsBudget === "" || materialsBudget === null ? null : parseFloat(materialsBudget))
-        : (existing.materialsBudget ? parseFloat(existing.materialsBudget) : null);
-      
-      const laborVal = newLabor ?? 0;
-      const materialsVal = newMaterials ?? 0;
-      const total = (laborVal + materialsVal).toFixed(2);
-      
-      updates.laborBudget = newLabor !== null ? newLabor.toString() : null;
-      updates.materialsBudget = newMaterials !== null ? newMaterials.toString() : null;
-      updates.totalBudgeted = total;
-    } else if (quantity !== undefined || pricePerUnit !== undefined) {
-      const qty = quantity != null ? parseFloat(quantity) : parseFloat(existing.quantity);
-      const ppu = pricePerUnit != null ? parseFloat(pricePerUnit) : parseFloat(existing.pricePerUnit);
-      const total = (qty * ppu).toFixed(2);
-      if (quantity !== undefined) updates.quantity = qty.toString();
-      if (pricePerUnit !== undefined) updates.pricePerUnit = ppu.toString();
-      updates.totalBudgeted = total;
+    // Determine updated labor values
+    const newQty = quantity !== undefined
+      ? (quantity === "" || quantity === null ? parseFloat(existing.quantity) : parseFloat(quantity))
+      : parseFloat(existing.quantity);
+    const newUnit = unit !== undefined ? unit : existing.unit;
+    const newPpu = pricePerUnit !== undefined
+      ? (pricePerUnit === "" || pricePerUnit === null ? parseFloat(existing.pricePerUnit) : parseFloat(pricePerUnit))
+      : parseFloat(existing.pricePerUnit);
+
+    if (quantity !== undefined) updates.quantity = newQty.toString();
+    if (unit !== undefined) updates.unit = newUnit;
+    if (pricePerUnit !== undefined) updates.pricePerUnit = newPpu.toString();
+
+    // Determine updated materials values
+    const parsedMatQty = materialsQuantity !== undefined
+      ? (materialsQuantity === "" || materialsQuantity === null ? null : parseFloat(materialsQuantity))
+      : (existing.materialsQuantity !== null ? parseFloat(existing.materialsQuantity) : null);
+    const newMatUnit = materialsUnit !== undefined ? (materialsUnit || null) : existing.materialsUnit;
+    const parsedMatCpu = materialsCostPerUnit !== undefined
+      ? (materialsCostPerUnit === "" || materialsCostPerUnit === null ? null : parseFloat(materialsCostPerUnit))
+      : (existing.materialsCostPerUnit !== null ? parseFloat(existing.materialsCostPerUnit) : null);
+
+    if (materialsQuantity !== undefined) updates.materialsQuantity = parsedMatQty !== null ? parsedMatQty.toString() : null;
+    if (materialsUnit !== undefined) updates.materialsUnit = newMatUnit;
+    if (materialsCostPerUnit !== undefined) updates.materialsCostPerUnit = parsedMatCpu !== null ? parsedMatCpu.toString() : null;
+
+    // Recompute totals whenever any of labor or materials fields change
+    const laborFieldChanged = quantity !== undefined || pricePerUnit !== undefined;
+    const materialsFieldChanged = materialsQuantity !== undefined || materialsCostPerUnit !== undefined;
+
+    if (laborFieldChanged || materialsFieldChanged) {
+      const laborTotal = newQty * newPpu;
+      const matTotal = (parsedMatQty !== null && parsedMatCpu !== null)
+        ? parsedMatQty * parsedMatCpu
+        : 0;
+      updates.materialsTotal = parsedMatQty !== null && parsedMatCpu !== null
+        ? (parsedMatQty * parsedMatCpu).toFixed(2)
+        : null;
+      updates.totalBudgeted = (laborTotal + matTotal).toFixed(2);
     }
 
     // Handle assignment change
@@ -146,8 +162,10 @@ router.patch(
         unit: lineItemsTable.unit,
         pricePerUnit: lineItemsTable.pricePerUnit,
         totalBudgeted: lineItemsTable.totalBudgeted,
-        laborBudget: lineItemsTable.laborBudget,
-        materialsBudget: lineItemsTable.materialsBudget,
+        materialsQuantity: lineItemsTable.materialsQuantity,
+        materialsUnit: lineItemsTable.materialsUnit,
+        materialsCostPerUnit: lineItemsTable.materialsCostPerUnit,
+        materialsTotal: lineItemsTable.materialsTotal,
         assignedToUserId: lineItemsTable.assignedToUserId,
         assignedToUserName: usersTable.name,
         placeholderName: lineItemsTable.placeholderName,
