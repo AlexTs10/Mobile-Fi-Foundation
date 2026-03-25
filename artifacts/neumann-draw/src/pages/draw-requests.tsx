@@ -949,7 +949,7 @@ function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequ
       {/* Approve Modal — 3-step flow */}
       {approveOpen && (
         <Dialog open onOpenChange={closeApprove}>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="max-w-lg p-4 sm:p-6">
             <DialogHeader>
               <DialogTitle>Approve Payment Request</DialogTitle>
               <DialogDescription>
@@ -1115,9 +1115,14 @@ function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequ
                     )}
                     <div className="space-y-1.5">
                       <Label className="text-xs">Description <span className="text-destructive">*</span></Label>
-                      <Input value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
+                      <Textarea
+                        rows={2}
+                        className="text-sm resize-none"
+                        value={newDesc}
+                        onChange={(e) => setNewDesc(e.target.value)}
+                      />
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div className="space-y-1.5">
                         <Label className="text-xs">Qty</Label>
                         <Input type="number" step="any" min="0.01" value={newQty} onChange={(e) => setNewQty(e.target.value)} />
