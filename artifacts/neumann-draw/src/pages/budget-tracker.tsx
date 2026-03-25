@@ -432,15 +432,53 @@ function JobCard({ job }: { job: BudgetJob }) {
   );
 }
 
+const ALL_STATUSES = ["active", "under_contract", "under_renovation", "listed", "complete", "closed", "archived"] as const;
+type JobStatus = typeof ALL_STATUSES[number];
+
+const STATUS_LABELS: Record<JobStatus, string> = {
+  active: "Active",
+  under_contract: "Under Contract",
+  under_renovation: "Under Renovation",
+  listed: "Listed",
+  complete: "Complete",
+  closed: "Closed",
+  archived: "Archived",
+};
+
 export default function BudgetTracker() {
   const { data, isLoading, error } = useBudgetTracker();
+  const [selectedStatuses, setSelectedStatuses] = useState<Set<JobStatus>>(
+    new Set(["active", "under_contract", "under_renovation", "listed", "complete"])
+  );
+
+  const toggleStatus = (status: JobStatus) => {
+    setSelectedStatuses(prev => {
+      const next = new Set(prev);
+      if (next.has(status)) {
+        if (next.size === 1) return prev;
+        next.delete(status);
+      } else {
+        next.add(status);
+      }
+      return next;
+    });
+  };
+
+  const selectAll = () => setSelectedStatuses(new Set(ALL_STATUSES));
+  const isAll = selectedStatuses.size === ALL_STATUSES.length;
+
+  const availableStatuses = data
+    ? (ALL_STATUSES.filter(s => data.jobs.some(j => j.status === s)))
+    : [];
+
+  const filteredJobs = data ? data.jobs.filter(j => selectedStatuses.has(j.status as JobStatus)) : [];
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar />
 
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        <div className="mb-8">
+        <div className="mb-6">
           <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">Budget Tracker</h1>
           <p className="mt-2 text-slate-600">Live budget math across all jobs and line items.</p>
         </div>
@@ -462,17 +500,62 @@ export default function BudgetTracker() {
           </div>
         ) : (
           <div className="space-y-4">
-            <PortfolioSummary totals={data.portfolioTotals} />
-            {data.jobs.map((job, i) => (
-              <motion.div
-                key={job.id}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: i * 0.06 }}
+            {/* Status filter */}
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-1">Show:</span>
+              <button
+                onClick={selectAll}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+                  isAll
+                    ? "bg-slate-800 text-white border-slate-800"
+                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
+                }`}
               >
-                <JobCard job={job} />
-              </motion.div>
-            ))}
+                All
+              </button>
+              {availableStatuses.map(status => (
+                <button
+                  key={status}
+                  onClick={() => {
+                    if (isAll) {
+                      setSelectedStatuses(new Set([status]));
+                    } else {
+                      toggleStatus(status);
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+                    !isAll && selectedStatuses.has(status)
+                      ? "bg-primary text-white border-primary"
+                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
+                  }`}
+                >
+                  {STATUS_LABELS[status]}
+                  <span className="ml-1.5 opacity-60">
+                    {data.jobs.filter(j => j.status === status).length}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <PortfolioSummary totals={data.portfolioTotals} />
+
+            {filteredJobs.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <TrendingUp className="w-10 h-10 text-slate-300 mb-3" />
+                <p className="text-slate-500">No jobs match the selected filters.</p>
+              </div>
+            ) : (
+              filteredJobs.map((job, i) => (
+                <motion.div
+                  key={job.id}
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, delay: i * 0.06 }}
+                >
+                  <JobCard job={job} />
+                </motion.div>
+              ))
+            )}
           </div>
         )}
       </main>
