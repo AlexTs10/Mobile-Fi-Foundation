@@ -767,9 +767,6 @@ export default function JobDetail() {
                     </span>
                   )}
                 </div>
-                {item.laborDescription && (
-                  <p className="text-xs text-slate-400 mt-0.5 italic">{item.laborDescription}</p>
-                )}
               </div>
             </div>
           </td>

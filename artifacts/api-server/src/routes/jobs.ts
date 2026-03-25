@@ -796,7 +796,7 @@ router.post(
         parentLineItemId: parentLineItemId != null ? parseInt(String(parentLineItemId)) : null,
         isGroup: isCategory,
         trade,
-        description: description || "",
+        description: "",
         laborDescription: laborDescription || null,
         constructionMaterialsDescription: constructionMaterialsDescription || null,
         designMaterialsDescription: designMaterialsDescription || null,
