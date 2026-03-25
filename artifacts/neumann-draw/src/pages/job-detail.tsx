@@ -335,7 +335,17 @@ export default function JobDetail() {
     }
   }, [apiPatch, invalidateJob, flashRow, toast]);
 
-  const createChildItem = useCallback(async (data: Omit<NewChildRow, "tempId"> & { postSowReason?: string }) => {
+  const createChildItem = useCallback(async (data: Omit<NewChildRow, "tempId"> & { 
+    postSowReason?: string;
+    materialsQuantity?: string | null;
+    materialsUnit?: string | null;
+    materialsCostPerUnit?: string | null;
+    constructionMaterialsPurchaserType?: string;
+    designMaterialsQuantity?: string | null;
+    designMaterialsUnit?: string | null;
+    designMaterialsCostPerUnit?: string | null;
+    designMaterialsPurchaserType?: string;
+  }) => {
     await apiPost(`/api/jobs/${jobId}/line-items`, {
       trade: data.trade || "New Item",
       description: data.description || "",
@@ -344,6 +354,14 @@ export default function JobDetail() {
       pricePerUnit: data.pricePerUnit || "0",
       parentLineItemId: data.parentLineItemId ?? undefined,
       placeholderName: "TBD",
+      materialsQuantity: data.materialsQuantity || null,
+      materialsUnit: data.materialsUnit || null,
+      materialsCostPerUnit: data.materialsCostPerUnit || null,
+      constructionMaterialsPurchaserType: data.constructionMaterialsPurchaserType,
+      designMaterialsQuantity: data.designMaterialsQuantity || null,
+      designMaterialsUnit: data.designMaterialsUnit || null,
+      designMaterialsCostPerUnit: data.designMaterialsCostPerUnit || null,
+      designMaterialsPurchaserType: data.designMaterialsPurchaserType,
       ...(data.postSowReason ? { postSowReason: data.postSowReason } : {}),
     });
     invalidateJob();
@@ -1494,28 +1512,16 @@ export default function JobDetail() {
           quantity: quantity || "1",
           unit,
           pricePerUnit: pricePerUnit || "0",
+          materialsQuantity: (isPrivileged && !isContractor && matQty) ? matQty : null,
+          materialsUnit: (isPrivileged && !isContractor && matUnit) ? matUnit : null,
+          materialsCostPerUnit: (isPrivileged && !isContractor && matCpu) ? matCpu : null,
+          constructionMaterialsPurchaserType: constrPurchaser,
+          designMaterialsQuantity: (isPrivileged && !isContractor && desQty) ? desQty : null,
+          designMaterialsUnit: (isPrivileged && !isContractor && desUnit) ? desUnit : null,
+          designMaterialsCostPerUnit: (isPrivileged && !isContractor && desCpu) ? desCpu : null,
+          designMaterialsPurchaserType: desPurchaser,
           ...(isPostSow && canEdit ? { postSowReason: localReason.trim() } : {}),
         });
-        // If materials were provided, patch them in
-        const hasMaterials = isPrivileged && !isContractor && (matQty || matCpu || desQty || desCpu);
-        if (hasMaterials) {
-          const items = (job?.lineItems as LineItemWithChildren[]) || [];
-          const allLeaf = items.flatMap(i => i.children?.length > 0 ? i.children : [i]);
-          const justCreated = allLeaf.slice(-1)[0];
-          if (justCreated) {
-            await apiPatch(`/api/line-items/${justCreated.id}`, {
-              materialsQuantity: matQty || null,
-              materialsUnit: matUnit || null,
-              materialsCostPerUnit: matCpu || null,
-              constructionMaterialsPurchaserType: constrPurchaser,
-              designMaterialsQuantity: desQty || null,
-              designMaterialsUnit: desUnit || null,
-              designMaterialsCostPerUnit: desCpu || null,
-              designMaterialsPurchaserType: desPurchaser,
-            });
-            invalidateJob();
-          }
-        }
         setMobileSheet(null);
         toast({ title: "Line item added" });
       } catch (e: unknown) {
