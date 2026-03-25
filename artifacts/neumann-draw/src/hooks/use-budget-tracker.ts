@@ -19,6 +19,11 @@ export interface BudgetLineItem {
   totalBudgeted: number;
   laborTotal: number;
   materialsTotal: number;
+  constructionMaterialsNeumannTotal: number;
+  constructionMaterialsContractorTotal: number;
+  designMaterialsTotal: number;
+  designMaterialsNeumannTotal: number;
+  designMaterialsContractorTotal: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
@@ -34,6 +39,11 @@ export interface BudgetTotals {
   totalBudgeted: number;
   laborTotal: number;
   materialsTotal: number;
+  constructionMaterialsNeumannTotal: number;
+  constructionMaterialsContractorTotal: number;
+  designMaterialsTotal: number;
+  designMaterialsNeumannTotal: number;
+  designMaterialsContractorTotal: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;

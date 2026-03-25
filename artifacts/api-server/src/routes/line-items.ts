@@ -25,9 +25,18 @@ router.patch(
       pricePerUnit,
       assignedToUserId,
       placeholderName,
+      // Construction materials
       materialsQuantity,
       materialsUnit,
       materialsCostPerUnit,
+      constructionMaterialsPurchaserType,
+      constructionMaterialsPurchasedBy,
+      // Design materials
+      designMaterialsQuantity,
+      designMaterialsUnit,
+      designMaterialsCostPerUnit,
+      designMaterialsPurchaserType,
+      designMaterialsPurchasedBy,
     } = req.body;
 
     // Fetch the existing line item
@@ -58,7 +67,6 @@ router.patch(
       }
     }
 
-    // If both are provided (one as null explicitly), validate
     if (assignedToUserId !== undefined && placeholderName !== undefined) {
       if (assignedToUserId && placeholderName) {
         res.status(400).json({
@@ -72,7 +80,7 @@ router.patch(
     if (trade !== undefined) updates.trade = trade;
     if (description !== undefined) updates.description = description;
 
-    // Determine updated labor values
+    // Labor values
     const newQty = quantity !== undefined
       ? (quantity === "" || quantity === null ? parseFloat(existing.quantity) : parseFloat(quantity))
       : parseFloat(existing.quantity);
@@ -85,7 +93,7 @@ router.patch(
     if (unit !== undefined) updates.unit = newUnit;
     if (pricePerUnit !== undefined) updates.pricePerUnit = newPpu.toString();
 
-    // Determine updated materials values
+    // Construction materials values
     const parsedMatQty = materialsQuantity !== undefined
       ? (materialsQuantity === "" || materialsQuantity === null ? null : parseFloat(materialsQuantity))
       : (existing.materialsQuantity !== null ? parseFloat(existing.materialsQuantity) : null);
@@ -98,19 +106,54 @@ router.patch(
     if (materialsUnit !== undefined) updates.materialsUnit = newMatUnit;
     if (materialsCostPerUnit !== undefined) updates.materialsCostPerUnit = parsedMatCpu !== null ? parsedMatCpu.toString() : null;
 
-    // Recompute totals whenever any of labor or materials fields change
-    const laborFieldChanged = quantity !== undefined || pricePerUnit !== undefined;
-    const materialsFieldChanged = materialsQuantity !== undefined || materialsCostPerUnit !== undefined;
+    // Construction purchaser
+    if (constructionMaterialsPurchaserType !== undefined) {
+      updates.constructionMaterialsPurchaserType = constructionMaterialsPurchaserType;
+    }
+    if (constructionMaterialsPurchasedBy !== undefined) {
+      updates.constructionMaterialsPurchasedBy = constructionMaterialsPurchasedBy ? parseInt(constructionMaterialsPurchasedBy) : null;
+    }
 
-    if (laborFieldChanged || materialsFieldChanged) {
+    // Design materials values
+    const parsedDesQty = designMaterialsQuantity !== undefined
+      ? (designMaterialsQuantity === "" || designMaterialsQuantity === null ? null : parseFloat(designMaterialsQuantity))
+      : (existing.designMaterialsQuantity !== null ? parseFloat(existing.designMaterialsQuantity) : null);
+    const newDesUnit = designMaterialsUnit !== undefined ? (designMaterialsUnit || null) : existing.designMaterialsUnit;
+    const parsedDesCpu = designMaterialsCostPerUnit !== undefined
+      ? (designMaterialsCostPerUnit === "" || designMaterialsCostPerUnit === null ? null : parseFloat(designMaterialsCostPerUnit))
+      : (existing.designMaterialsCostPerUnit !== null ? parseFloat(existing.designMaterialsCostPerUnit) : null);
+
+    if (designMaterialsQuantity !== undefined) updates.designMaterialsQuantity = parsedDesQty !== null ? parsedDesQty.toString() : null;
+    if (designMaterialsUnit !== undefined) updates.designMaterialsUnit = newDesUnit;
+    if (designMaterialsCostPerUnit !== undefined) updates.designMaterialsCostPerUnit = parsedDesCpu !== null ? parsedDesCpu.toString() : null;
+
+    // Design purchaser
+    if (designMaterialsPurchaserType !== undefined) {
+      updates.designMaterialsPurchaserType = designMaterialsPurchaserType;
+    }
+    if (designMaterialsPurchasedBy !== undefined) {
+      updates.designMaterialsPurchasedBy = designMaterialsPurchasedBy ? parseInt(designMaterialsPurchasedBy) : null;
+    }
+
+    // Recompute totals
+    const laborFieldChanged = quantity !== undefined || pricePerUnit !== undefined;
+    const constructionChanged = materialsQuantity !== undefined || materialsCostPerUnit !== undefined;
+    const designChanged = designMaterialsQuantity !== undefined || designMaterialsCostPerUnit !== undefined;
+
+    if (laborFieldChanged || constructionChanged || designChanged) {
       const laborTotal = newQty * newPpu;
-      const matTotal = (parsedMatQty !== null && parsedMatCpu !== null)
-        ? parsedMatQty * parsedMatCpu
-        : 0;
-      updates.materialsTotal = parsedMatQty !== null && parsedMatCpu !== null
-        ? (parsedMatQty * parsedMatCpu).toFixed(2)
+
+      const constrTotal = (parsedMatQty !== null && parsedMatCpu !== null) ? parsedMatQty * parsedMatCpu : 0;
+      updates.materialsTotal = (parsedMatQty !== null && parsedMatCpu !== null)
+        ? constrTotal.toFixed(2)
         : null;
-      updates.totalBudgeted = (laborTotal + matTotal).toFixed(2);
+
+      const desTotal = (parsedDesQty !== null && parsedDesCpu !== null) ? parsedDesQty * parsedDesCpu : 0;
+      updates.designMaterialsTotal = (parsedDesQty !== null && parsedDesCpu !== null)
+        ? desTotal.toFixed(2)
+        : null;
+
+      updates.totalBudgeted = (laborTotal + constrTotal + desTotal).toFixed(2);
     }
 
     // Handle assignment change
@@ -126,7 +169,6 @@ router.patch(
       updates.placeholderName = null;
       updates.assignedToUserId = parseInt(assignedToUserId);
 
-      // Create job assignment if it doesn't exist
       const jobId = existing.jobId;
       const existing2 = await db
         .select()
@@ -151,7 +193,7 @@ router.patch(
       .where(eq(lineItemsTable.id, lineItemId))
       .returning();
 
-    // Return with user name
+    // Return full record with user name
     const [full] = await db
       .select({
         id: lineItemsTable.id,
@@ -166,6 +208,14 @@ router.patch(
         materialsUnit: lineItemsTable.materialsUnit,
         materialsCostPerUnit: lineItemsTable.materialsCostPerUnit,
         materialsTotal: lineItemsTable.materialsTotal,
+        constructionMaterialsPurchaserType: lineItemsTable.constructionMaterialsPurchaserType,
+        constructionMaterialsPurchasedBy: lineItemsTable.constructionMaterialsPurchasedBy,
+        designMaterialsQuantity: lineItemsTable.designMaterialsQuantity,
+        designMaterialsUnit: lineItemsTable.designMaterialsUnit,
+        designMaterialsCostPerUnit: lineItemsTable.designMaterialsCostPerUnit,
+        designMaterialsTotal: lineItemsTable.designMaterialsTotal,
+        designMaterialsPurchaserType: lineItemsTable.designMaterialsPurchaserType,
+        designMaterialsPurchasedBy: lineItemsTable.designMaterialsPurchasedBy,
         assignedToUserId: lineItemsTable.assignedToUserId,
         assignedToUserName: usersTable.name,
         placeholderName: lineItemsTable.placeholderName,

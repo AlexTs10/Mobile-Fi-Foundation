@@ -22,6 +22,9 @@ type LineItemRow = {
   description: string;
   totalBudgeted: string;
   materialsTotal: string | null;
+  constructionMaterialsPurchaserType: string;
+  designMaterialsTotal: string | null;
+  designMaterialsPurchaserType: string;
   assignedToUserId: number | null;
   placeholderName: string | null;
   contractorName: string | null;
@@ -42,6 +45,13 @@ type BudgetLineItem = {
   totalBudgeted: number;
   laborTotal: number;
   materialsTotal: number;
+  // Construction materials breakdown
+  constructionMaterialsNeumannTotal: number;
+  constructionMaterialsContractorTotal: number;
+  // Design materials breakdown
+  designMaterialsTotal: number;
+  designMaterialsNeumannTotal: number;
+  designMaterialsContractorTotal: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
@@ -57,6 +67,11 @@ type Totals = {
   totalBudgeted: number;
   laborTotal: number;
   materialsTotal: number;
+  constructionMaterialsNeumannTotal: number;
+  constructionMaterialsContractorTotal: number;
+  designMaterialsTotal: number;
+  designMaterialsNeumannTotal: number;
+  designMaterialsContractorTotal: number;
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
@@ -68,12 +83,22 @@ function computeTotals(items: BudgetLineItem[]): Totals {
   const totalBudgeted = items.reduce((s, i) => s + i.totalBudgeted, 0);
   const laborTotal = items.reduce((s, i) => s + i.laborTotal, 0);
   const materialsTotal = items.reduce((s, i) => s + i.materialsTotal, 0);
+  const constructionMaterialsNeumannTotal = items.reduce((s, i) => s + i.constructionMaterialsNeumannTotal, 0);
+  const constructionMaterialsContractorTotal = items.reduce((s, i) => s + i.constructionMaterialsContractorTotal, 0);
+  const designMaterialsTotal = items.reduce((s, i) => s + i.designMaterialsTotal, 0);
+  const designMaterialsNeumannTotal = items.reduce((s, i) => s + i.designMaterialsNeumannTotal, 0);
+  const designMaterialsContractorTotal = items.reduce((s, i) => s + i.designMaterialsContractorTotal, 0);
   const approvedChangeOrderTotal = items.reduce((s, i) => s + i.approvedChangeOrderTotal, 0);
   const totalAuthorized = items.reduce((s, i) => s + i.totalAuthorized, 0);
   const totalDrawn = items.reduce((s, i) => s + i.totalDrawn, 0);
   const remaining = totalAuthorized - totalDrawn;
   const percentDrawn = totalAuthorized > 0 ? parseFloat(((totalDrawn / totalAuthorized) * 100).toFixed(1)) : 0;
-  return { totalBudgeted, laborTotal, materialsTotal, approvedChangeOrderTotal, totalAuthorized, totalDrawn, remaining, percentDrawn };
+  return {
+    totalBudgeted, laborTotal, materialsTotal,
+    constructionMaterialsNeumannTotal, constructionMaterialsContractorTotal,
+    designMaterialsTotal, designMaterialsNeumannTotal, designMaterialsContractorTotal,
+    approvedChangeOrderTotal, totalAuthorized, totalDrawn, remaining, percentDrawn,
+  };
 }
 
 async function buildBudgetData(jobIds: number[]) {
@@ -104,6 +129,9 @@ async function buildBudgetData(jobIds: number[]) {
       description: lineItemsTable.description,
       totalBudgeted: lineItemsTable.totalBudgeted,
       materialsTotal: lineItemsTable.materialsTotal,
+      constructionMaterialsPurchaserType: lineItemsTable.constructionMaterialsPurchaserType,
+      designMaterialsTotal: lineItemsTable.designMaterialsTotal,
+      designMaterialsPurchaserType: lineItemsTable.designMaterialsPurchaserType,
       assignedToUserId: lineItemsTable.assignedToUserId,
       placeholderName: lineItemsTable.placeholderName,
       contractorName: usersTable.name,
@@ -241,6 +269,11 @@ async function buildBudgetData(jobIds: number[]) {
         totalBudgeted: 0,
         laborTotal: 0,
         materialsTotal: 0,
+        constructionMaterialsNeumannTotal: 0,
+        constructionMaterialsContractorTotal: 0,
+        designMaterialsTotal: 0,
+        designMaterialsNeumannTotal: 0,
+        designMaterialsContractorTotal: 0,
         approvedChangeOrderTotal: 0,
         totalAuthorized: 0,
         totalDrawn: 0,
@@ -253,8 +286,21 @@ async function buildBudgetData(jobIds: number[]) {
       });
     } else {
       const totalBudgeted = parseFloat(li.totalBudgeted);
-      const matTotal = li.materialsTotal != null ? parseFloat(li.materialsTotal) : 0;
+      const constrTotal = li.materialsTotal != null ? parseFloat(li.materialsTotal) : 0;
+      const desTotal = li.designMaterialsTotal != null ? parseFloat(li.designMaterialsTotal) : 0;
+      const matTotal = constrTotal + desTotal;
       const laborTotal = totalBudgeted - matTotal;
+
+      // Construction materials Neumann vs Contractor split
+      const constrIsNeumann = li.constructionMaterialsPurchaserType !== "contractor";
+      const constructionMaterialsNeumannTotal = constrIsNeumann ? constrTotal : 0;
+      const constructionMaterialsContractorTotal = constrIsNeumann ? 0 : constrTotal;
+
+      // Design materials Neumann vs Contractor split
+      const desIsNeumann = li.designMaterialsPurchaserType !== "contractor";
+      const designMaterialsNeumannTotal = desIsNeumann ? desTotal : 0;
+      const designMaterialsContractorTotal = desIsNeumann ? 0 : desTotal;
+
       const approvedChangeOrderTotal = coTotalByLI[li.id] ?? 0;
       // Contractor authorization is based on labor budget only
       const totalAuthorized = laborTotal + approvedChangeOrderTotal;
@@ -276,6 +322,11 @@ async function buildBudgetData(jobIds: number[]) {
         totalBudgeted,
         laborTotal,
         materialsTotal: matTotal,
+        constructionMaterialsNeumannTotal,
+        constructionMaterialsContractorTotal,
+        designMaterialsTotal: desTotal,
+        designMaterialsNeumannTotal,
+        designMaterialsContractorTotal,
         approvedChangeOrderTotal,
         totalAuthorized,
         totalDrawn,
@@ -308,6 +359,11 @@ async function buildBudgetData(jobIds: number[]) {
       item.totalBudgeted = childTotals.totalBudgeted;
       item.laborTotal = childTotals.laborTotal;
       item.materialsTotal = childTotals.materialsTotal;
+      item.constructionMaterialsNeumannTotal = childTotals.constructionMaterialsNeumannTotal;
+      item.constructionMaterialsContractorTotal = childTotals.constructionMaterialsContractorTotal;
+      item.designMaterialsTotal = childTotals.designMaterialsTotal;
+      item.designMaterialsNeumannTotal = childTotals.designMaterialsNeumannTotal;
+      item.designMaterialsContractorTotal = childTotals.designMaterialsContractorTotal;
       item.approvedChangeOrderTotal = childTotals.approvedChangeOrderTotal;
       item.totalAuthorized = childTotals.totalAuthorized;
       item.totalDrawn = childTotals.totalDrawn;

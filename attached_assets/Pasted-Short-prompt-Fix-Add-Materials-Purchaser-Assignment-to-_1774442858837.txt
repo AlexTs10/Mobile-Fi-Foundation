@@ -1,0 +1,51 @@
+Short prompt:
+
+Fix — Add Materials Purchaser Assignment to Labor and Materials Sub-Rows
+Each materials sub-row (Construction Materials and Design Materials) needs a purchaser field to clarify who is buying the materials — the contractor or Neumann Homes.
+
+DATABASE UPDATE
+Add to line_items table:
+
+construction_materials_purchased_by (user_id nullable — if set, a contractor is buying. If null, Neumann Homes is buying)
+construction_materials_purchaser_type (contractor | neumann_homes, default neumann_homes)
+design_materials_purchased_by (user_id nullable)
+design_materials_purchaser_type (contractor | neumann_homes, default neumann_homes)
+
+
+FRONTEND — MATERIALS SUB-ROWS
+On each materials sub-row (Construction Materials and Design Materials), add a purchaser field to the right of the total:
+
+Small dropdown or toggle: "Neumann Homes" | "Contractor"
+Default: Neumann Homes
+If "Contractor" selected: show a second dropdown populated with contractors assigned to that job — select which contractor is purchasing
+If "Neumann Homes" selected: no second dropdown needed
+Saves on blur like all other inline fields
+
+Visual display when collapsed (line item row):
+
+If any materials are contractor-purchased: show a small badge on the line item row: "Contractor materials"
+If all materials are Neumann Homes: no badge needed, that's the default
+
+
+BUDGET TRACKER
+On the Construction Materials and Design Materials consolidated rows at the bottom of each job, add a breakdown:
+
+Neumann Homes portion: sum of materials where purchaser_type = neumann_homes
+Contractor portion: sum of materials where purchaser_type = contractor
+Total: combined
+
+This tells you at a glance how much of your materials budget you're fronting vs the contractor is handling.
+
+CONTRACTOR VIEW
+If a contractor is assigned as the purchaser on a materials sub-row, they do not see the materials cost in their draw request view. Materials purchasing is separate from their labor payment. No changes to contractor payment request screens.
+
+VERIFICATION
+
+Judson opens Carpet line item, expands sub-rows
+Construction Materials sub-row shows purchaser dropdown defaulting to Neumann Homes
+Judson switches to Contractor, selects Derek Williams — saves correctly
+Carpet line item row shows "Contractor materials" badge
+Design Materials stays as Neumann Homes
+Budget tracker bottom of job shows Construction Materials split: Neumann Homes $0, Contractor $2,000, Total $2,000
+Design Materials shows: Neumann Homes $9,000, Contractor $0, Total $9,000
+Contractor logs in — no materials visible in their payment request view

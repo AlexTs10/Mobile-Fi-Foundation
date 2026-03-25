@@ -177,7 +177,8 @@ function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: 
     ? li.contractorName + (li.contractorCompany ? ` · ${li.contractorCompany}` : "")
     : li.placeholderName ?? "—";
 
-  const hasMaterialsSplit = li.materialsTotal > 0;
+  const hasConstrMat = li.materialsTotal > 0;
+  const hasDesMat = li.designMaterialsTotal > 0;
 
   return (
     <div className={`border-b border-slate-100 ${isChild ? "pl-4 border-l-2 border-l-primary/20 ml-4" : ""} ${isHighDraw ? "border-l-4 border-l-amber-300" : isOverBudget ? "border-l-4 border-l-red-400" : ""}`}>
@@ -213,12 +214,23 @@ function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: 
           <div className="mb-1.5">{contractorLabel}</div>
           <div className="hidden sm:block text-slate-400 space-y-1">
             <ProgressBar pct={li.percentDrawn} />
-            <div className="text-xs">
-              {fmt(li.laborTotal)} labor
-              {hasMaterialsSplit && <span className="ml-2 text-violet-600">· {fmt(li.materialsTotal)} materials</span>}
-              {li.approvedChangeOrderTotal > 0 && <span className="ml-2 text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
-              <span className="ml-2">· {fmt(li.totalAuthorized)} authorized</span>
-              <span className={`ml-2 ${li.remaining < 0 ? "text-red-600" : ""}`}>· {fmt(li.remaining)} remaining</span>
+            <div className="text-xs flex flex-wrap gap-x-2">
+              <span>{fmt(li.laborTotal)} labor</span>
+              {hasConstrMat && (
+                <span className="text-violet-600">
+                  · {fmt(li.materialsTotal)} const. mat
+                  {li.constructionMaterialsContractorTotal > 0 && <span className="text-slate-400"> ({fmt(li.constructionMaterialsContractorTotal)} contractor)</span>}
+                </span>
+              )}
+              {hasDesMat && (
+                <span className="text-teal-600">
+                  · {fmt(li.designMaterialsTotal)} design mat
+                  {li.designMaterialsContractorTotal > 0 && <span className="text-slate-400"> ({fmt(li.designMaterialsContractorTotal)} contractor)</span>}
+                </span>
+              )}
+              {li.approvedChangeOrderTotal > 0 && <span className="text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
+              <span>· {fmt(li.totalAuthorized)} authorized</span>
+              <span className={li.remaining < 0 ? "text-red-600" : ""}>· {fmt(li.remaining)} remaining</span>
             </div>
           </div>
         </div>
@@ -231,7 +243,8 @@ function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: 
 function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
   const [open, setOpen] = useState(false);
   const isOverBudget = li.remaining < 0;
-  const hasMaterialsSplit = li.materialsTotal > 0;
+  const hasConstrMat = li.materialsTotal > 0;
+  const hasDesMat = li.designMaterialsTotal > 0;
 
   return (
     <>
@@ -270,12 +283,23 @@ function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
           {/* Progress bar + stats inline */}
           <div className="text-xs text-slate-400 space-y-1">
             <ProgressBar pct={li.percentDrawn} />
-            <div className="hidden sm:block text-slate-400">
-              {fmt(li.laborTotal)} labor
-              {hasMaterialsSplit && <span className="ml-2 text-violet-600">· {fmt(li.materialsTotal)} materials</span>}
-              {li.approvedChangeOrderTotal > 0 && <span className="ml-2 text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
-              <span className="ml-2">· {fmt(li.totalAuthorized)} authorized</span>
-              <span className={`ml-2 ${li.remaining < 0 ? "text-red-600" : ""}`}>· {fmt(li.remaining)} remaining</span>
+            <div className="hidden sm:block text-slate-400 flex flex-wrap gap-x-2">
+              <span>{fmt(li.laborTotal)} labor</span>
+              {hasConstrMat && (
+                <span className="text-violet-600">
+                  · {fmt(li.materialsTotal)} const. mat
+                  {li.constructionMaterialsContractorTotal > 0 && <span className="text-slate-400"> ({fmt(li.constructionMaterialsContractorTotal)} contractor)</span>}
+                </span>
+              )}
+              {hasDesMat && (
+                <span className="text-teal-600">
+                  · {fmt(li.designMaterialsTotal)} design mat
+                  {li.designMaterialsContractorTotal > 0 && <span className="text-slate-400"> ({fmt(li.designMaterialsContractorTotal)} contractor)</span>}
+                </span>
+              )}
+              {li.approvedChangeOrderTotal > 0 && <span className="text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
+              <span>· {fmt(li.totalAuthorized)} authorized</span>
+              <span className={li.remaining < 0 ? "text-red-600" : ""}>· {fmt(li.remaining)} remaining</span>
             </div>
           </div>
         </div>

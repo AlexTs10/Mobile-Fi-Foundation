@@ -57,10 +57,20 @@ interface LineItemWithChildren {
   unit: string;
   pricePerUnit: string;
   totalBudgeted: string;
+  // Construction materials (labeled "Construction Materials" in UI)
   materialsQuantity: string | null;
   materialsUnit: string | null;
   materialsCostPerUnit: string | null;
   materialsTotal: string | null;
+  constructionMaterialsPurchaserType: string;
+  constructionMaterialsPurchasedBy: number | null;
+  // Design materials
+  designMaterialsQuantity: string | null;
+  designMaterialsUnit: string | null;
+  designMaterialsCostPerUnit: string | null;
+  designMaterialsTotal: string | null;
+  designMaterialsPurchaserType: string;
+  designMaterialsPurchasedBy: number | null;
   assignedToUserId: number | null;
   assignedToUserName: string | null;
   placeholderName: string | null;
@@ -565,16 +575,24 @@ export default function JobDetail() {
     const [draftPpu, setDraftPpu] = useState<string | null>(null);
     const [draftMatQty, setDraftMatQty] = useState<string | null>(null);
     const [draftMatCpu, setDraftMatCpu] = useState<string | null>(null);
+    const [draftDesQty, setDraftDesQty] = useState<string | null>(null);
+    const [draftDesCpu, setDraftDesCpu] = useState<string | null>(null);
 
     const liveLabor = ((parseFloat(draftQty ?? item.quantity) || 0) * (parseFloat(draftPpu ?? item.pricePerUnit) || 0));
-    const liveMat = ((parseFloat(draftMatQty ?? item.materialsQuantity ?? "0") || 0) * (parseFloat(draftMatCpu ?? item.materialsCostPerUnit ?? "0") || 0));
-    const liveTotal = liveLabor + liveMat;
+    const liveConstr = ((parseFloat(draftMatQty ?? item.materialsQuantity ?? "0") || 0) * (parseFloat(draftMatCpu ?? item.materialsCostPerUnit ?? "0") || 0));
+    const liveDes = ((parseFloat(draftDesQty ?? item.designMaterialsQuantity ?? "0") || 0) * (parseFloat(draftDesCpu ?? item.designMaterialsCostPerUnit ?? "0") || 0));
+    const liveTotal = liveLabor + liveConstr + liveDes;
     const displayTotal = liveTotal > 0 ? liveTotal : Number(item.totalBudgeted);
 
     const flash = flashRows[String(item.id)];
     const isSelected = selectedIds.has(item.id);
-    const hasMaterials = !!(item.materialsQuantity || item.materialsCostPerUnit || item.materialsTotal);
-    const showMatRow = canEdit || hasMaterials;
+    const hasConstrMaterials = !!(item.materialsQuantity || item.materialsCostPerUnit || item.materialsTotal);
+    const hasDesMaterials = !!(item.designMaterialsQuantity || item.designMaterialsCostPerUnit || item.designMaterialsTotal);
+    const showMatRow = canEdit || hasConstrMaterials;
+    const showDesRow = canEdit || hasDesMaterials;
+
+    // Purchaser label helper
+    const purchaserLabel = (type: string) => type === "contractor" ? "Contractor" : "Neumann Homes";
 
     const rowBase = `transition-colors duration-700 group ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : isSelected ? "bg-primary/5" : "hover:bg-slate-50/60"}`;
 
@@ -664,13 +682,25 @@ export default function JobDetail() {
           </td>
         </tr>
 
-        {/* Row 2: Materials (only for privileged / when there are material values) */}
+        {/* Row 2: Construction Materials */}
         {showMatRow && !bulkMode && (
           <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-violet-50/30"} border-t border-violet-100/60`}>
             <td className={`py-2 align-top ${isChild ? "pl-10 pr-4" : "px-6"}`}>
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-600 uppercase tracking-wide">
-                <Package className="w-3 h-3" /> Materials
+                <Package className="w-3 h-3" /> Const. Materials
               </span>
+              {canEdit ? (
+                <select
+                  value={item.constructionMaterialsPurchaserType ?? "neumann_homes"}
+                  onChange={e => saveField(item.id, "constructionMaterialsPurchaserType", e.target.value)}
+                  className="mt-0.5 block text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-violet-300"
+                >
+                  <option value="neumann_homes">Neumann Homes</option>
+                  <option value="contractor">Contractor</option>
+                </select>
+              ) : (
+                <div className="text-[10px] text-slate-400 mt-0.5">{purchaserLabel(item.constructionMaterialsPurchaserType ?? "neumann_homes")}</div>
+              )}
             </td>
             <td className="px-4 py-2 align-top hidden sm:table-cell">
               <div className="flex items-center gap-1 flex-wrap">
@@ -689,9 +719,58 @@ export default function JobDetail() {
               </div>
             </td>
             <td className="px-4 py-2 align-top text-right">
-              {hasMaterials || liveMat > 0 ? (
+              {hasConstrMaterials || liveConstr > 0 ? (
                 <span className="text-sm font-semibold text-violet-700">
-                  {formatMoney(liveMat > 0 ? liveMat : parseFloat(item.materialsTotal ?? "0"))}
+                  {formatMoney(liveConstr > 0 ? liveConstr : parseFloat(item.materialsTotal ?? "0"))}
+                </span>
+              ) : (
+                <span className="text-xs text-slate-300 italic">—</span>
+              )}
+            </td>
+            <td className="px-4 py-2 align-top" />
+          </tr>
+        )}
+
+        {/* Row 3: Design Materials */}
+        {showDesRow && !bulkMode && (
+          <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-teal-50/30"} border-t border-teal-100/60`}>
+            <td className={`py-2 align-top ${isChild ? "pl-10 pr-4" : "px-6"}`}>
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-600 uppercase tracking-wide">
+                <Package className="w-3 h-3" /> Design Materials
+              </span>
+              {canEdit ? (
+                <select
+                  value={item.designMaterialsPurchaserType ?? "neumann_homes"}
+                  onChange={e => saveField(item.id, "designMaterialsPurchaserType", e.target.value)}
+                  className="mt-0.5 block text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-300"
+                >
+                  <option value="neumann_homes">Neumann Homes</option>
+                  <option value="contractor">Contractor</option>
+                </select>
+              ) : (
+                <div className="text-[10px] text-slate-400 mt-0.5">{purchaserLabel(item.designMaterialsPurchaserType ?? "neumann_homes")}</div>
+              )}
+            </td>
+            <td className="px-4 py-2 align-top hidden sm:table-cell">
+              <div className="flex items-center gap-1 flex-wrap">
+                <InlineCell value={item.designMaterialsQuantity ?? ""} type="number" placeholder="qty"
+                  onSave={v => saveField(item.id, "designMaterialsQuantity", v)}
+                  onDraftChange={v => setDraftDesQty(v)}
+                  className="w-14 text-teal-700" />
+                <InlineCell value={item.designMaterialsUnit ?? ""} placeholder="unit"
+                  onSave={v => saveField(item.id, "designMaterialsUnit", v)}
+                  className="w-12 text-teal-600 text-xs" />
+                <span className="text-slate-300 text-xs">×</span>
+                <InlineCell value={item.designMaterialsCostPerUnit ?? ""} type="number" placeholder="$/unit"
+                  onSave={v => saveField(item.id, "designMaterialsCostPerUnit", v)}
+                  onDraftChange={v => setDraftDesCpu(v)}
+                  className="w-20 text-teal-700" />
+              </div>
+            </td>
+            <td className="px-4 py-2 align-top text-right">
+              {hasDesMaterials || liveDes > 0 ? (
+                <span className="text-sm font-semibold text-teal-700">
+                  {formatMoney(liveDes > 0 ? liveDes : parseFloat(item.designMaterialsTotal ?? "0"))}
                 </span>
               ) : (
                 <span className="text-xs text-slate-300 italic">—</span>
@@ -861,6 +940,11 @@ export default function JobDetail() {
     const [matQty, setMatQty] = useState(item.materialsQuantity ?? "");
     const [matUnit, setMatUnit] = useState(item.materialsUnit ?? "");
     const [matCpu, setMatCpu] = useState(item.materialsCostPerUnit ?? "");
+    const [constrPurchaser, setConstrPurchaser] = useState(item.constructionMaterialsPurchaserType ?? "neumann_homes");
+    const [desQty, setDesQty] = useState(item.designMaterialsQuantity ?? "");
+    const [desUnit, setDesUnit] = useState(item.designMaterialsUnit ?? "");
+    const [desCpu, setDesCpu] = useState(item.designMaterialsCostPerUnit ?? "");
+    const [desPurchaser, setDesPurchaser] = useState(item.designMaterialsPurchaserType ?? "neumann_homes");
     const [contractorVal, setContractorVal] = useState<string>(
       item.assignedToUserId ? String(item.assignedToUserId) : item.placeholderName ? "__placeholder__" : ""
     );
@@ -875,7 +959,8 @@ export default function JobDetail() {
     const reasonLen = localReason.trim().length;
     const laborTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
     const matsTotal = (parseFloat(matQty) || 0) * (parseFloat(matCpu) || 0);
-    const total = laborTotal + matsTotal;
+    const desTotal = (parseFloat(desQty) || 0) * (parseFloat(desCpu) || 0);
+    const total = laborTotal + matsTotal + desTotal;
 
     const handleSave = async () => {
       setSavingLocal(true);
@@ -902,11 +987,25 @@ export default function JobDetail() {
           const matQtyChanged = matQty !== (item.materialsQuantity ?? "");
           const matUnitChanged = matUnit !== (item.materialsUnit ?? "");
           const matCpuChanged = matCpu !== (item.materialsCostPerUnit ?? "");
-          if (matQtyChanged || matUnitChanged || matCpuChanged) {
+          const constrPurchaserChanged = constrPurchaser !== (item.constructionMaterialsPurchaserType ?? "neumann_homes");
+          const desQtyChanged = desQty !== (item.designMaterialsQuantity ?? "");
+          const desUnitChanged = desUnit !== (item.designMaterialsUnit ?? "");
+          const desCpuChanged = desCpu !== (item.designMaterialsCostPerUnit ?? "");
+          const desPurchaserChanged = desPurchaser !== (item.designMaterialsPurchaserType ?? "neumann_homes");
+
+          const needsPatch = matQtyChanged || matUnitChanged || matCpuChanged || constrPurchaserChanged
+            || desQtyChanged || desUnitChanged || desCpuChanged || desPurchaserChanged;
+
+          if (needsPatch) {
             await apiPatch(`/api/line-items/${item.id}`, {
               materialsQuantity: matQty || null,
               materialsUnit: matUnit || null,
               materialsCostPerUnit: matCpu || null,
+              constructionMaterialsPurchaserType: constrPurchaser,
+              designMaterialsQuantity: desQty || null,
+              designMaterialsUnit: desUnit || null,
+              designMaterialsCostPerUnit: desCpu || null,
+              designMaterialsPurchaserType: desPurchaser,
             });
             invalidateJob();
           }
@@ -1004,12 +1103,22 @@ export default function JobDetail() {
             </div>
           </div>
 
-          {/* Materials section — privileged non-contractor only */}
+          {/* Construction Materials section — privileged non-contractor only */}
           {isPrivileged && !isContractor && (
             <div className="border border-violet-200 rounded-xl overflow-hidden">
-              <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex items-center gap-2">
-                <Package className="w-3.5 h-3.5 text-violet-600" />
-                <span className="text-xs font-semibold text-violet-700 uppercase tracking-wide">Materials</span>
+              <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Package className="w-3.5 h-3.5 text-violet-600" />
+                  <span className="text-xs font-semibold text-violet-700 uppercase tracking-wide">Construction Materials</span>
+                </div>
+                <select
+                  value={constrPurchaser}
+                  onChange={e => setConstrPurchaser(e.target.value)}
+                  className="text-[11px] text-slate-600 bg-white border border-violet-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-violet-300"
+                >
+                  <option value="neumann_homes">Neumann Homes</option>
+                  <option value="contractor">Contractor</option>
+                </select>
               </div>
               <div className="px-4 py-3 grid grid-cols-3 gap-2">
                 <div>
@@ -1029,8 +1138,49 @@ export default function JobDetail() {
                 </div>
               </div>
               <div className="px-4 pb-3 flex justify-between items-center">
-                <span className="text-xs text-slate-500">Materials total</span>
+                <span className="text-xs text-slate-500">Const. materials total</span>
                 <span className="font-semibold text-violet-700">{formatMoney(matsTotal)}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Design Materials section — privileged non-contractor only */}
+          {isPrivileged && !isContractor && (
+            <div className="border border-teal-200 rounded-xl overflow-hidden">
+              <div className="px-4 py-2.5 bg-teal-50 border-b border-teal-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Package className="w-3.5 h-3.5 text-teal-600" />
+                  <span className="text-xs font-semibold text-teal-700 uppercase tracking-wide">Design Materials</span>
+                </div>
+                <select
+                  value={desPurchaser}
+                  onChange={e => setDesPurchaser(e.target.value)}
+                  className="text-[11px] text-slate-600 bg-white border border-teal-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-teal-300"
+                >
+                  <option value="neumann_homes">Neumann Homes</option>
+                  <option value="contractor">Contractor</option>
+                </select>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-3 gap-2">
+                <div>
+                  <Label className="text-xs font-medium text-teal-700">Qty</Label>
+                  <Input type="number" value={desQty} onChange={e => setDesQty(e.target.value)} className="mt-1 h-11 text-sm border-teal-200" placeholder="0" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium text-teal-700">Unit</Label>
+                  <Input value={desUnit} onChange={e => setDesUnit(e.target.value)} className="mt-1 h-11 text-sm border-teal-200" placeholder="each" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium text-teal-700">$/Unit</Label>
+                  <div className="relative mt-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-teal-400 text-sm pointer-events-none">$</span>
+                    <Input type="number" value={desCpu} onChange={e => setDesCpu(e.target.value)} className="pl-6 h-11 text-sm border-teal-200" placeholder="0.00" />
+                  </div>
+                </div>
+              </div>
+              <div className="px-4 pb-3 flex justify-between items-center">
+                <span className="text-xs text-slate-500">Design materials total</span>
+                <span className="font-semibold text-teal-700">{formatMoney(desTotal)}</span>
               </div>
             </div>
           )}
@@ -1088,6 +1238,11 @@ export default function JobDetail() {
     const [matQty, setMatQty] = useState("");
     const [matUnit, setMatUnit] = useState("");
     const [matCpu, setMatCpu] = useState("");
+    const [constrPurchaser, setConstrPurchaser] = useState("neumann_homes");
+    const [desQty, setDesQty] = useState("");
+    const [desUnit, setDesUnit] = useState("");
+    const [desCpu, setDesCpu] = useState("");
+    const [desPurchaser, setDesPurchaser] = useState("neumann_homes");
     const [contractorVal, setContractorVal] = useState("");
     const [placeholderInput, setPlaceholderInput] = useState("");
     const [localReason, setLocalReason] = useState("");
@@ -1095,7 +1250,8 @@ export default function JobDetail() {
 
     const laborTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
     const matsTotal = (parseFloat(matQty) || 0) * (parseFloat(matCpu) || 0);
-    const total = laborTotal + matsTotal;
+    const desTotal = (parseFloat(desQty) || 0) * (parseFloat(desCpu) || 0);
+    const total = laborTotal + matsTotal + desTotal;
     const reasonLen = localReason.trim().length;
     const canSave = !isPostSow || reasonLen >= 20;
 
@@ -1114,7 +1270,8 @@ export default function JobDetail() {
           ...(isPostSow && canEdit ? { postSowReason: localReason.trim() } : {}),
         });
         // If materials were provided, patch them in
-        if (isPrivileged && !isContractor && (matQty || matCpu)) {
+        const hasMaterials = isPrivileged && !isContractor && (matQty || matCpu || desQty || desCpu);
+        if (hasMaterials) {
           const items = (job?.lineItems as LineItemWithChildren[]) || [];
           const allLeaf = items.flatMap(i => i.children?.length > 0 ? i.children : [i]);
           const justCreated = allLeaf.slice(-1)[0];
@@ -1123,6 +1280,11 @@ export default function JobDetail() {
               materialsQuantity: matQty || null,
               materialsUnit: matUnit || null,
               materialsCostPerUnit: matCpu || null,
+              constructionMaterialsPurchaserType: constrPurchaser,
+              designMaterialsQuantity: desQty || null,
+              designMaterialsUnit: desUnit || null,
+              designMaterialsCostPerUnit: desCpu || null,
+              designMaterialsPurchaserType: desPurchaser,
             });
             invalidateJob();
           }
@@ -1202,12 +1364,22 @@ export default function JobDetail() {
             </div>
           </div>
 
-          {/* Materials section — privileged non-contractor only */}
+          {/* Construction Materials section — privileged non-contractor only */}
           {isPrivileged && !isContractor && (
             <div className="border border-violet-200 rounded-xl overflow-hidden">
-              <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex items-center gap-2">
-                <Package className="w-3.5 h-3.5 text-violet-600" />
-                <span className="text-xs font-semibold text-violet-700 uppercase tracking-wide">Materials (optional)</span>
+              <div className="px-4 py-2.5 bg-violet-50 border-b border-violet-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Package className="w-3.5 h-3.5 text-violet-600" />
+                  <span className="text-xs font-semibold text-violet-700 uppercase tracking-wide">Const. Materials (optional)</span>
+                </div>
+                <select
+                  value={constrPurchaser}
+                  onChange={e => setConstrPurchaser(e.target.value)}
+                  className="text-[11px] text-slate-600 bg-white border border-violet-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-violet-300"
+                >
+                  <option value="neumann_homes">Neumann Homes</option>
+                  <option value="contractor">Contractor</option>
+                </select>
               </div>
               <div className="px-4 py-3 grid grid-cols-3 gap-2">
                 <div>
@@ -1223,6 +1395,43 @@ export default function JobDetail() {
                   <div className="relative mt-1">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-violet-400 text-sm pointer-events-none">$</span>
                     <Input type="number" value={matCpu} onChange={e => setMatCpu(e.target.value)} className="pl-6 h-11 text-sm border-violet-200" placeholder="0.00" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Design Materials section — privileged non-contractor only */}
+          {isPrivileged && !isContractor && (
+            <div className="border border-teal-200 rounded-xl overflow-hidden">
+              <div className="px-4 py-2.5 bg-teal-50 border-b border-teal-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Package className="w-3.5 h-3.5 text-teal-600" />
+                  <span className="text-xs font-semibold text-teal-700 uppercase tracking-wide">Design Materials (optional)</span>
+                </div>
+                <select
+                  value={desPurchaser}
+                  onChange={e => setDesPurchaser(e.target.value)}
+                  className="text-[11px] text-slate-600 bg-white border border-teal-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-teal-300"
+                >
+                  <option value="neumann_homes">Neumann Homes</option>
+                  <option value="contractor">Contractor</option>
+                </select>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-3 gap-2">
+                <div>
+                  <Label className="text-xs font-medium text-teal-700">Qty</Label>
+                  <Input type="number" value={desQty} onChange={e => setDesQty(e.target.value)} className="mt-1 h-11 text-sm border-teal-200" placeholder="0" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium text-teal-700">Unit</Label>
+                  <Input value={desUnit} onChange={e => setDesUnit(e.target.value)} className="mt-1 h-11 text-sm border-teal-200" placeholder="each" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium text-teal-700">$/Unit</Label>
+                  <div className="relative mt-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-teal-400 text-sm pointer-events-none">$</span>
+                    <Input type="number" value={desCpu} onChange={e => setDesCpu(e.target.value)} className="pl-6 h-11 text-sm border-teal-200" placeholder="0.00" />
                   </div>
                 </div>
               </div>
@@ -1639,7 +1848,8 @@ export default function JobDetail() {
         {/* Materials Spending Section — privileged non-contractor only */}
         {isPrivileged && !isContractor && (() => {
           const allLeafItems = lineItems.flatMap(i => i.children?.length > 0 ? i.children : [i]);
-          const totalMatBudget = allLeafItems.reduce((s, i) => s + parseFloat(i.materialsTotal ?? "0"), 0);
+          const totalMatBudget = allLeafItems.reduce((s, i) =>
+            s + parseFloat(i.materialsTotal ?? "0") + parseFloat(i.designMaterialsTotal ?? "0"), 0);
           const totalMatSpent = (materialsSpending || []).reduce((s, e) => s + parseFloat(e.amount), 0);
           const matRemaining = totalMatBudget - totalMatSpent;
           const matPct = totalMatBudget > 0 ? Math.min((totalMatSpent / totalMatBudget) * 100, 100) : 0;
