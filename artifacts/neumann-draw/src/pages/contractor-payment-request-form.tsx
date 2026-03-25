@@ -22,6 +22,8 @@ export default function ContractorPaymentRequestForm() {
   const [payJobId, setPayJobId] = useState("");
   const [payDescription, setPayDescription] = useState("");
   const [payAmount, setPayAmount] = useState("");
+  const [payWorkStartDate, setPayWorkStartDate] = useState("");
+  const [payWorkEndDate, setPayWorkEndDate] = useState(new Date().toISOString().split("T")[0]);
   const [payInvoice, setPayInvoice] = useState<File | null>(null);
   const [payReviewing, setPayReviewing] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +35,7 @@ export default function ContractorPaymentRequestForm() {
   const payAmountNum = parseFloat(payAmount);
   const payAmountValid = !isNaN(payAmountNum) && payAmountNum > 0;
 
-  const canReview = payJobId.trim() && payDescLen >= 20 && payAmountValid;
+  const canReview = payJobId.trim() && payDescLen >= 20 && payAmountValid && payWorkStartDate && payWorkEndDate;
 
   const handleReview = () => {
     if (!canReview) return;
@@ -61,6 +63,8 @@ export default function ContractorPaymentRequestForm() {
       formData.append("job_address", payJobId.trim());
       formData.append("description", payDescription.trim());
       formData.append("amount_requested", amount.toFixed(2));
+      formData.append("work_start_date", payWorkStartDate);
+      formData.append("work_end_date", payWorkEndDate);
       if (payInvoice) formData.append("invoice", payInvoice);
       await submitRequest.mutateAsync(formData);
       navigate("/dashboard");
@@ -129,6 +133,31 @@ export default function ContractorPaymentRequestForm() {
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="pay-start-date">Work Start Date <span className="text-red-500">*</span></Label>
+                  <Input
+                    id="pay-start-date"
+                    type="date"
+                    value={payWorkStartDate}
+                    onChange={(e) => setPayWorkStartDate(e.target.value)}
+                    max={payWorkEndDate || undefined}
+                    className="h-11"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pay-end-date">Work End Date <span className="text-red-500">*</span></Label>
+                  <Input
+                    id="pay-end-date"
+                    type="date"
+                    value={payWorkEndDate}
+                    onChange={(e) => setPayWorkEndDate(e.target.value)}
+                    min={payWorkStartDate || undefined}
+                    className="h-11"
+                  />
+                </div>
+              </div>
+
               <div className="space-y-1.5">
                 <Label>Invoice (optional)</Label>
                 <div
@@ -186,6 +215,14 @@ export default function ContractorPaymentRequestForm() {
                 <div className="flex justify-between">
                   <span className="text-slate-500">Amount</span>
                   <span className="font-bold text-primary">{formatMoney(payAmountNum)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Work Start Date</span>
+                  <span className="font-medium text-slate-800">{payWorkStartDate}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Work End Date</span>
+                  <span className="font-medium text-slate-800">{payWorkEndDate}</span>
                 </div>
                 {payInvoice && (
                   <div className="flex justify-between">
