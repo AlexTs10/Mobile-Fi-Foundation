@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import healthRouter from "./health.js";
@@ -65,5 +66,39 @@ router.get(
     res.json(contractors);
   }
 );
+
+// POST /api/admin/seed-defaults — one-time seed for production accounts
+// Protected by a static token; safe to call multiple times (upsert-style)
+router.post("/admin/seed-defaults", async (req, res) => {
+  if (req.headers["x-seed-token"] !== "neumann-seed-2026") {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
+  const password = await bcrypt.hash("password123", 10);
+
+  const seeds = [
+    { name: "Ethan", email: "ethan@neumann.com", username: "ethan", role: "owner" as const, firstPaymentPending: false },
+    { name: "Judson", email: "judson@neumann.com", username: "judson", role: "pm" as const, firstPaymentPending: false },
+    { name: "Napoleon", email: "napoleon@neumann.com", username: "napoleon", role: "ops" as const, firstPaymentPending: false },
+    { name: "Marcus Johnson", email: "marcus@example.com", username: "marcus", role: "contractor" as const, firstPaymentPending: true, companyName: "Marcus Construction" },
+    { name: "Derek Williams", email: "derek@example.com", username: "derek", role: "contractor" as const, firstPaymentPending: false, companyName: "Williams Remodeling" },
+  ];
+
+  const created: string[] = [];
+  const skipped: string[] = [];
+
+  for (const seed of seeds) {
+    const [existing] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, seed.email)).limit(1);
+    if (existing) {
+      skipped.push(seed.email);
+    } else {
+      await db.insert(usersTable).values({ ...seed, passwordHash: password });
+      created.push(seed.email);
+    }
+  }
+
+  res.json({ created, skipped, password: "password123" });
+});
 
 export default router;
