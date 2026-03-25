@@ -815,9 +815,9 @@ export default function JobDetail() {
           <>
             {/* LABOR sub-row */}
             {showLaborRow && (
-              <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-slate-50/50"} border-t border-slate-100`}>
+              <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-blue-50/30"} border-t border-blue-100/60`}>
                 <td className={`py-2 align-top ${subIndent}`}>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 uppercase tracking-wide">
                     <HardHat className="w-3 h-3" /> Labor
                   </span>
                 </td>
@@ -833,10 +833,10 @@ export default function JobDetail() {
                         }
                       }}
                       onDraftChange={v => setDraftQty(v)}
-                      className="w-14 text-slate-700" />
+                      className="w-14 text-blue-700" />
                     <InlineCell value={item.unit} placeholder="unit"
                       onSave={v => saveField(item.id, "unit", v)}
-                      className="w-12 text-slate-600 text-xs" />
+                      className="w-12 text-blue-600 text-xs" />
                     <span className="text-slate-300 text-xs">×</span>
                     <InlineCell value={item.pricePerUnit} type="number" placeholder="price"
                       onSave={v => {
@@ -848,12 +848,12 @@ export default function JobDetail() {
                         }
                       }}
                       onDraftChange={v => setDraftPpu(v)}
-                      className="w-20 text-slate-700" />
+                      className="w-20 text-blue-700" />
                   </div>
                 </td>
                 <td className="px-4 py-2 align-top text-right">
                   {liveLabor > 0 || Number(item.totalBudgeted) > 0 ? (
-                    <span className="text-sm font-semibold text-slate-700">
+                    <span className="text-sm font-semibold text-blue-700">
                       {formatMoney(liveLabor > 0 ? liveLabor : Number(item.quantity) * Number(item.pricePerUnit))}
                     </span>
                   ) : (
@@ -1332,27 +1332,27 @@ export default function JobDetail() {
           </div>
 
           {/* Labor section */}
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
-              <HardHat className="w-3.5 h-3.5 text-slate-500" />
-              <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Labor</span>
+          <div className="border border-blue-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-2.5 bg-blue-50 border-b border-blue-100 flex items-center gap-2">
+              <HardHat className="w-3.5 h-3.5 text-blue-600" />
+              <span className="text-xs font-semibold text-blue-700 uppercase tracking-wide">Labor</span>
             </div>
             <div className="px-4 py-3 grid grid-cols-3 gap-2">
               <div>
-                <Label className="text-xs font-medium text-slate-600">Qty</Label>
+                <Label className="text-xs font-medium text-blue-700">Qty</Label>
                 <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
                 {isPostSow && canEdit && qtyChanged && (
                   <p className="text-xs text-amber-600 mt-1 leading-tight">Creates CO</p>
                 )}
               </div>
               <div>
-                <Label className="text-xs font-medium text-slate-600">Unit</Label>
+                <Label className="text-xs font-medium text-blue-700">Unit</Label>
                 <Input value={unit} onChange={e => setUnit(e.target.value)} className="mt-1 h-11 text-sm" placeholder="sqft" />
               </div>
               <div>
-                <Label className="text-xs font-medium text-slate-600">$/Unit</Label>
+                <Label className="text-xs font-medium text-blue-700">$/Unit</Label>
                 <div className="relative mt-1">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-400 text-sm pointer-events-none">$</span>
                   <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
                 </div>
                 {isPostSow && canEdit && ppuChanged && (
@@ -1361,15 +1361,15 @@ export default function JobDetail() {
               </div>
             </div>
             <div className="px-4 pb-3 flex justify-between items-center">
-              <span className="text-xs text-slate-500">Labor total</span>
-              <span className="font-semibold text-slate-900">{formatMoney(laborTotal)}</span>
+              <span className="text-xs text-blue-600">Labor total</span>
+              <span className="font-semibold text-blue-900">{formatMoney(laborTotal)}</span>
             </div>
-            <div className="px-4 pb-3 border-t border-slate-100 pt-2">
-              <Label className="text-xs font-medium text-slate-500">Description <span className="text-slate-300 font-normal">(optional)</span></Label>
-              <Input value={laborDesc} onChange={e => setLaborDesc(e.target.value)} className="mt-1 h-9 text-sm" placeholder="e.g. frame exterior walls" />
+            <div className="px-4 pb-3 border-t border-blue-100 pt-2">
+              <Label className="text-xs font-medium text-blue-600">Description <span className="text-blue-300 font-normal">(optional)</span></Label>
+              <Input value={laborDesc} onChange={e => setLaborDesc(e.target.value)} className="mt-1 h-9 text-sm border-blue-200" placeholder="e.g. frame exterior walls" />
             </div>
-            <div className="px-4 pb-3 border-t border-slate-100 pt-3">
-              <Label className="text-xs font-medium text-slate-600">Contractor (Labor)</Label>
+            <div className="px-4 pb-3 border-t border-blue-100 pt-3">
+              <Label className="text-xs font-medium text-blue-700">Contractor (Labor)</Label>
               <Select value={contractorVal} onValueChange={v => { setContractorVal(v); if (v === "__placeholder__") setPlaceholderInput(item.placeholderName || ""); }}>
                 <SelectTrigger className="mt-1 h-11">
                   <SelectValue placeholder="Assign contractor…" />
@@ -1622,30 +1622,30 @@ export default function JobDetail() {
           </div>
 
           {/* Labor section */}
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-              <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Labor</span>
+          <div className="border border-blue-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-2.5 bg-blue-50 border-b border-blue-100">
+              <span className="text-xs font-semibold text-blue-700 uppercase tracking-wide">Labor</span>
             </div>
             <div className="px-4 py-3 grid grid-cols-3 gap-2">
               <div>
-                <Label className="text-xs font-medium text-slate-600">Qty</Label>
+                <Label className="text-xs font-medium text-blue-700">Qty</Label>
                 <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
               </div>
               <div>
-                <Label className="text-xs font-medium text-slate-600">Unit</Label>
+                <Label className="text-xs font-medium text-blue-700">Unit</Label>
                 <Input value={unit} onChange={e => setUnit(e.target.value)} className="mt-1 h-11 text-sm" placeholder="sqft" />
               </div>
               <div>
-                <Label className="text-xs font-medium text-slate-600">$/Unit</Label>
+                <Label className="text-xs font-medium text-blue-700">$/Unit</Label>
                 <div className="relative mt-1">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-400 text-sm pointer-events-none">$</span>
                   <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
                 </div>
               </div>
             </div>
-            <div className="px-4 pb-3 border-t border-slate-100 pt-2">
-              <Label className="text-xs font-medium text-slate-500">Description <span className="text-slate-300 font-normal">(optional)</span></Label>
-              <Input value={laborDesc} onChange={e => setLaborDesc(e.target.value)} className="mt-1 h-9 text-sm" placeholder="e.g. frame exterior walls" />
+            <div className="px-4 pb-3 border-t border-blue-100 pt-2">
+              <Label className="text-xs font-medium text-blue-600">Description <span className="text-blue-300 font-normal">(optional)</span></Label>
+              <Input value={laborDesc} onChange={e => setLaborDesc(e.target.value)} className="mt-1 h-9 text-sm border-blue-200" placeholder="e.g. frame exterior walls" />
             </div>
           </div>
 
