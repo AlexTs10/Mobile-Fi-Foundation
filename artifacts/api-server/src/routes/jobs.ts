@@ -491,6 +491,47 @@ router.get("/public", async (_req, res) => {
   res.json(jobs);
 });
 
+// PATCH /api/jobs/:id/line-items/reorder — batch update displayOrder (pm/owner only)
+router.patch(
+  "/:id/line-items/reorder",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const jobId = parseInt(req.params.id);
+    if (isNaN(jobId)) { res.status(400).json({ error: "Invalid job id" }); return; }
+
+    const { items } = req.body as { items: { id: number; displayOrder: number }[] };
+    if (!Array.isArray(items) || items.length === 0) {
+      res.status(400).json({ error: "items must be a non-empty array" });
+      return;
+    }
+
+    // Validate all items belong to this job
+    const ids = items.map((i) => i.id);
+    const existing = await db
+      .select({ id: lineItemsTable.id })
+      .from(lineItemsTable)
+      .where(and(eq(lineItemsTable.jobId, jobId), inArray(lineItemsTable.id, ids)));
+
+    if (existing.length !== ids.length) {
+      res.status(400).json({ error: "One or more items do not belong to this job" });
+      return;
+    }
+
+    // Batch update displayOrder
+    await Promise.all(
+      items.map((item) =>
+        db
+          .update(lineItemsTable)
+          .set({ displayOrder: item.displayOrder })
+          .where(eq(lineItemsTable.id, item.id))
+      )
+    );
+
+    res.json({ success: true });
+  }
+);
+
 // GET /api/jobs/:id — job detail with nested line items
 router.get("/:id", authenticateToken, async (req, res) => {
   const jobId = parseInt(req.params.id);
@@ -550,13 +591,15 @@ router.get("/:id", authenticateToken, async (req, res) => {
       laborAssignedToUserId: lineItemsTable.laborAssignedToUserId,
       assignedToUserName: usersTable.name,
       placeholderName: lineItemsTable.placeholderName,
+      displayOrder: lineItemsTable.displayOrder,
       wasMissingFromSow: lineItemsTable.wasMissingFromSow,
       postSowAddition: lineItemsTable.postSowAddition,
       createdAt: lineItemsTable.createdAt,
     })
     .from(lineItemsTable)
     .leftJoin(usersTable, eq(usersTable.id, lineItemsTable.assignedToUserId))
-    .where(eq(lineItemsTable.jobId, jobId));
+    .where(eq(lineItemsTable.jobId, jobId))
+    .orderBy(lineItemsTable.displayOrder, lineItemsTable.id);
 
   // Compute parent IDs from ALL items — must happen before any filtering
   const parentIdSet = new Set(
@@ -724,6 +767,13 @@ router.post(
     const matTotal = matQty !== null && matCpu !== null ? matQty * matCpu : 0;
     const total = (laborTotal + matTotal).toFixed(2);
 
+    // Calculate displayOrder: max existing + 1 within same scope (root or under parent)
+    const [maxOrderRow] = await db
+      .select({ maxOrder: sql<number>`coalesce(max(${lineItemsTable.displayOrder}), 0)` })
+      .from(lineItemsTable)
+      .where(eq(lineItemsTable.jobId, jobId));
+    const nextDisplayOrder = (maxOrderRow?.maxOrder ?? 0) + 1;
+
     const [lineItem] = await db
       .insert(lineItemsTable)
       .values({
@@ -746,6 +796,7 @@ router.post(
         postSowReason: isPostSow ? postSowReason.trim() : null,
         wasMissingFromSow: isPostSow,
         addedByUserId: user.id,
+        displayOrder: nextDisplayOrder,
       })
       .returning();
 

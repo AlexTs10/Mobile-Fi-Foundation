@@ -95,3 +95,40 @@ export function useDeleteJob() {
     },
   });
 }
+
+export function useDeleteLineItem(jobId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (lineItemId: number) => {
+      const res = await fetch(`${BASE}/api/line-items/${lineItemId}`, {
+        method: "DELETE",
+        headers: getHeaders(),
+      });
+      if (res.status === 204) return;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to delete line item");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/jobs/${jobId}`] });
+    },
+  });
+}
+
+export function useReorderLineItems(jobId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (items: { id: number; displayOrder: number }[]) => {
+      const res = await fetch(`${BASE}/api/jobs/${jobId}/line-items/reorder`, {
+        method: "PATCH",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to reorder line items");
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/jobs/${jobId}`] });
+    },
+  });
+}

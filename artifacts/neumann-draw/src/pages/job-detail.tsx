@@ -1,7 +1,16 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useRoute, Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { useJob, useUpdateJobDetails } from "@/hooks/use-jobs";
+import { useJob, useUpdateJobDetails, useDeleteLineItem, useReorderLineItems } from "@/hooks/use-jobs";
+import {
+  DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useBulkAssignLineItems } from "@/hooks/use-line-items";
 import { useContractors } from "@/hooks/use-contractors";
 import { useAuth } from "@/hooks/use-auth";
@@ -24,8 +33,12 @@ import {
   ArrowLeft, Plus, HardHat, FileSpreadsheet, Building, Loader2,
   TrendingUp, ChevronDown, ChevronRight, ChevronUp, GitBranch, AlertTriangle,
   Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2, LayoutTemplate, Trash2,
-  Package, DollarSign, Pencil, Ruler,
+  Package, DollarSign, Pencil, Ruler, GripVertical,
 } from "lucide-react";
+import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
+} from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -75,6 +88,7 @@ interface LineItemWithChildren {
   laborAssignedToUserId: number | null;
   assignedToUserName: string | null;
   placeholderName: string | null;
+  displayOrder: number;
   wasMissingFromSow: boolean | null;
   postSowAddition: boolean | null;
   createdAt: string;
@@ -194,6 +208,18 @@ export default function JobDetail() {
   const [mobileSheet, setMobileSheet] = useState<MobileSheetState>(null);
   const [mobileExpandedCards, setMobileExpandedCards] = useState<Set<number>>(new Set());
 
+  // ── drag-and-drop + delete line items ────────────────────────────────
+  const deleteLineItem = useDeleteLineItem(jobId);
+  const reorderLineItems = useReorderLineItems(jobId);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; trade: string; isGroup: boolean } | null>(null);
+  const [isDraggingRow, setIsDraggingRow] = useState(false);
+  const [localRootItems, setLocalRootItems] = useState<LineItemWithChildren[]>([]);
+  const [localChildMap, setLocalChildMap] = useState<Record<number, LineItemWithChildren[]>>({});
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
   // ── API helpers ──────────────────────────────────────────────────────
   const apiPatch = useCallback(async (url: string, body: Record<string, unknown>) => {
     const res = await fetch(`${BASE}${url}`, {
@@ -235,16 +261,6 @@ export default function JobDetail() {
   const invalidateJob = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: [`/api/jobs/${jobId}`] });
   }, [queryClient, jobId]);
-
-  const deleteLineItem = useCallback(async (itemId: number) => {
-    try {
-      await apiDelete(`/api/line-items/${itemId}`);
-      invalidateJob();
-    } catch (e: unknown) {
-      toast({ title: "Failed to delete line item", description: e instanceof Error ? e.message : "", variant: "destructive" });
-      throw e;
-    }
-  }, [apiDelete, invalidateJob, toast]);
 
   // Initialize all mobile trade group cards as expanded on load
   useEffect(() => {
@@ -360,6 +376,49 @@ export default function JobDetail() {
       return n;
     });
   };
+
+  // Sync server line items → local drag state (skip if currently dragging)
+  useEffect(() => {
+    if (isDraggingRow) return;
+    const items = ((job as { lineItems?: LineItemWithChildren[] })?.lineItems || []) as LineItemWithChildren[];
+    setLocalRootItems(items);
+    const childMap: Record<number, LineItemWithChildren[]> = {};
+    for (const item of items) {
+      if (item.children && item.children.length > 0) childMap[item.id] = item.children;
+    }
+    setLocalChildMap(childMap);
+  }, [job, isDraggingRow]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Root items drag-end handler
+  const handleRootDragEnd = useCallback((event: DragEndEvent) => {
+    setIsDraggingRow(false);
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setLocalRootItems(prev => {
+      const oldIdx = prev.findIndex(i => i.id === active.id);
+      const newIdx = prev.findIndex(i => i.id === over.id);
+      if (oldIdx === -1 || newIdx === -1) return prev;
+      const reordered = arrayMove(prev, oldIdx, newIdx);
+      reorderLineItems.mutate(reordered.map((item, idx) => ({ id: item.id, displayOrder: (idx + 1) * 10 })));
+      return reordered;
+    });
+  }, [reorderLineItems]);
+
+  // Child items drag-end handler (per parent)
+  const handleChildDragEnd = useCallback((parentId: number, event: DragEndEvent) => {
+    setIsDraggingRow(false);
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setLocalChildMap(prev => {
+      const children = prev[parentId] || [];
+      const oldIdx = children.findIndex(i => i.id === active.id);
+      const newIdx = children.findIndex(i => i.id === over.id);
+      if (oldIdx === -1 || newIdx === -1) return prev;
+      const reordered = arrayMove(children, oldIdx, newIdx);
+      reorderLineItems.mutate(reordered.map((item, idx) => ({ id: item.id, displayOrder: (idx + 1) * 10 })));
+      return { ...prev, [parentId]: reordered };
+    });
+  }, [reorderLineItems]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -587,6 +646,16 @@ export default function JobDetail() {
 
   // ── Inline leaf row ──────────────────────────────────────────────────
   function InlineLeafRow({ item, isChild = false }: { item: LineItemWithChildren; isChild?: boolean }) {
+    const {
+      attributes: leafAttr, listeners: leafListeners, setNodeRef: leafRef,
+      transform: leafTransform, transition: leafTransition, isDragging: isLeafDragging,
+    } = useSortable({ id: item.id, disabled: !canEdit || bulkMode || !isChild });
+    const leafDragStyle = {
+      transform: CSS.Transform.toString(leafTransform),
+      transition: leafTransition,
+      opacity: isLeafDragging ? 0.4 : 1,
+    };
+
     const [draftQty, setDraftQty] = useState<string | null>(null);
     const [draftPpu, setDraftPpu] = useState<string | null>(null);
     const [draftMatQty, setDraftMatQty] = useState<string | null>(null);
@@ -619,17 +688,35 @@ export default function JobDetail() {
       <>
         {/* Header row — label + total only, no qty/cost/assignee fields */}
         <tr
+          ref={leafRef}
+          style={{ cursor: bulkMode ? "default" : "pointer", ...leafDragStyle }}
           className={headerRowBase}
           onClick={() => bulkMode ? toggleItem(item.id) : setIsLeafExpanded(v => !v)}
-          style={{ cursor: bulkMode ? "default" : "pointer" }}
         >
+          {/* Drag handle for child items */}
+          {canEdit && !bulkMode && isChild && (
+            <td className="pl-2 py-3 align-top w-7" onClick={e => e.stopPropagation()}>
+              <div
+                {...leafAttr}
+                {...leafListeners}
+                className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 flex items-center justify-center pt-0.5"
+                title="Drag to reorder"
+              >
+                <GripVertical className="w-4 h-4" />
+              </div>
+            </td>
+          )}
+          {/* Spacer for root leaf rows to align with parent drag handle column */}
+          {canEdit && !bulkMode && !isChild && (
+            <td className="pl-2 py-3 align-top w-7" />
+          )}
           {bulkMode && (
             <td className="pl-4 py-3 align-top w-8">
               <input type="checkbox" checked={isSelected} readOnly onClick={e => e.stopPropagation()}
                 className="w-4 h-4 accent-primary cursor-pointer" />
             </td>
           )}
-          <td className={`py-3 align-top ${isChild ? "pl-10 pr-4" : bulkMode ? "pr-4" : "px-6"}`}>
+          <td className={`py-3 align-top ${isChild ? "pl-10 pr-4" : bulkMode ? "pr-4" : canEdit ? "pl-1 pr-4" : "px-6"}`}>
             <div className="flex items-start gap-2">
               {!bulkMode && (
                 <span className="flex-shrink-0 mt-0.5">
@@ -680,11 +767,19 @@ export default function JobDetail() {
             })()}
           </td>
           <td className="px-4 py-3 align-top">
-            {bulkMode && (
+            {bulkMode ? (
               <span className={`text-xs ${isSelected ? "text-primary font-medium" : "text-slate-400"}`}>
                 {isSelected ? "Selected" : "Click to select"}
               </span>
-            )}
+            ) : canEdit ? (
+              <button
+                onClick={e => { e.stopPropagation(); setDeleteTarget({ id: item.id, trade: item.trade, isGroup: false }); }}
+                className="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-red-500 rounded transition-colors"
+                title="Delete line item"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            ) : null}
           </td>
         </tr>
 
@@ -849,12 +944,23 @@ export default function JobDetail() {
 
   // ── Inline parent row ────────────────────────────────────────────────
   function InlineParentRow({ item }: { item: LineItemWithChildren }) {
+    const {
+      attributes, listeners, setNodeRef, transform, transition, isDragging: isSortableDragging,
+    } = useSortable({ id: item.id, disabled: !canEdit || bulkMode });
+    const dragStyle = {
+      transform: CSS.Transform.toString(transform),
+      transition,
+      opacity: isSortableDragging ? 0.4 : 1,
+      zIndex: isSortableDragging ? 50 : undefined,
+    };
+
+    const children = localChildMap[item.id] ?? item.children;
     const isExpanded = expandedParents.has(item.id) || bulkMode;
-    const childTotal = item.children.reduce((s, c) => {
+    const childTotal = children.reduce((s, c) => {
       const cb = budgetByItemId[c.id];
       return s + (cb ? cb.totalAuthorized : Number(c.totalBudgeted));
     }, 0);
-    const childIds = item.children.map(c => c.id);
+    const childIds = children.map(c => c.id);
     const allSelected = childIds.length > 0 && childIds.every(id => selectedIds.has(id));
     const someSelected = childIds.some(id => selectedIds.has(id)) && !allSelected;
     const flash = flashRows[String(item.id)];
@@ -891,9 +997,24 @@ export default function JobDetail() {
     return (
       <>
         <tr
+          ref={setNodeRef}
+          style={dragStyle}
           className={`border-b border-slate-200 transition-colors duration-700 ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-slate-50"} ${bulkMode ? "cursor-pointer hover:bg-slate-100/80" : "cursor-pointer hover:bg-slate-100/80"}`}
-          onClick={() => bulkMode ? toggleParentChildren(item.children) : toggleParent(item.id)}
+          onClick={() => bulkMode ? toggleParentChildren(children) : toggleParent(item.id)}
         >
+          {/* Drag handle — only when canEdit and not in bulk mode */}
+          {canEdit && !bulkMode && (
+            <td className="pl-2 py-3 align-middle w-7" onClick={e => e.stopPropagation()}>
+              <div
+                {...attributes}
+                {...listeners}
+                className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 flex items-center justify-center"
+                title="Drag to reorder"
+              >
+                <GripVertical className="w-4 h-4" />
+              </div>
+            </td>
+          )}
           {bulkMode && (
             <td className="pl-4 py-3 align-middle w-8">
               <input type="checkbox" checked={allSelected}
@@ -902,7 +1023,7 @@ export default function JobDetail() {
                 className="w-4 h-4 accent-primary cursor-pointer" />
             </td>
           )}
-          <td className={`${bulkMode ? "pr-4" : "px-6"} py-3 align-middle`}>
+          <td className={`${bulkMode ? "pr-4" : canEdit ? "pl-1 pr-4" : "px-6"} py-3 align-middle`}>
             <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
               {!bulkMode && (
                 <span onClick={() => toggleParent(item.id)}>
@@ -931,7 +1052,7 @@ export default function JobDetail() {
                 </span>
               )}
               <span className="text-xs text-slate-400 bg-slate-200 px-2 py-0.5 rounded-full flex-shrink-0">
-                {item.children.length} sub-item{item.children.length !== 1 ? "s" : ""}
+                {children.length} sub-item{children.length !== 1 ? "s" : ""}
               </span>
               {someSelected && <span className="text-xs text-primary font-medium bg-primary/10 px-2 py-0.5 rounded-full">{childIds.filter(id => selectedIds.has(id)).length} selected</span>}
             </div>
@@ -940,16 +1061,34 @@ export default function JobDetail() {
           <td className="px-4 py-3 align-middle text-right font-semibold text-slate-700">{formatMoney(childTotal)}</td>
           <td className="px-4 py-3 align-middle">
             {!bulkMode && canEdit && (
-              <Button size="sm" variant="outline" onClick={handleAddChild}
-                className="h-7 text-xs bg-white border-primary/30 text-primary hover:bg-primary/5">
-                <Plus className="w-3 h-3 mr-1" /> Add Line Item
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button size="sm" variant="outline" onClick={handleAddChild}
+                  className="h-7 text-xs bg-white border-primary/30 text-primary hover:bg-primary/5">
+                  <Plus className="w-3 h-3 mr-1" /> Add Line Item
+                </Button>
+                <button
+                  onClick={e => { e.stopPropagation(); setDeleteTarget({ id: item.id, trade: item.trade, isGroup: true }); }}
+                  className="p-1 text-slate-300 hover:text-red-500 rounded transition-colors"
+                  title="Delete trade group"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
           </td>
         </tr>
         {isExpanded && (
           <>
-            {item.children.map(child => <InlineLeafRow key={child.id} item={child} isChild />)}
+            <DndContext
+              sensors={dndSensors}
+              collisionDetection={closestCenter}
+              onDragStart={() => setIsDraggingRow(true)}
+              onDragEnd={(e) => handleChildDragEnd(item.id, e)}
+            >
+              <SortableContext items={children.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                {children.map(child => <InlineLeafRow key={child.id} item={child} isChild />)}
+              </SortableContext>
+            </DndContext>
             {newRowsForThisParent.map(r => <NewChildRowForm key={r.tempId} row={r} />)}
           </>
         )}
@@ -1095,7 +1234,7 @@ export default function JobDetail() {
       if (!deleteConfirm) { setDeleteConfirm(true); return; }
       setSavingLocal(true);
       try {
-        await deleteLineItem(item.id);
+        await deleteLineItem.mutateAsync(item.id);
         setMobileSheet(null);
         toast({ title: "Line item deleted" });
       } finally {
@@ -1901,22 +2040,32 @@ export default function JobDetail() {
               <table className="w-full text-sm text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium uppercase tracking-wider text-xs">
                   <tr>
+                    {canEdit && !bulkMode && <th className="pl-2 py-3 w-7" />}
                     {bulkMode && <th className="pl-4 py-3 w-8" />}
-                    <th className="px-6 py-3">Trade / Description</th>
+                    <th className={canEdit && !bulkMode ? "pl-1 pr-4 py-3" : "px-6 py-3"}>Trade / Description</th>
                     <th className="px-4 py-3 hidden sm:table-cell">Qty · Unit · $/Unit</th>
                     <th className="px-4 py-3 text-right">Total</th>
                     <th className="px-4 py-3">Assignee</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {lineItems.map(item => {
-                    if (item.isGroup || item.children?.length > 0) return <InlineParentRow key={item.id} item={item} />;
-                    return <InlineLeafRow key={item.id} item={item} />;
-                  })}
-                  {/* New rows for root-level items */}
-                  {newChildRows.filter(r => r.parentLineItemId === null).map(r => <NewChildRowForm key={r.tempId} row={r} />)}
-                  {addingParent && <NewParentRowInput />}
-                </tbody>
+                <DndContext
+                  sensors={dndSensors}
+                  collisionDetection={closestCenter}
+                  onDragStart={() => setIsDraggingRow(true)}
+                  onDragEnd={handleRootDragEnd}
+                >
+                  <SortableContext items={localRootItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
+                    <tbody className="divide-y divide-slate-100">
+                      {localRootItems.map(item => {
+                        if (item.isGroup || item.children?.length > 0) return <InlineParentRow key={item.id} item={item} />;
+                        return <InlineLeafRow key={item.id} item={item} />;
+                      })}
+                      {/* New rows for root-level items */}
+                      {newChildRows.filter(r => r.parentLineItemId === null).map(r => <NewChildRowForm key={r.tempId} row={r} />)}
+                      {addingParent && <NewParentRowInput />}
+                    </tbody>
+                  </SortableContext>
+                </DndContext>
               </table>
             </div>
             {/* Bottom actions */}
@@ -2506,6 +2655,40 @@ export default function JobDetail() {
           </div>
         </div>
       )}
+
+      {/* Delete line item confirmation dialog */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleteTarget?.isGroup ? "Trade Group" : "Line Item"}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget?.isGroup
+                ? `"${deleteTarget.trade}" and all its sub-items will be permanently deleted. This cannot be undone.`
+                : `"${deleteTarget?.trade}" will be permanently deleted. This cannot be undone.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700 text-white"
+              onClick={async () => {
+                if (!deleteTarget) return;
+                try {
+                  await deleteLineItem.mutateAsync(deleteTarget.id);
+                  toast({ title: `${deleteTarget.isGroup ? "Trade group" : "Line item"} deleted` });
+                } catch (e: unknown) {
+                  toast({ title: "Failed to delete", description: e instanceof Error ? e.message : "", variant: "destructive" });
+                } finally {
+                  setDeleteTarget(null);
+                }
+              }}
+            >
+              {deleteLineItem.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

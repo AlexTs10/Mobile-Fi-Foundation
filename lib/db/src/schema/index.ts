@@ -99,6 +99,7 @@ export const lineItemsTable = pgTable("line_items", {
   assignedToUserId: integer("assigned_to_user_id").references(() => usersTable.id),
   laborAssignedToUserId: integer("labor_assigned_to_user_id").references(() => usersTable.id),
   placeholderName: text("placeholder_name"),
+  displayOrder: integer("display_order").notNull().default(0),
   wasMissingFromSow: boolean("was_missing_from_sow").notNull().default(false),
   originalQuotedAmount: numeric("original_quoted_amount"),
   postSowAddition: boolean("post_sow_addition").notNull().default(false),
