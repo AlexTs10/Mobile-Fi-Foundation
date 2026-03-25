@@ -292,6 +292,7 @@ export default function DrawRequestBuilder() {
 
   const [states, setStates] = useState<Record<number, LineItemState>>({});
   const [modalBudget, setModalBudget] = useState<LineItemBudget | null>(null);
+  const [workDescription, setWorkDescription] = useState("");
 
   useEffect(() => {
     if (sessionStorage.getItem(CO_RETURN_FLAG)) {
@@ -318,7 +319,8 @@ export default function DrawRequestBuilder() {
     return amt > 0 && !exceedsBalance;
   });
 
-  const canReview = hasValidAmount;
+  const descLen = workDescription.trim().length;
+  const canReview = hasValidAmount && descLen >= 20;
 
   const handleReview = () => {
     if (!job || !budgets) return;
@@ -332,7 +334,7 @@ export default function DrawRequestBuilder() {
     const draft = {
       jobId,
       jobAddress: job.address,
-      workCompletedDescription: "",
+      workCompletedDescription: workDescription.trim(),
       selections,
       budgets,
     };
@@ -410,8 +412,25 @@ export default function DrawRequestBuilder() {
           ))}
         </div>
 
+        {/* Work description */}
+        <div className="mt-6">
+          <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+            Description of Work Completed <span className="text-red-500">*</span>
+          </label>
+          <textarea
+            value={workDescription}
+            onChange={(e) => setWorkDescription(e.target.value)}
+            placeholder="Describe the work you've completed in detail…"
+            rows={4}
+            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"
+          />
+          <p className={`text-xs mt-1 ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+            {descLen >= 20 ? "✓ Good to go" : `${descLen} / 20 characters minimum`}
+          </p>
+        </div>
+
         {/* Running total + submit */}
-        <div className="mt-6 space-y-3">
+        <div className="mt-4 space-y-3">
           <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center justify-between shadow-sm">
             <div className="text-sm font-semibold text-slate-500">Total requesting</div>
             <div className="text-2xl font-display font-bold text-primary">{formatMoney(runningTotal)}</div>
@@ -425,9 +444,11 @@ export default function DrawRequestBuilder() {
             Review Request →
           </Button>
 
-          {!hasValidAmount && (
+          {(!hasValidAmount || descLen < 20) && (
             <p className="text-center text-sm text-slate-400">
-              Choose an amount for at least one line item to continue.
+              {!hasValidAmount
+                ? "Choose an amount for at least one line item to continue."
+                : "Add a description of work completed (20 chars min) to continue."}
             </p>
           )}
         </div>
