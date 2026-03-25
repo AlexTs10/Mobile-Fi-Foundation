@@ -302,8 +302,7 @@ async function buildBudgetData(jobIds: number[]) {
       const designMaterialsContractorTotal = desIsNeumann ? 0 : desTotal;
 
       const approvedChangeOrderTotal = coTotalByLI[li.id] ?? 0;
-      // Contractor authorization is based on labor budget only
-      const totalAuthorized = laborTotal + approvedChangeOrderTotal;
+      const totalAuthorized = totalBudgeted + approvedChangeOrderTotal;
       const totalDrawn = drawnByLI[li.id] ?? 0;
       const remaining = totalAuthorized - totalDrawn;
       const percentDrawn = totalAuthorized > 0
