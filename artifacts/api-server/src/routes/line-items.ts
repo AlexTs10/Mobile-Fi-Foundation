@@ -75,14 +75,18 @@ router.patch(
     // Labor/materials split takes priority over qty * ppu
     if (laborBudget !== undefined || materialsBudget !== undefined) {
       const newLabor = laborBudget !== undefined
-        ? parseFloat(laborBudget)
-        : parseFloat(existing.laborBudget ?? existing.totalBudgeted);
+        ? (laborBudget === "" || laborBudget === null ? null : parseFloat(laborBudget))
+        : (existing.laborBudget ? parseFloat(existing.laborBudget) : parseFloat(existing.totalBudgeted ?? "0"));
       const newMaterials = materialsBudget !== undefined
-        ? parseFloat(materialsBudget)
-        : parseFloat(existing.materialsBudget ?? "0");
-      const total = (newLabor + newMaterials).toFixed(2);
-      updates.laborBudget = newLabor.toString();
-      updates.materialsBudget = newMaterials.toString();
+        ? (materialsBudget === "" || materialsBudget === null ? null : parseFloat(materialsBudget))
+        : (existing.materialsBudget ? parseFloat(existing.materialsBudget) : null);
+      
+      const laborVal = newLabor ?? 0;
+      const materialsVal = newMaterials ?? 0;
+      const total = (laborVal + materialsVal).toFixed(2);
+      
+      updates.laborBudget = newLabor !== null ? newLabor.toString() : null;
+      updates.materialsBudget = newMaterials !== null ? newMaterials.toString() : null;
       updates.totalBudgeted = total;
     } else if (quantity !== undefined || pricePerUnit !== undefined) {
       const qty = quantity != null ? parseFloat(quantity) : parseFloat(existing.quantity);
