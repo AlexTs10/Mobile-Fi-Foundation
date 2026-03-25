@@ -663,6 +663,9 @@ router.post(
       materialsQuantity,
       materialsUnit,
       materialsCostPerUnit,
+      designMaterialsQuantity,
+      designMaterialsUnit,
+      designMaterialsCostPerUnit,
     } = req.body;
 
     const isCategory = !parentLineItemId;
@@ -765,7 +768,13 @@ router.post(
     const matQty = materialsQuantity != null && materialsQuantity !== "" ? parseFloat(materialsQuantity) : null;
     const matCpu = materialsCostPerUnit != null && materialsCostPerUnit !== "" ? parseFloat(materialsCostPerUnit) : null;
     const matTotal = matQty !== null && matCpu !== null ? matQty * matCpu : 0;
-    const total = (laborTotal + matTotal).toFixed(2);
+
+    // Compute design materials total if design materials fields are provided
+    const desQty = designMaterialsQuantity != null && designMaterialsQuantity !== "" ? parseFloat(designMaterialsQuantity) : null;
+    const desCpu = designMaterialsCostPerUnit != null && designMaterialsCostPerUnit !== "" ? parseFloat(designMaterialsCostPerUnit) : null;
+    const desTotal = desQty !== null && desCpu !== null ? desQty * desCpu : 0;
+
+    const total = (laborTotal + matTotal + desTotal).toFixed(2);
 
     // Calculate displayOrder: max existing + 1 within same scope (root or under parent)
     const [maxOrderRow] = await db
@@ -790,6 +799,10 @@ router.post(
         materialsUnit: materialsUnit || null,
         materialsCostPerUnit: matCpu !== null ? matCpu.toString() : null,
         materialsTotal: matQty !== null && matCpu !== null ? matTotal.toFixed(2) : null,
+        designMaterialsQuantity: desQty !== null ? desQty.toString() : null,
+        designMaterialsUnit: designMaterialsUnit || null,
+        designMaterialsCostPerUnit: desCpu !== null ? desCpu.toString() : null,
+        designMaterialsTotal: desQty !== null && desCpu !== null ? desTotal.toFixed(2) : null,
         assignedToUserId: assignedToUserId ? parseInt(assignedToUserId) : null,
         placeholderName: placeholderName || null,
         postSowAddition: isPostSow,
