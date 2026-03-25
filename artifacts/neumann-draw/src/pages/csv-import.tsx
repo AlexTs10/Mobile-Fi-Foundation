@@ -81,7 +81,7 @@ export default function CsvImport() {
             </div>
           </div>
 
-          <Button size="lg" onClick={() => setLocation("/jobs")}>Return to Jobs</Button>
+          <Button size="lg" onClick={() => setLocation(`/jobs/${jobId}`)}>Return to Job Details</Button>
         </main>
       </div>
     );
@@ -92,9 +92,9 @@ export default function CsvImport() {
       <Navbar />
 
       <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <Link href="/jobs" className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-primary mb-6 transition-colors">
+        <Link href={`/jobs/${jobId}`} className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-primary mb-6 transition-colors">
           <ArrowLeft className="w-4 h-4 mr-1" />
-          Back to Jobs
+          Back to Job
         </Link>
 
         <div className="mb-8 flex justify-between items-end">

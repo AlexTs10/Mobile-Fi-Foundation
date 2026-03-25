@@ -69,7 +69,7 @@ export default function EditLineItem() {
     }, {
       onSuccess: () => {
         toast({ title: "Line Item Updated" });
-        setLocation("/jobs");
+        setLocation(`/jobs/${jobId}`);
       },
       onError: (err) => {
         toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -93,9 +93,9 @@ export default function EditLineItem() {
       <Navbar />
 
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <Link href="/jobs" className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-primary mb-6 transition-colors">
+        <Link href={`/jobs/${jobId}`} className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-primary mb-6 transition-colors">
           <ArrowLeft className="w-4 h-4 mr-1" />
-          Back to Jobs
+          Back to Job
         </Link>
 
         <form onSubmit={handleSubmit}>
@@ -226,7 +226,7 @@ export default function EditLineItem() {
                       type="button"
                       variant="outline"
                       className="w-full h-12 bg-white"
-                      onClick={() => setLocation("/jobs")}
+                      onClick={() => setLocation(`/jobs/${jobId}`)}
                     >
                       Cancel
                     </Button>

@@ -396,11 +396,11 @@ function JobCard({ job }: { job: BudgetJob }) {
               {totalCount} line item{totalCount !== 1 ? "s" : ""}
             </span>
             <Link
-              href={`/jobs/${job.id}/line-items/new`}
+              href={`/jobs/${job.id}`}
               onClick={e => e.stopPropagation()}
               className="text-xs text-primary hover:underline mt-1"
             >
-              Add Line Item
+              View job
             </Link>
             {expanded ? (
               <ChevronUp className="w-4 h-4 text-slate-400 mt-1" />

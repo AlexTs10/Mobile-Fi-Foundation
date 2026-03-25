@@ -32,7 +32,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus, Briefcase, Loader2, FileText, DollarSign, Trash2, CreditCard, Calendar, FolderPlus, FileSpreadsheet, UserPlus } from "lucide-react";
+import { Plus, Briefcase, ChevronRight, Loader2, FileText, DollarSign, Trash2, CreditCard, Calendar } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { toast } from "@/hooks/use-toast";
@@ -68,7 +68,7 @@ export default function JobsList() {
     if (isContractor) navigate("/contractor-payment-request");
   }, [isContractor]);
 
-  const isPrivileged = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
+  const isPrivileged = user?.role === "pm" || user?.role === "owner";
   const isOwner = user?.role === "owner";
 
   const [visibleStatuses, setVisibleStatuses] = useState<Set<JobStatus>>(new Set(DEFAULT_VISIBLE));
@@ -215,56 +215,66 @@ export default function JobsList() {
                   transition={{ duration: 0.3, delay: index * 0.05 }}
                   key={job.id}
                 >
-                  <Card className="h-full border-slate-200 shadow-md flex flex-col">
+                  <Card
+                    className="h-full hover-elevate cursor-pointer border-slate-200 shadow-md group"
+                    onClick={() => navigate(`/jobs/${job.id}`)}
+                  >
                     <CardContent className="p-6 flex flex-col h-full">
                       <div className="flex justify-between items-start mb-4">
                         {isPrivileged ? (
-                          <Select
-                            value={job.status}
-                            onValueChange={(val) => {
-                              if (val === job.status) return;
-                              setMilestoneDate(new Date().toISOString().slice(0, 10));
-                              setPendingStatusChange({ id: job.id, address: job.address, status: val });
-                            }}
-                          >
-                            <SelectTrigger
-                              className={`h-auto py-0.5 px-2 text-xs font-medium border rounded-full w-auto gap-1 ${cfg.color}`}
-                              style={{ boxShadow: "none" }}
+                          <div onClick={e => { e.stopPropagation(); e.preventDefault(); }}>
+                            <Select
+                              value={job.status}
+                              onValueChange={(val) => {
+                                if (val === job.status) return;
+                                setMilestoneDate(new Date().toISOString().slice(0, 10));
+                                setPendingStatusChange({ id: job.id, address: job.address, status: val });
+                              }}
                             >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {ALL_STATUSES.map(s => (
-                                <SelectItem key={s} value={s}>
-                                  {STATUS_CONFIG[s].label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                              <SelectTrigger
+                                className={`h-auto py-0.5 px-2 text-xs font-medium border rounded-full w-auto gap-1 ${cfg.color}`}
+                                style={{ boxShadow: "none" }}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {ALL_STATUSES.map(s => (
+                                  <SelectItem key={s} value={s}>
+                                    {STATUS_CONFIG[s].label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                         ) : (
                           <Badge variant="outline" className={`${cfg.color} font-medium border`}>
                             {cfg.label}
                           </Badge>
                         )}
 
-                        {isOwner && (
-                          <button
-                            onClick={() => setDeleteTarget({ id: job.id, address: job.address })}
-                            className="p-1 text-slate-400 hover:text-red-500 transition-colors rounded"
-                            title="Delete job"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {isOwner && (
+                            <button
+                              onClick={e => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setDeleteTarget({ id: job.id, address: job.address });
+                              }}
+                              className="p-1 text-slate-400 hover:text-red-500 transition-colors rounded"
+                              title="Delete job"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                          <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-accent transition-colors" />
+                        </div>
                       </div>
 
-                      <Link href={`/jobs/${job.id}/line-items/new`}>
-                        <h3 className="text-xl font-bold text-slate-900 mb-4 line-clamp-2 hover:text-primary transition-colors cursor-pointer">
-                          {job.address}
-                        </h3>
-                      </Link>
+                      <h3 className="text-xl font-bold text-slate-900 mb-6 group-hover:text-primary transition-colors line-clamp-2">
+                        {job.address}
+                      </h3>
 
-                      <div className="flex items-center justify-between text-sm text-slate-600 font-medium mb-4">
+                      <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between text-sm text-slate-600 font-medium">
                         <div className="flex items-center gap-1.5">
                           <FileText className="w-4 h-4 text-slate-400" />
                           {job.lineItemCount} items
@@ -274,29 +284,6 @@ export default function JobsList() {
                           {formatMoney(job.totalBudgeted)}
                         </div>
                       </div>
-
-                      {isPrivileged && (
-                        <div className="mt-auto pt-4 border-t border-slate-100 flex flex-wrap gap-2">
-                          <Link href={`/jobs/${job.id}/line-items/new`} onClick={e => e.stopPropagation()}>
-                            <button className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg hover:border-primary hover:text-primary transition-colors">
-                              <FolderPlus className="w-3.5 h-3.5" />
-                              Add Line Item
-                            </button>
-                          </Link>
-                          <Link href={`/jobs/${job.id}/import`} onClick={e => e.stopPropagation()}>
-                            <button className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg hover:border-primary hover:text-primary transition-colors">
-                              <FileSpreadsheet className="w-3.5 h-3.5" />
-                              CSV Import
-                            </button>
-                          </Link>
-                          <Link href={`/jobs/${job.id}/invite`} onClick={e => e.stopPropagation()}>
-                            <button className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg hover:border-primary hover:text-primary transition-colors">
-                              <UserPlus className="w-3.5 h-3.5" />
-                              Invite
-                            </button>
-                          </Link>
-                        </div>
-                      )}
                     </CardContent>
                   </Card>
                 </motion.div>

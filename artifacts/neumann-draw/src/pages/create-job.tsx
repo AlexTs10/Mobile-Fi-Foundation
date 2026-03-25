@@ -54,7 +54,7 @@ export default function CreateJob() {
           title: "Job Created",
           description: "The job has been successfully created.",
         });
-        setLocation("/jobs");
+        setLocation(`/jobs/${data.id}`);
       },
       onError: (err) => {
         toast({

@@ -343,9 +343,9 @@ export default function DrawRequestBuilder() {
       <div className="min-h-screen flex flex-col bg-slate-50">
         <Navbar />
         <main className="flex-1 w-full max-w-3xl mx-auto px-4 py-8">
-          <Link href="/contractor-payment-request">
+          <Link href={`/jobs/${jobId}`}>
             <Button variant="ghost" size="sm" className="-ml-2 mb-6 text-slate-600">
-              <ArrowLeft className="w-4 h-4 mr-2" /> Back to Jobs
+              <ArrowLeft className="w-4 h-4 mr-2" /> Back to Job
             </Button>
           </Link>
           <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -363,9 +363,9 @@ export default function DrawRequestBuilder() {
       <Navbar />
 
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-8">
-        <Link href="/contractor-payment-request">
+        <Link href={`/jobs/${jobId}`}>
           <Button variant="ghost" size="sm" className="-ml-2 mb-6 text-slate-600 hover:text-slate-900">
-            <ArrowLeft className="w-4 h-4 mr-2" /> Back to Jobs
+            <ArrowLeft className="w-4 h-4 mr-2" /> Back to Job
           </Button>
         </Link>
 
