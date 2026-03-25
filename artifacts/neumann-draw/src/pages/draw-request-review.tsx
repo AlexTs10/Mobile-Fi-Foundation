@@ -4,7 +4,9 @@ import { useCreateDrawRequest, type LineItemBudget } from "@/hooks/use-draw-requ
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, Loader2, CheckCircle, MapPin, FileText } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ArrowLeft, Loader2, CheckCircle, MapPin, FileText, Calendar } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 
@@ -30,6 +32,8 @@ export default function DrawRequestReview() {
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftError, setDraftError] = useState(false);
+
+  const [dates, setDates] = useState<Record<number, { startDate: string; endDate: string }>>({});
 
   useEffect(() => {
     try {
@@ -66,7 +70,19 @@ export default function DrawRequestReview() {
 
   const totalAmount = selectedItems.reduce((sum, li) => sum + li.selectedDollar, 0);
 
+  const allDatesProvided = selectedItems.every(
+    (li) => dates[li.lineItemId]?.startDate && dates[li.lineItemId]?.endDate
+  );
+
   const handleSubmit = async () => {
+    if (!allDatesProvided) {
+      toast({
+        title: "Dates required",
+        description: "Please enter start and end dates for every line item.",
+        variant: "destructive",
+      });
+      return;
+    }
     try {
       await createDrawRequest.mutateAsync({
         jobId: draft.jobId,
@@ -74,6 +90,8 @@ export default function DrawRequestReview() {
         lineItems: selectedItems.map((li) => ({
           lineItemId: li.lineItemId,
           amountRequested: li.selectedDollar,
+          contractorStartDate: dates[li.lineItemId]?.startDate,
+          contractorEndDate: dates[li.lineItemId]?.endDate,
         })),
       });
       localStorage.removeItem(DRAFT_KEY);
@@ -86,6 +104,13 @@ export default function DrawRequestReview() {
         variant: "destructive",
       });
     }
+  };
+
+  const setDate = (lineItemId: number, field: "startDate" | "endDate", value: string) => {
+    setDates(prev => ({
+      ...prev,
+      [lineItemId]: { ...prev[lineItemId], [field]: value },
+    }));
   };
 
   return (
@@ -101,7 +126,7 @@ export default function DrawRequestReview() {
 
         <div className="mb-8">
           <h1 className="text-2xl font-display font-bold text-slate-900">Review Request</h1>
-          <p className="text-slate-500 mt-1">Confirm everything looks correct before submitting.</p>
+          <p className="text-slate-500 mt-1">Add work dates and confirm before submitting.</p>
         </div>
 
         <motion.div
@@ -130,19 +155,47 @@ export default function DrawRequestReview() {
           </Card>
 
           <Card className="border-slate-200 shadow-sm">
-            <CardHeader className="pb-3 px-5 pt-5">
-              <CardTitle className="text-base font-display">Line Items</CardTitle>
+            <CardHeader className="pb-2 px-5 pt-5">
+              <CardTitle className="text-base font-display flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-primary" />
+                Line Items &amp; Work Dates
+              </CardTitle>
+              <p className="text-xs text-slate-500 mt-0.5">Enter the start and end dates for each line item's work period.</p>
             </CardHeader>
             <CardContent className="p-0">
               <div className="divide-y divide-slate-100">
                 {selectedItems.map((li) => (
-                  <div key={li.lineItemId} className="flex items-center justify-between px-5 py-3.5">
-                    <div>
-                      <div className="font-semibold text-slate-900 text-sm">{li.trade}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">{li.description}</div>
+                  <div key={li.lineItemId} className="px-5 py-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-semibold text-slate-900 text-sm">{li.trade}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">{li.description}</div>
+                      </div>
+                      <div className="font-bold text-slate-900 text-sm ml-4 flex-shrink-0">
+                        {formatMoney(li.selectedDollar)}
+                      </div>
                     </div>
-                    <div className="font-bold text-slate-900 text-sm ml-4 flex-shrink-0">
-                      {formatMoney(li.selectedDollar)}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs text-slate-500 mb-1 block">Start Date <span className="text-red-500">*</span></Label>
+                        <Input
+                          type="date"
+                          value={dates[li.lineItemId]?.startDate || ""}
+                          onChange={(e) => setDate(li.lineItemId, "startDate", e.target.value)}
+                          className="h-9 text-sm"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs text-slate-500 mb-1 block">End Date <span className="text-red-500">*</span></Label>
+                        <Input
+                          type="date"
+                          value={dates[li.lineItemId]?.endDate || ""}
+                          onChange={(e) => setDate(li.lineItemId, "endDate", e.target.value)}
+                          className="h-9 text-sm"
+                          required
+                        />
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -155,6 +208,13 @@ export default function DrawRequestReview() {
             <div className="text-2xl font-display font-bold text-primary">{formatMoney(totalAmount)}</div>
           </div>
 
+          {!allDatesProvided && (
+            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-700 rounded-lg px-4 py-3 text-sm">
+              <Calendar className="w-4 h-4 flex-shrink-0" />
+              Please enter start and end dates for all line items to continue.
+            </div>
+          )}
+
           <div className="flex gap-3 pt-2">
             <Link href={`/jobs/${jobId}/draw-request/new`} className="flex-1">
               <Button variant="outline" className="w-full" disabled={createDrawRequest.isPending}>
@@ -164,7 +224,7 @@ export default function DrawRequestReview() {
             <Button
               className="flex-1 h-12"
               onClick={handleSubmit}
-              disabled={createDrawRequest.isPending}
+              disabled={createDrawRequest.isPending || !allDatesProvided}
             >
               {createDrawRequest.isPending ? (
                 <>

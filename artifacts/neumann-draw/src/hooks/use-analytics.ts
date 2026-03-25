@@ -215,3 +215,58 @@ export function useTradeAnalysis() {
     queryFn: () => apiFetch(`${BASE}/api/analytics/trades`),
   });
 }
+
+// ─── Phase 14 hooks ──────────────────────────────────────────────────────────
+
+export type RootCauseRow = {
+  category: string;
+  count: number;
+  totalAmount: number;
+};
+
+export type TimelineRow = {
+  jobId: number;
+  jobAddress: string;
+  status: string;
+  stageDate: string;
+};
+
+export type CostPerSqftRow = {
+  jobId: number;
+  jobAddress: string;
+  sqft: number;
+  renovationType: string | null;
+  totalBudgeted: number;
+  totalPaid: number;
+  costPerSqft: number;
+  paidPerSqft: number;
+};
+
+export function useRootCauseAnalytics() {
+  return useQuery<RootCauseRow[]>({
+    queryKey: ["analytics", "root-cause"],
+    queryFn: () => apiFetch(`${BASE}/api/analytics/root-cause`),
+  });
+}
+
+export function useTimelineAnalytics() {
+  return useQuery<TimelineRow[]>({
+    queryKey: ["analytics", "timeline"],
+    queryFn: () => apiFetch(`${BASE}/api/analytics/timeline`),
+  });
+}
+
+export function useCostPerSqftAnalytics() {
+  return useQuery<CostPerSqftRow[]>({
+    queryKey: ["analytics", "cost-per-sqft"],
+    queryFn: () => apiFetch(`${BASE}/api/analytics/cost-per-sqft`),
+  });
+}
+
+export function useJobMilestones(jobId: number) {
+  return useQuery<TimelineRow[]>({
+    queryKey: ["analytics", "milestones", jobId],
+    queryFn: () => apiFetch(`${BASE}/api/jobs/${jobId}/milestones`),
+    enabled: !!jobId,
+  });
+}

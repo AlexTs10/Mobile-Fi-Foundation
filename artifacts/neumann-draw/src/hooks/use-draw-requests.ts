@@ -29,6 +29,10 @@ export interface DrawRequestLineItem {
   approvedAmount: string | null;
   approvalStatus: "pending" | "approved" | "partial" | "denied";
   approvalReason: string | null;
+  contractorStartDate: string | null;
+  contractorEndDate: string | null;
+  pmStartDate: string | null;
+  pmEndDate: string | null;
 }
 
 export interface DrawRequest {
@@ -90,7 +94,7 @@ export function useCreateDrawRequest() {
     mutationFn: async (body: {
       jobId: number;
       workCompletedDescription: string;
-      lineItems: { lineItemId: number; amountRequested: number }[];
+      lineItems: { lineItemId: number; amountRequested: number; contractorStartDate?: string; contractorEndDate?: string }[];
     }) => {
       const res = await fetch(`${BASE}/api/draw-requests`, {
         method: "POST",
@@ -196,6 +200,8 @@ export interface EditApprovalLineItem {
   approvalStatus: "approved" | "partial" | "denied";
   approvedAmount: number;
   approvalReason?: string;
+  pmStartDate?: string;
+  pmEndDate?: string;
 }
 
 export function useEditApprovalDrawRequest() {

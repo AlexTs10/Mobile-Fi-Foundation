@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useRoute, Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { useJob } from "@/hooks/use-jobs";
+import { useJob, useUpdateJobDetails } from "@/hooks/use-jobs";
 import { useBulkAssignLineItems } from "@/hooks/use-line-items";
 import { useContractors } from "@/hooks/use-contractors";
 import { useAuth } from "@/hooks/use-auth";
@@ -24,7 +24,7 @@ import {
   ArrowLeft, Plus, HardHat, FileSpreadsheet, Building, Loader2,
   TrendingUp, ChevronDown, ChevronRight, ChevronUp, GitBranch, AlertTriangle,
   Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2, LayoutTemplate, Trash2,
-  Package, DollarSign,
+  Package, DollarSign, Pencil, Ruler,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { AnimatePresence, motion } from "framer-motion";
@@ -94,6 +94,16 @@ interface NewChildRow {
 const formatMoney = (amount: string | number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(amount));
 
+const RENOVATION_TYPES = [
+  { value: "full_gut", label: "Full Gut Renovation" },
+  { value: "kitchen_bath", label: "Kitchen & Bath" },
+  { value: "addition", label: "Addition" },
+  { value: "interior_refresh", label: "Interior Refresh" },
+  { value: "exterior_only", label: "Exterior Only" },
+  { value: "structural", label: "Structural Repair" },
+  { value: "mixed", label: "Mixed / Other" },
+];
+
 let _tempIdCounter = 0;
 const tempId = () => `new-${++_tempIdCounter}`;
 
@@ -113,10 +123,15 @@ export default function JobDetail() {
   const isPrivileged = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
   const canEdit = user?.role === "pm" || user?.role === "owner";
 
-  const jobTyped = job as { status?: string; sowSubmittedAt?: string | null; id?: number; address?: string } | undefined;
+  const jobTyped = job as { status?: string; sowSubmittedAt?: string | null; id?: number; address?: string; sqft?: number | null; renovationType?: string | null } | undefined;
   const jobStatus = jobTyped?.status;
   const sowSubmittedAt = jobTyped?.sowSubmittedAt ?? null;
   const isPostSow = jobStatus === "active" || jobStatus === "complete";
+  const updateJobDetails = useUpdateJobDetails();
+
+  const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
+  const [sqftEdit, setSqftEdit] = useState("");
+  const [renovationTypeEdit, setRenovationTypeEdit] = useState("");
 
   // ── flash rows (green/red on save) ──────────────────────────────────
   const [flashRows, setFlashRows] = useState<Record<string, "success" | "error">>({});
@@ -1736,6 +1751,31 @@ export default function JobDetail() {
               </Badge>
               <h1 className="text-3xl sm:text-4xl font-display font-bold text-slate-900 tracking-tight leading-tight">{job.address}</h1>
               <p className="text-slate-500 mt-2 font-medium">Job ID #{job.id}</p>
+              <div className="flex flex-wrap items-center gap-2 mt-3">
+                {jobTyped?.sqft && (
+                  <span className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full font-medium">
+                    <Ruler className="w-3 h-3" />{jobTyped.sqft.toLocaleString()} sqft
+                  </span>
+                )}
+                {jobTyped?.renovationType && (
+                  <span className="inline-flex items-center text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full font-medium capitalize">
+                    {jobTyped.renovationType.replace(/_/g, " ")}
+                  </span>
+                )}
+                {canEdit && (
+                  <button
+                    onClick={() => {
+                      setSqftEdit(jobTyped?.sqft?.toString() ?? "");
+                      setRenovationTypeEdit(jobTyped?.renovationType ?? "");
+                      setDetailsDialogOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-primary transition-colors"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    {jobTyped?.sqft || jobTyped?.renovationType ? "Edit" : "Add sqft / type"}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="bg-slate-50 rounded-xl p-5 border border-slate-100 min-w-[200px]">
               <div className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Budgeted</div>
@@ -2167,6 +2207,71 @@ export default function JobDetail() {
             <Button variant="outline" onClick={() => setBulkAssignDialog(false)}>Cancel</Button>
             <Button onClick={handleBulkAssign} disabled={bulkPending || (bulkAssignMode === "contractor" ? !bulkContractor : !bulkPlaceholder.trim())}>
               {bulkPending ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : `Assign ${selectedIds.size} Items`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Job details edit dialog (sqft + renovationType) */}
+      <Dialog open={detailsDialogOpen} onOpenChange={open => !open && setDetailsDialogOpen(false)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Ruler className="w-4 h-4 text-primary" />
+              Job Details
+            </DialogTitle>
+            <DialogDescription>Update square footage and renovation type for analytics.</DialogDescription>
+          </DialogHeader>
+          <div className="py-2 space-y-4">
+            <div>
+              <Label className="text-sm font-medium mb-1.5 block">Square Footage</Label>
+              <Input
+                type="number"
+                placeholder="e.g. 2400"
+                value={sqftEdit}
+                onChange={e => setSqftEdit(e.target.value)}
+                min="1"
+                className="h-10"
+              />
+            </div>
+            <div>
+              <Label className="text-sm font-medium mb-1.5 block">Renovation Type</Label>
+              <Select value={renovationTypeEdit || "_none"} onValueChange={v => setRenovationTypeEdit(v === "_none" ? "" : v)}>
+                <SelectTrigger className="h-10">
+                  <SelectValue placeholder="Select type…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none">None</SelectItem>
+                  {RENOVATION_TYPES.map(rt => (
+                    <SelectItem key={rt.value} value={rt.value}>{rt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDetailsDialogOpen(false)} disabled={updateJobDetails.isPending}>
+              Cancel
+            </Button>
+            <Button
+              onClick={async () => {
+                const sqftNum = sqftEdit.trim() ? parseInt(sqftEdit) : null;
+                try {
+                  await updateJobDetails.mutateAsync({
+                    id: job.id,
+                    sqft: sqftNum,
+                    renovationType: renovationTypeEdit || null,
+                  });
+                  toast({ title: "Details updated" });
+                  setDetailsDialogOpen(false);
+                } catch (err: unknown) {
+                  toast({ title: "Failed to update", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+                }
+              }}
+              disabled={updateJobDetails.isPending}
+            >
+              {updateJobDetails.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>

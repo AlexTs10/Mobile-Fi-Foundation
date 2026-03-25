@@ -23,7 +23,7 @@ export function useJob(id: number) {
 export function useCreateJob() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (variables: { data: { address: string; status: string } }) => {
+    mutationFn: async (variables: { data: { address: string; status: string; sqft?: number | null; renovationType?: string | null } }) => {
       const res = await fetch(`${BASE}/api/jobs`, {
         method: "POST",
         headers: { ...getHeaders(), "Content-Type": "application/json" },
@@ -42,11 +42,11 @@ export function useCreateJob() {
 export function useUpdateJobStatus() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, status }: { id: number; status: string }) => {
+    mutationFn: async ({ id, status, stageDate }: { id: number; status: string; stageDate?: string }) => {
       const res = await fetch(`${BASE}/api/jobs/${id}/status`, {
         method: "PATCH",
         headers: { ...getHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, stageDate }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update status");
@@ -54,6 +54,26 @@ export function useUpdateJobStatus() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+  });
+}
+
+export function useUpdateJobDetails() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, sqft, renovationType }: { id: number; sqft?: number | null; renovationType?: string | null }) => {
+      const res = await fetch(`${BASE}/api/jobs/${id}/details`, {
+        method: "PATCH",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ sqft, renovationType }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update job details");
+      return data;
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/jobs/${variables.id}`] });
     },
   });
 }

@@ -6,6 +6,7 @@ import {
   jobsTable,
   usersTable,
   auditLogTable,
+  jobMilestoneDatesTable,
 } from "@workspace/db/schema";
 import { eq, and, sql, ne } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
@@ -20,8 +21,20 @@ interface ChangeOrderCreateBody {
   description: string;
 }
 
+const ROOT_CAUSE_CATEGORIES = [
+  "design_change",
+  "unforeseen_conditions",
+  "owner_request",
+  "contractor_error",
+  "permitting",
+  "material_escalation",
+  "scope_gap",
+  "other",
+] as const;
+
 interface ApproveBody {
   pmExplanation: string;
+  rootCauseCategory?: string;
 }
 
 interface RejectBody {
@@ -291,6 +304,11 @@ router.patch(
       return;
     }
 
+    if (body.rootCauseCategory && !ROOT_CAUSE_CATEGORIES.includes(body.rootCauseCategory as typeof ROOT_CAUSE_CATEGORIES[number])) {
+      res.status(400).json({ error: `rootCauseCategory must be one of: ${ROOT_CAUSE_CATEGORIES.join(", ")}` });
+      return;
+    }
+
     const [changeOrder] = await db
       .select()
       .from(changeOrdersTable)
@@ -309,7 +327,11 @@ router.patch(
 
     const [updated] = await db
       .update(changeOrdersTable)
-      .set({ status: "approved", pmExplanation: body.pmExplanation.trim() })
+      .set({
+        status: "approved",
+        pmExplanation: body.pmExplanation.trim(),
+        rootCauseCategory: body.rootCauseCategory?.trim() || null,
+      })
       .where(eq(changeOrdersTable.id, id))
       .returning();
 

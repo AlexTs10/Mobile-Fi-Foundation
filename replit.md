@@ -2,7 +2,9 @@
 
 ## Overview
 
-NeumannDraw — a mobile-first construction payment management web application. Phases 1–10 are complete. Phase 10 replaces the one-time vendor flow with a full contractor portal: email-gated registration/login, payment request submission (auth required), price comparison on approval (match/over/under/missing), and auto change order creation for over-budget requests. The SOW (Statement of Work) on mobile (< 768px) uses a stacked card + bottom sheet layout instead of a scrollable table.
+NeumannDraw — a mobile-first construction payment management web application. Phases 1–14 are complete.
+
+Phase 14 adds: timeline tracking (stage milestone dates on job status transitions), root cause categorization on change order approvals, cost-per-sqft analytics, sqft + renovation type fields on jobs, and contractor date entry (start/end per draw request line item) with PM date verification on approval. Three new Analytics tabs: Timeline, Root Cause, and Cost/sqft with CSV export.
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
 

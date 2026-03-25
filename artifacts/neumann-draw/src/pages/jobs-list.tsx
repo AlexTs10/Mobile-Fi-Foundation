@@ -5,6 +5,8 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -22,7 +24,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Briefcase, ChevronRight, Loader2, FileText, DollarSign, Trash2, CreditCard } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Plus, Briefcase, ChevronRight, Loader2, FileText, DollarSign, Trash2, CreditCard, Calendar } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { toast } from "@/hooks/use-toast";
@@ -63,6 +73,8 @@ export default function JobsList() {
 
   const [visibleStatuses, setVisibleStatuses] = useState<Set<JobStatus>>(new Set(DEFAULT_VISIBLE));
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; address: string } | null>(null);
+  const [pendingStatusChange, setPendingStatusChange] = useState<{ id: number; address: string; status: string } | null>(null);
+  const [milestoneDate, setMilestoneDate] = useState(new Date().toISOString().slice(0, 10));
 
   const toggleStatus = (s: JobStatus) => {
     setVisibleStatuses(prev => {
@@ -74,14 +86,15 @@ export default function JobsList() {
 
   const filteredJobs = jobs?.filter(j => visibleStatuses.has(j.status as JobStatus));
 
-  const handleStatusChange = async (id: number, status: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
+  const confirmStatusChange = async () => {
+    if (!pendingStatusChange) return;
     try {
-      await updateStatus.mutateAsync({ id, status });
+      await updateStatus.mutateAsync({ id: pendingStatusChange.id, status: pendingStatusChange.status, stageDate: milestoneDate });
       toast({ title: "Status updated" });
     } catch (err: unknown) {
       toast({ title: "Failed to update status", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+    } finally {
+      setPendingStatusChange(null);
     }
   };
 
@@ -212,13 +225,10 @@ export default function JobsList() {
                           <div onClick={e => { e.stopPropagation(); e.preventDefault(); }}>
                             <Select
                               value={job.status}
-                              onValueChange={async (val) => {
-                                try {
-                                  await updateStatus.mutateAsync({ id: job.id, status: val });
-                                  toast({ title: "Status updated" });
-                                } catch (err: unknown) {
-                                  toast({ title: "Failed to update status", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
-                                }
+                              onValueChange={(val) => {
+                                if (val === job.status) return;
+                                setMilestoneDate(new Date().toISOString().slice(0, 10));
+                                setPendingStatusChange({ id: job.id, address: job.address, status: val });
                               }}
                             >
                               <SelectTrigger
@@ -282,6 +292,40 @@ export default function JobsList() {
           </div>
         )}
       </main>
+
+      {/* Milestone date dialog */}
+      <Dialog open={!!pendingStatusChange} onOpenChange={open => { if (!open) setPendingStatusChange(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-primary" />
+              Record Stage Date
+            </DialogTitle>
+            <DialogDescription>
+              When did <strong>{pendingStatusChange?.address}</strong> transition to{" "}
+              <strong>{STATUS_CONFIG[pendingStatusChange?.status as JobStatus]?.label ?? pendingStatusChange?.status}</strong>?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <Label className="text-sm font-medium mb-2 block">Stage Date</Label>
+            <Input
+              type="date"
+              value={milestoneDate}
+              onChange={e => setMilestoneDate(e.target.value)}
+              className="h-10"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingStatusChange(null)} disabled={updateStatus.isPending}>
+              Cancel
+            </Button>
+            <Button onClick={confirmStatusChange} disabled={updateStatus.isPending || !milestoneDate}>
+              {updateStatus.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
         <AlertDialogContent>

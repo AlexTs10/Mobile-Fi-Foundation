@@ -81,6 +81,8 @@ interface LineItemApprovalState {
   approvalStatus: "approved" | "partial" | "denied";
   customAmount: string;
   reason: string;
+  pmStartDate: string;
+  pmEndDate: string;
 }
 
 interface ActionModalsProps {
@@ -109,6 +111,8 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
           approvalStatus: "approved" as const,
           customAmount: Number(li.dollarAmount).toFixed(2),
           reason: "",
+          pmStartDate: li.contractorStartDate || "",
+          pmEndDate: li.contractorEndDate || "",
         },
       ])
     );
@@ -185,6 +189,8 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
         approvalStatus: state.approvalStatus,
         approvedAmount,
         approvalReason: state.reason.trim() || undefined,
+        pmStartDate: state.pmStartDate || undefined,
+        pmEndDate: state.pmEndDate || undefined,
       };
     });
 
@@ -443,6 +449,39 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
                       />
                     </div>
                   )}
+
+                  {/* PM verified dates */}
+                  <div className="bg-slate-50 rounded-lg p-3 border border-slate-100 space-y-2">
+                    <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                      <Calendar className="w-3 h-3" />
+                      Verified Work Dates
+                      {li.contractorStartDate && (
+                        <span className="font-normal normal-case text-slate-400 ml-1">
+                          (contractor reported: {formatDate(li.contractorStartDate)} – {li.contractorEndDate ? formatDate(li.contractorEndDate) : "?"})
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-xs text-slate-400 block mb-1">PM Start Date</label>
+                        <Input
+                          type="date"
+                          value={state.pmStartDate}
+                          onChange={(e) => updateApproval(li.lineItemId, { pmStartDate: e.target.value })}
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-400 block mb-1">PM End Date</label>
+                        <Input
+                          type="date"
+                          value={state.pmEndDate}
+                          onChange={(e) => updateApproval(li.lineItemId, { pmEndDate: e.target.value })}
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               );
             })}

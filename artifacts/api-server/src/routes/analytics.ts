@@ -9,8 +9,9 @@ import {
   drawRequestLineItemsTable,
   missingLineItemRequestsTable,
   vendorPaymentRequestsTable,
+  jobCostPerSqftTable,
 } from "@workspace/db/schema";
-import { eq, and, inArray, gte, sql } from "drizzle-orm";
+import { eq, and, inArray, gte, sql, isNotNull } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -822,6 +823,198 @@ router.get(
       trades: tradeRows,
       weakness: { top3ByCO, top3ByMR, top3ByVariance },
     });
+  }
+);
+
+// GET /api/analytics/root-cause — change order root cause breakdown
+router.get(
+  "/root-cause",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const rows = await db
+      .select({
+        category: changeOrdersTable.rootCauseCategory,
+        count: sql<number>`count(*)::int`,
+        totalAmount: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)`,
+      })
+      .from(changeOrdersTable)
+      .where(and(eq(changeOrdersTable.status, "approved"), isNotNull(changeOrdersTable.rootCauseCategory)))
+      .groupBy(changeOrdersTable.rootCauseCategory)
+      .orderBy(sql`count(*) desc`);
+
+    const total = rows.reduce((s, r) => s + r.count, 0);
+    res.json(rows.map(r => ({
+      category: r.category,
+      count: r.count,
+      totalAmount: parseFloat(r.totalAmount),
+      pct: total > 0 ? parseFloat(((r.count / total) * 100).toFixed(1)) : 0,
+    })));
+  }
+);
+
+// GET /api/analytics/timeline — draw request timeline data
+router.get(
+  "/timeline",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const rows = await db
+      .select({
+        drawRequestId: drawRequestLineItemsTable.drawRequestId,
+        lineItemId: drawRequestLineItemsTable.lineItemId,
+        trade: lineItemsTable.trade,
+        jobId: drawRequestsTable.jobId,
+        jobAddress: jobsTable.address,
+        contractorName: usersTable.name,
+        contractorStartDate: drawRequestLineItemsTable.contractorStartDate,
+        contractorEndDate: drawRequestLineItemsTable.contractorEndDate,
+        verifiedStartDate: drawRequestLineItemsTable.verifiedStartDate,
+        verifiedEndDate: drawRequestLineItemsTable.verifiedEndDate,
+        datesVerifiedAt: drawRequestLineItemsTable.datesVerifiedAt,
+        dollarAmount: drawRequestLineItemsTable.dollarAmount,
+        status: drawRequestsTable.status,
+        createdAt: drawRequestsTable.createdAt,
+      })
+      .from(drawRequestLineItemsTable)
+      .innerJoin(drawRequestsTable, eq(drawRequestsTable.id, drawRequestLineItemsTable.drawRequestId))
+      .innerJoin(lineItemsTable, eq(lineItemsTable.id, drawRequestLineItemsTable.lineItemId))
+      .innerJoin(jobsTable, eq(jobsTable.id, drawRequestsTable.jobId))
+      .innerJoin(usersTable, eq(usersTable.id, drawRequestsTable.submittedByUserId))
+      .where(isNotNull(drawRequestLineItemsTable.contractorStartDate));
+
+    res.json(rows.map(r => ({
+      ...r,
+      dollarAmount: parseFloat(r.dollarAmount),
+    })));
+  }
+);
+
+// GET /api/analytics/cost-per-sqft — all cost per sqft records
+router.get(
+  "/cost-per-sqft",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const rows = await db
+      .select({
+        id: jobCostPerSqftTable.id,
+        jobId: jobCostPerSqftTable.jobId,
+        jobAddress: jobsTable.address,
+        sqft: jobCostPerSqftTable.sqft,
+        renovationType: jobCostPerSqftTable.renovationType,
+        totalLaborCost: jobCostPerSqftTable.totalLaborCost,
+        totalConstructionMaterials: jobCostPerSqftTable.totalConstructionMaterials,
+        totalDesignMaterials: jobCostPerSqftTable.totalDesignMaterials,
+        trueTotalCost: jobCostPerSqftTable.trueTotalCost,
+        laborCostPerSqft: jobCostPerSqftTable.laborCostPerSqft,
+        constructionMaterialsPerSqft: jobCostPerSqftTable.constructionMaterialsPerSqft,
+        designMaterialsPerSqft: jobCostPerSqftTable.designMaterialsPerSqft,
+        trueTotalCostPerSqft: jobCostPerSqftTable.trueTotalCostPerSqft,
+        calculatedAt: jobCostPerSqftTable.calculatedAt,
+      })
+      .from(jobCostPerSqftTable)
+      .innerJoin(jobsTable, eq(jobsTable.id, jobCostPerSqftTable.jobId))
+      .orderBy(jobCostPerSqftTable.calculatedAt);
+
+    res.json(rows.map(r => ({
+      ...r,
+      totalLaborCost: parseFloat(r.totalLaborCost || "0"),
+      totalConstructionMaterials: parseFloat(r.totalConstructionMaterials || "0"),
+      totalDesignMaterials: parseFloat(r.totalDesignMaterials || "0"),
+      trueTotalCost: parseFloat(r.trueTotalCost || "0"),
+      laborCostPerSqft: parseFloat(r.laborCostPerSqft || "0"),
+      constructionMaterialsPerSqft: parseFloat(r.constructionMaterialsPerSqft || "0"),
+      designMaterialsPerSqft: parseFloat(r.designMaterialsPerSqft || "0"),
+      trueTotalCostPerSqft: parseFloat(r.trueTotalCostPerSqft || "0"),
+    })));
+  }
+);
+
+// GET /api/analytics/timeline-export — CSV export
+router.get(
+  "/timeline-export",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const rows = await db
+      .select({
+        jobAddress: jobsTable.address,
+        contractorName: usersTable.name,
+        trade: lineItemsTable.trade,
+        contractorStartDate: drawRequestLineItemsTable.contractorStartDate,
+        contractorEndDate: drawRequestLineItemsTable.contractorEndDate,
+        verifiedStartDate: drawRequestLineItemsTable.verifiedStartDate,
+        verifiedEndDate: drawRequestLineItemsTable.verifiedEndDate,
+        dollarAmount: drawRequestLineItemsTable.dollarAmount,
+        drawStatus: drawRequestsTable.status,
+        submittedAt: drawRequestsTable.createdAt,
+      })
+      .from(drawRequestLineItemsTable)
+      .innerJoin(drawRequestsTable, eq(drawRequestsTable.id, drawRequestLineItemsTable.drawRequestId))
+      .innerJoin(lineItemsTable, eq(lineItemsTable.id, drawRequestLineItemsTable.lineItemId))
+      .innerJoin(jobsTable, eq(jobsTable.id, drawRequestsTable.jobId))
+      .innerJoin(usersTable, eq(usersTable.id, drawRequestsTable.submittedByUserId))
+      .where(isNotNull(drawRequestLineItemsTable.contractorStartDate));
+
+    const headers = ["Job Address", "Contractor", "Trade", "Start Date", "End Date", "Verified Start", "Verified End", "Amount", "Draw Status", "Submitted At"];
+    const csvRows = rows.map(r => [
+      `"${r.jobAddress?.replace(/"/g, '""') ?? ""}"`,
+      `"${r.contractorName?.replace(/"/g, '""') ?? ""}"`,
+      `"${r.trade?.replace(/"/g, '""') ?? ""}"`,
+      r.contractorStartDate ?? "",
+      r.contractorEndDate ?? "",
+      r.verifiedStartDate ?? "",
+      r.verifiedEndDate ?? "",
+      r.dollarAmount ?? "",
+      r.drawStatus ?? "",
+      r.submittedAt instanceof Date ? r.submittedAt.toISOString() : "",
+    ].join(","));
+
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", `attachment; filename="timeline-export-${Date.now()}.csv"`);
+    res.send([headers.join(","), ...csvRows].join("\n"));
+  }
+);
+
+// GET /api/analytics/cost-per-sqft-export — CSV export
+router.get(
+  "/cost-per-sqft-export",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const rows = await db
+      .select({
+        jobAddress: jobsTable.address,
+        sqft: jobCostPerSqftTable.sqft,
+        renovationType: jobCostPerSqftTable.renovationType,
+        laborCostPerSqft: jobCostPerSqftTable.laborCostPerSqft,
+        constructionMaterialsPerSqft: jobCostPerSqftTable.constructionMaterialsPerSqft,
+        designMaterialsPerSqft: jobCostPerSqftTable.designMaterialsPerSqft,
+        trueTotalCostPerSqft: jobCostPerSqftTable.trueTotalCostPerSqft,
+        trueTotalCost: jobCostPerSqftTable.trueTotalCost,
+        calculatedAt: jobCostPerSqftTable.calculatedAt,
+      })
+      .from(jobCostPerSqftTable)
+      .innerJoin(jobsTable, eq(jobsTable.id, jobCostPerSqftTable.jobId))
+      .orderBy(jobCostPerSqftTable.calculatedAt);
+
+    const headers = ["Job Address", "Sqft", "Renovation Type", "Labor $/sqft", "Const. Mat. $/sqft", "Design Mat. $/sqft", "True Total $/sqft", "True Total Cost", "Calculated At"];
+    const csvRows = rows.map(r => [
+      `"${r.jobAddress?.replace(/"/g, '""') ?? ""}"`,
+      r.sqft ?? "",
+      `"${(r.renovationType ?? "").replace(/"/g, '""')}"`,
+      r.laborCostPerSqft ?? "",
+      r.constructionMaterialsPerSqft ?? "",
+      r.designMaterialsPerSqft ?? "",
+      r.trueTotalCostPerSqft ?? "",
+      r.trueTotalCost ?? "",
+      r.calculatedAt instanceof Date ? r.calculatedAt.toISOString() : "",
+    ].join(","));
+
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", `attachment; filename="cost-per-sqft-export-${Date.now()}.csv"`);
+    res.send([headers.join(","), ...csvRows].join("\n"));
   }
 );
 

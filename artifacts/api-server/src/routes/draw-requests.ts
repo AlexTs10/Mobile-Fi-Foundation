@@ -25,6 +25,8 @@ const router: IRouter = Router();
 interface DrawRequestLineItemInput {
   lineItemId: string | number;
   amountRequested: string | number;
+  contractorStartDate?: string;
+  contractorEndDate?: string;
 }
 
 interface DrawRequestBody {
@@ -120,6 +122,8 @@ router.post(
       dollarAmount: number;
       trade: string;
       description: string;
+      contractorStartDate: string | null;
+      contractorEndDate: string | null;
     }[] = [];
 
     for (const li of lineItems) {
@@ -127,6 +131,14 @@ router.post(
       const amountRequested = parseFloat(String(li.amountRequested));
 
       if (isNaN(amountRequested) || amountRequested <= 0) continue;
+
+      if (!li.contractorStartDate || !li.contractorEndDate) {
+        const dbItem = dbLineItems.find(i => i.id === lineItemId)!;
+        res.status(400).json({
+          error: `contractor_start_date and contractor_end_date are required for line item "${dbItem.trade}"`,
+        });
+        return;
+      }
 
       const dbItem = dbLineItems.find(i => i.id === lineItemId)!;
       const { totalAuthorized, totalDrawn } = await computeLineItemBudget(lineItemId, dbItem.totalBudgeted);
@@ -149,6 +161,8 @@ router.post(
         dollarAmount,
         trade: dbItem.trade,
         description: dbItem.description,
+        contractorStartDate: li.contractorStartDate,
+        contractorEndDate: li.contractorEndDate,
       });
     }
 
@@ -194,6 +208,8 @@ router.post(
         lineItemId: li.lineItemId,
         percentRequested: li.percentRequested.toString(),
         dollarAmount: li.dollarAmount.toFixed(2),
+        contractorStartDate: li.contractorStartDate,
+        contractorEndDate: li.contractorEndDate,
       }))
     );
 
@@ -335,6 +351,12 @@ router.get("/:id", authenticateToken, async (req, res) => {
       approvedAmount: drawRequestLineItemsTable.approvedAmount,
       approvalStatus: drawRequestLineItemsTable.approvalStatus,
       approvalReason: drawRequestLineItemsTable.approvalReason,
+      contractorStartDate: drawRequestLineItemsTable.contractorStartDate,
+      contractorEndDate: drawRequestLineItemsTable.contractorEndDate,
+      verifiedStartDate: drawRequestLineItemsTable.verifiedStartDate,
+      verifiedEndDate: drawRequestLineItemsTable.verifiedEndDate,
+      datesVerifiedBy: drawRequestLineItemsTable.datesVerifiedBy,
+      datesVerifiedAt: drawRequestLineItemsTable.datesVerifiedAt,
     })
     .from(drawRequestLineItemsTable)
     .innerJoin(lineItemsTable, eq(lineItemsTable.id, drawRequestLineItemsTable.lineItemId))
@@ -348,6 +370,8 @@ interface EditApprovalLineItemInput {
   approvalStatus: "approved" | "partial" | "denied";
   approvedAmount: number;
   approvalReason?: string;
+  verifiedStartDate?: string;
+  verifiedEndDate?: string;
 }
 
 interface EditApprovalBody {
@@ -426,6 +450,7 @@ router.patch(
     const approvalMap = new Map(body.lineItems.map(li => [li.lineItemId, li]));
 
     const updated = await db.transaction(async (tx) => {
+      const now = new Date();
       // Update each draw request line item
       for (const existing of existingLineItems) {
         const approval = approvalMap.get(existing.lineItemId);
@@ -437,6 +462,10 @@ router.patch(
               approvalStatus: approval.approvalStatus,
               approvalReason: approval.approvalReason?.trim() || null,
               dollarAmount: approval.approvedAmount.toFixed(2),
+              verifiedStartDate: approval.verifiedStartDate || null,
+              verifiedEndDate: approval.verifiedEndDate || null,
+              datesVerifiedBy: (approval.verifiedStartDate || approval.verifiedEndDate) ? user.id : null,
+              datesVerifiedAt: (approval.verifiedStartDate || approval.verifiedEndDate) ? now : null,
             })
             .where(eq(drawRequestLineItemsTable.id, existing.id));
         }

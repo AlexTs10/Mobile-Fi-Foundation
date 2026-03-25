@@ -6,6 +6,7 @@ import {
   integer,
   numeric,
   timestamp,
+  date,
   pgEnum,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -61,6 +62,8 @@ export const jobsTable = pgTable("jobs", {
   createdByUserId: integer("created_by_user_id").notNull().references(() => usersTable.id),
   sowSubmittedAt: timestamp("sow_submitted_at"),
   sowSubmittedBy: integer("sow_submitted_by").references(() => usersTable.id),
+  sqft: integer("sqft"),
+  renovationType: text("renovation_type"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -115,6 +118,7 @@ export const changeOrdersTable = pgTable("change_orders", {
   status: changeOrderStatusEnum("status").notNull().default("pending"),
   asanaTaskId: text("asana_task_id"),
   pmExplanation: text("pm_explanation"),
+  rootCauseCategory: text("root_cause_category"),
   adminInitiated: boolean("admin_initiated").notNull().default(false),
   adminInitiatedBy: integer("admin_initiated_by").references(() => usersTable.id),
   adminReason: text("admin_reason"),
@@ -142,6 +146,12 @@ export const drawRequestLineItemsTable = pgTable("draw_request_line_items", {
   approvedAmount: numeric("approved_amount"),
   approvalStatus: text("approval_status").notNull().default("pending"),
   approvalReason: text("approval_reason"),
+  contractorStartDate: date("contractor_start_date"),
+  contractorEndDate: date("contractor_end_date"),
+  verifiedStartDate: date("verified_start_date"),
+  verifiedEndDate: date("verified_end_date"),
+  datesVerifiedBy: integer("dates_verified_by").references(() => usersTable.id),
+  datesVerifiedAt: timestamp("dates_verified_at"),
 });
 
 export const missingLineItemRequestsTable = pgTable("missing_line_item_requests", {
@@ -264,6 +274,31 @@ export const auditLogTable = pgTable("audit_log", {
   timestamp: timestamp("timestamp").notNull().defaultNow(),
 });
 
+export const jobMilestoneDatesTable = pgTable("job_milestone_dates", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  stage: text("stage").notNull(),
+  dateRecorded: date("date_recorded").notNull(),
+  recordedByUserId: integer("recorded_by_user_id").references(() => usersTable.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const jobCostPerSqftTable = pgTable("job_cost_per_sqft", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => jobsTable.id),
+  sqft: integer("sqft").notNull(),
+  renovationType: text("renovation_type"),
+  totalLaborCost: numeric("total_labor_cost"),
+  totalConstructionMaterials: numeric("total_construction_materials"),
+  totalDesignMaterials: numeric("total_design_materials"),
+  trueTotalCost: numeric("true_total_cost"),
+  laborCostPerSqft: numeric("labor_cost_per_sqft"),
+  constructionMaterialsPerSqft: numeric("construction_materials_per_sqft"),
+  designMaterialsPerSqft: numeric("design_materials_per_sqft"),
+  trueTotalCostPerSqft: numeric("true_total_cost_per_sqft"),
+  calculatedAt: timestamp("calculated_at").notNull().defaultNow(),
+});
+
 export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true, createdAt: true });
 export const insertJobSchema = createInsertSchema(jobsTable).omit({ id: true, createdAt: true });
 export const insertLineItemSchema = createInsertSchema(lineItemsTable).omit({ id: true, createdAt: true });
@@ -285,3 +320,5 @@ export type SowTemplate = typeof sowTemplatesTable.$inferSelect;
 export type SowTemplateLineItem = typeof sowTemplateLineItemsTable.$inferSelect;
 export type TemplateCostAccuracyLog = typeof templateCostAccuracyLogTable.$inferSelect;
 export type MaterialsSpending = typeof materialsSpendingTable.$inferSelect;
+export type JobMilestoneDate = typeof jobMilestoneDatesTable.$inferSelect;
+export type JobCostPerSqft = typeof jobCostPerSqftTable.$inferSelect;

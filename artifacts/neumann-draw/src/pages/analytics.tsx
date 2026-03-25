@@ -9,9 +9,15 @@ import {
   useScorecards,
   usePortfolioTrends,
   useTradeAnalysis,
+  useRootCauseAnalytics,
+  useTimelineAnalytics,
+  useCostPerSqftAnalytics,
   type ContractorScorecard,
   type TradeRow,
   type OverallRating,
+  type RootCauseRow,
+  type TimelineRow,
+  type CostPerSqftRow,
 } from "@/hooks/use-analytics";
 import {
   useTemplates,
@@ -46,6 +52,9 @@ import {
   DollarSign,
   CheckSquare,
   RefreshCw,
+  Calendar,
+  Download,
+  Ruler,
 } from "lucide-react";
 
 // ─── Formatters ──────────────────────────────────────────────────────────────
@@ -94,14 +103,17 @@ function scoreColor(score: number) {
 
 // ─── Tab definitions ──────────────────────────────────────────────────────────
 
-type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades" | "cost-accuracy";
+type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades" | "cost-accuracy" | "timeline" | "root-cause" | "cost-per-sqft";
 
 const TABS: { value: AnalyticsTab; label: string; icon: typeof BarChart3 }[] = [
   { value: "sow-gaps", label: "SOW Gaps", icon: FileText },
-  { value: "scorecards", label: "Contractor Scorecards", icon: Users },
-  { value: "portfolio", label: "Portfolio Trends", icon: TrendingUp },
-  { value: "trades", label: "Trade Group Analysis", icon: Wrench },
+  { value: "scorecards", label: "Scorecards", icon: Users },
+  { value: "portfolio", label: "Portfolio", icon: TrendingUp },
+  { value: "trades", label: "Trades", icon: Wrench },
   { value: "cost-accuracy", label: "Cost Accuracy", icon: DollarSign },
+  { value: "timeline", label: "Timeline", icon: Calendar },
+  { value: "root-cause", label: "Root Cause", icon: AlertTriangle },
+  { value: "cost-per-sqft", label: "Cost/sqft", icon: Ruler },
 ];
 
 // ─── Empty state ──────────────────────────────────────────────────────────────
@@ -1440,8 +1452,221 @@ function CostAccuracyTab() {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-//  MAIN PAGE
+// ─── Timeline Tab ─────────────────────────────────────────────────────────────
+
+function TimelineTab() {
+  const { data, isLoading } = useTimelineAnalytics();
+  const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  if (!data?.length) return <EmptyState message="No milestone dates recorded yet. Stage your jobs to see timeline data." />;
+
+  const groupedByJob: Record<number, { address: string; milestones: TimelineRow[] }> = {};
+  for (const row of data) {
+    if (!groupedByJob[row.jobId]) groupedByJob[row.jobId] = { address: row.jobAddress, milestones: [] };
+    groupedByJob[row.jobId].milestones.push(row);
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <SectionHeader><Calendar className="w-4 h-4" />Stage Milestones by Job</SectionHeader>
+        <a
+          href={`${BASE}/api/analytics/timeline-export`}
+          download="timeline.csv"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:text-primary/80 transition-colors"
+        >
+          <Download className="w-3.5 h-3.5" />Export CSV
+        </a>
+      </div>
+      <div className="space-y-4">
+        {Object.entries(groupedByJob).map(([jobId, { address, milestones }]) => (
+          <Card key={jobId} className="border-slate-200 shadow-sm">
+            <CardContent className="p-4">
+              <div className="font-semibold text-slate-900 text-sm mb-3">{address}</div>
+              <div className="space-y-2">
+                {milestones
+                  .slice()
+                  .sort((a, b) => new Date(a.stageDate).getTime() - new Date(b.stageDate).getTime())
+                  .map((m, i) => (
+                    <div key={i} className="flex items-center gap-3 text-sm">
+                      <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />
+                      <span className="text-slate-500 w-28 flex-shrink-0">
+                        {new Date(m.stageDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      </span>
+                      <Badge variant="outline" className="text-xs capitalize">
+                        {m.status.replace(/_/g, " ")}
+                      </Badge>
+                    </div>
+                  ))}
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Root Cause Tab ───────────────────────────────────────────────────────────
+
+const ROOT_CAUSE_LABELS: Record<string, string> = {
+  design_change: "Design Change",
+  unforeseen_conditions: "Unforeseen Conditions",
+  owner_request: "Owner Request",
+  contractor_error: "Contractor Error",
+  permitting: "Permitting",
+  material_escalation: "Material Escalation",
+  scope_gap: "Scope Gap",
+  other: "Other",
+};
+
+function RootCauseTab() {
+  const { data, isLoading } = useRootCauseAnalytics();
+
+  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  if (!data?.length) return <EmptyState message="No change orders with root cause categories yet." />;
+
+  const maxCount = Math.max(...data.map(r => r.count), 1);
+
+  return (
+    <div className="space-y-6">
+      <SectionHeader><AlertTriangle className="w-4 h-4" />Change Order Root Causes</SectionHeader>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <StatCard label="Total Categories" value={data.length.toString()} />
+        <StatCard label="Total COs" value={data.reduce((s, r) => s + r.count, 0).toString()} />
+        <StatCard label="Total Amount" value={fmt(data.reduce((s, r) => s + r.totalAmount, 0))} />
+        <StatCard label="Top Category" value={ROOT_CAUSE_LABELS[data[0]?.category] ?? data[0]?.category ?? "—"} />
+      </div>
+
+      <Card className="border-slate-200 shadow-sm">
+        <CardContent className="p-5">
+          <div className="space-y-4">
+            {data
+              .slice()
+              .sort((a, b) => b.count - a.count)
+              .map(row => {
+                const pct = Math.round((row.count / maxCount) * 100);
+                return (
+                  <div key={row.category} className="space-y-1">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium text-slate-800">{ROOT_CAUSE_LABELS[row.category] ?? row.category}</span>
+                      <div className="flex items-center gap-3 text-slate-500">
+                        <span>{row.count} COs</span>
+                        <span className="font-semibold text-slate-700">{fmtFull(row.totalAmount)}</span>
+                      </div>
+                    </div>
+                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-primary rounded-full transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </CardContent>
+      </Card>
+
+      <ResponsiveContainer width="100%" height={280}>
+        <BarChart data={data.slice().sort((a, b) => b.count - a.count).map(r => ({ ...r, label: ROOT_CAUSE_LABELS[r.category] ?? r.category }))}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+          <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+          <YAxis tick={{ fontSize: 11 }} />
+          <Tooltip formatter={(val, name) => [val, name === "count" ? "# of COs" : "Total Amount"]} />
+          <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} name="count" />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+// ─── Cost Per Sqft Tab ────────────────────────────────────────────────────────
+
+const RENOVATION_TYPE_LABELS: Record<string, string> = {
+  full_gut: "Full Gut",
+  kitchen_bath: "Kitchen & Bath",
+  addition: "Addition",
+  interior_refresh: "Interior Refresh",
+  exterior_only: "Exterior Only",
+  structural: "Structural",
+  mixed: "Mixed / Other",
+};
+
+function CostPerSqftTab() {
+  const { data, isLoading } = useCostPerSqftAnalytics();
+  const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  if (!data?.length) return <EmptyState message="No jobs with square footage set yet. Add sqft to jobs to enable this analysis." />;
+
+  const avgCostPerSqft = data.reduce((s, r) => s + r.costPerSqft, 0) / data.length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <SectionHeader><Ruler className="w-4 h-4" />Cost Per Square Foot</SectionHeader>
+        <a
+          href={`${BASE}/api/analytics/cost-per-sqft-export`}
+          download="cost-per-sqft.csv"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:text-primary/80 transition-colors"
+        >
+          <Download className="w-3.5 h-3.5" />Export CSV
+        </a>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        <StatCard label="Jobs Analyzed" value={data.length.toString()} />
+        <StatCard label="Avg Cost/sqft" value={`$${avgCostPerSqft.toFixed(2)}`} />
+        <StatCard label="Highest" value={`$${Math.max(...data.map(r => r.costPerSqft)).toFixed(2)}`} />
+      </div>
+
+      <Card className="border-slate-200 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200">
+                <th className="text-left px-4 py-3 font-semibold text-slate-600">Job</th>
+                <th className="text-right px-4 py-3 font-semibold text-slate-600">Type</th>
+                <th className="text-right px-4 py-3 font-semibold text-slate-600">Sqft</th>
+                <th className="text-right px-4 py-3 font-semibold text-slate-600">Budget/sqft</th>
+                <th className="text-right px-4 py-3 font-semibold text-slate-600">Paid/sqft</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {data
+                .slice()
+                .sort((a, b) => b.costPerSqft - a.costPerSqft)
+                .map(row => (
+                  <tr key={row.jobId} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="px-4 py-3 text-slate-800 font-medium">{row.jobAddress}</td>
+                    <td className="px-4 py-3 text-right text-slate-500">
+                      {row.renovationType ? (RENOVATION_TYPE_LABELS[row.renovationType] ?? row.renovationType) : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-right text-slate-700">{row.sqft.toLocaleString()}</td>
+                    <td className="px-4 py-3 text-right font-semibold text-primary">${row.costPerSqft.toFixed(2)}</td>
+                    <td className="px-4 py-3 text-right text-slate-600">${row.paidPerSqft.toFixed(2)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <ResponsiveContainer width="100%" height={280}>
+        <BarChart data={data.slice().sort((a, b) => b.costPerSqft - a.costPerSqft).map(r => ({ address: r.jobAddress.split(",")[0], costPerSqft: r.costPerSqft }))}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+          <XAxis dataKey="address" tick={{ fontSize: 10 }} />
+          <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `$${v}`} />
+          <Tooltip formatter={(val) => [`$${Number(val).toFixed(2)}`, "Cost/sqft"]} />
+          <Bar dataKey="costPerSqft" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export default function AnalyticsPage() {
@@ -1495,6 +1720,9 @@ export default function AnalyticsPage() {
         {tab === "portfolio" && <PortfolioTab />}
         {tab === "trades" && <TradeTab />}
         {tab === "cost-accuracy" && <CostAccuracyTab />}
+        {tab === "timeline" && <TimelineTab />}
+        {tab === "root-cause" && <RootCauseTab />}
+        {tab === "cost-per-sqft" && <CostPerSqftTab />}
       </main>
     </div>
   );

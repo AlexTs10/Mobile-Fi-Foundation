@@ -1,0 +1,192 @@
+Phase 12 — Timeline Tracking, Root Cause Categorization, and Cost Per Sqft
+
+Phases 1 through 11 are already built. Do not rebuild anything existing. No external integrations. Internal UI and data only.
+
+WHAT THIS PHASE BUILDS
+* Contractor reports start and end dates on every payment request submission
+* Judson verifies or corrects dates at approval
+* Job milestone dates captured when Judson advances job stage
+* Change order root cause category required at approval
+* Square footage and renovation type added to job creation
+* Cost per sqft calculated automatically from completed job data
+* Full timeline and cost dataset exportable from Analytics for AI analysis
+
+DATABASE UPDATES
+Add to jobs table:
+* sqft (integer, nullable)
+* renovation_type (light_cosmetic | full_renovation | gut_renovation, nullable)
+Add to draw_request_line_items table:
+* contractor_start_date (date, nullable)
+* contractor_end_date (date, nullable)
+* verified_start_date (date, nullable)
+* verified_end_date (date, nullable)
+* dates_verified_by (user_id, nullable)
+* dates_verified_at (timestamp, nullable)
+Add to change_orders table:
+* root_cause_category (unforeseen_condition | scope_change | pricing_error | contractor_error | code_requirement | owner_request, nullable)
+Add new table job_milestone_dates:
+* id, job_id, stage, date_recorded, recorded_by_user_id, created_at
+Add new table job_cost_per_sqft (calculated view or materialized per completed job):
+* id, job_id, sqft, renovation_type, total_labor_cost, total_construction_materials, total_design_materials, true_total_cost, labor_cost_per_sqft, construction_materials_per_sqft, design_materials_per_sqft, true_total_cost_per_sqft, calculated_at
+
+BACKEND UPDATES
+Draw Request Submission — contractor date entry
+Update POST /api/draw-requests:
+* Require per line item: contractor_start_date, contractor_end_date
+* Reject with clear error if either is missing: "Please enter the dates you worked on [trade name]"
+* Store on draw_request_line_items record
+Draw Request Approval — Judson date verification
+Update PATCH /api/draw-requests/:id/approve:
+* Before approval can be confirmed, require date verification per line item
+* Body includes per line item: verified_start_date, verified_end_date (can match contractor dates or be corrected)
+* Store verified dates, dates_verified_by, dates_verified_at on draw_request_line_items
+Change Order Approval — root cause category
+Update PATCH /api/change-orders/:id/approve:
+* Require root_cause_category — reject with clear error if missing
+* Store on change_order record
+* pm_explanation still required as before — category does not replace it
+Job Stage Transitions — milestone dates
+Update PATCH /api/jobs/:id:
+* When status field changes value: require stage_date in the request body
+* Create job_milestone_dates record with stage = new status, date_recorded = stage_date, recorded_by = requesting user
+* Reject stage change with clear error if stage_date missing: "Please enter the date this stage began"
+Cost Per Sqft Calculation
+POST /api/jobs/:id/calculate-cost-per-sqft
+* PM, ops, owner only
+* Only runs if job status = closed and sqft is not null
+* Calculates all cost per sqft metrics from existing data
+* Creates or updates job_cost_per_sqft record
+GET /api/analytics/cost-per-sqft
+* PM, ops, owner only
+* Returns all job_cost_per_sqft records grouped by renovation_type
+* Includes averages per renovation type and per metric
+* Filters: renovation_type, date range, minimum jobs threshold
+Data Export
+GET /api/analytics/timeline-export
+* PM, ops, owner only
+* Returns CSV of all draw_request_line_items with verified dates joined to:
+    * Job address, sqft, renovation_type
+    * Contractor name, company
+    * Trade, description, quantity, unit
+    * Labor cost
+    * Verified start date, verified end date
+    * Duration in days (verified_end_date - verified_start_date)
+    * Draw request status
+* Every completed job, every contractor, every line item in one flat file
+GET /api/analytics/cost-per-sqft-export
+* CSV of all job_cost_per_sqft records with job address, renovation type, sqft, all cost per sqft metrics
+
+FRONTEND UPDATES
+Job Creation and Edit — sqft and renovation type
+Update Create Job form and Job Detail header:
+* Add Square footage field — numeric input
+* Add Renovation type — dropdown: Light Cosmetic | Full Renovation | Gut Renovation
+* Both fields required before SOW can be submitted (show inline warning if missing when PM clicks Submit Budget and SOW)
+Contractor Payment Request — date entry per line item
+Update the payment request form. Below each line item's request amount section add:
+Date fields (required):
+* "When did you start this work?" — date picker, defaults to blank
+* "When did you complete this work?" — date picker, defaults to today
+* Both required — cannot submit without dates on every line item where an amount is entered
+* If amount is $0 on a line item: date fields not required for that line item
+* Clear label above both fields: "These dates help us track project timelines"
+Draw Request Approval — date verification
+Update the approval modal for draw requests. After the existing approval review, add a date verification step per line item before the confirm button is active:
+Per line item show:
+* Contractor reported: Started [date] — Completed [date]
+* Two editable date fields pre-filled with contractor's dates: "Verified start" and "Verified end"
+* Judson either confirms by leaving as-is or corrects
+* Small note: "Correct if these dates don't match your records"
+* Cannot click Confirm Approve until all line items have verified dates
+Change Order Approval — root cause category
+Update the change order approval modal. Before the pm_explanation text field add:
+Required dropdown: "Root cause"
+* Unforeseen condition — something found during demo or inspection not visible at acquisition
+* Scope change — decision to do something differently than originally planned
+* Pricing error — original SOW estimate was wrong
+* Contractor error — additional work required due to a mistake
+* Code requirement — inspector required something not in original scope
+* Owner request — addition or upgrade requested mid-project
+Cannot approve without selecting a category. pm_explanation still required below.
+Job Stage Transitions — milestone date prompt
+Update the stage progress bar on Job Detail screen. When Judson taps a new stage to advance the job:
+Instead of updating immediately, show a small inline prompt below the stage bar:
+* "When did this stage begin?"
+* Date picker defaulting to today
+* Confirm and Cancel buttons
+* On confirm: stage updates and milestone date is saved
+* On cancel: stage does not change
+Analytics Tab — new sections
+Add to existing Analytics page:
+Cost Per Sqft tab (new fifth tab alongside existing four — moves Cost Accuracy to sixth):
+Top summary by renovation type — three cards:
+* Light Cosmetic: avg total cost per sqft, number of jobs, date range
+* Full Renovation: avg total cost per sqft, number of jobs, date range
+* Gut Renovation: avg total cost per sqft, number of jobs, date range
+Breakdown table per renovation type:
+* Avg labor per sqft
+* Avg construction materials per sqft
+* Avg design materials per sqft
+* Avg true total per sqft
+* Trend line: cost per sqft over time — is it going up or down?
+Per job detail — expandable:
+* Each completed job with sqft, renovation type, all cost per sqft metrics
+* Sorted by date descending
+Note at top if fewer than 5 jobs in a category: "Not enough data for reliable averages — [X] jobs completed so far"
+Timeline section inside Portfolio Trends tab (add to existing tab):
+Average duration by trade group:
+* Table showing each trade group, average verified duration in days across all jobs, number of data points
+* Sorted by average duration descending
+* Flag any trade group where average duration exceeds 14 days
+Average duration by contractor:
+* Per contractor: trades they work, average duration per trade, fastest job, slowest job
+* Sortable by average duration
+Timeline variance:
+* Per trade group: estimated duration (from milestone dates) vs actual verified duration
+* Shows which trades consistently run over
+Change Order Root Cause section inside Trade Group Analysis tab (add to existing tab):
+Root cause breakdown across all change orders:
+* Pie or bar chart: count and percentage per root cause category
+* Filterable by trade group, contractor, renovation type, date range
+Root cause by trade group table:
+* One row per trade group
+* Columns: total change orders, unforeseen condition count, scope change count, pricing error count, contractor error count, code requirement count, owner request count
+* Highlight trades where pricing error is the top category — that's a SOW template problem
+* Highlight trades where unforeseen condition is top category — that's a due diligence problem
+Export buttons
+Add to Analytics page header:
+* "Export Timeline Data" button — downloads CSV from /api/analytics/timeline-export
+* "Export Cost Per Sqft" button — downloads CSV from /api/analytics/cost-per-sqft-export
+
+VERIFICATION
+Job creation:
+* Judson creates a new job — sees sqft and renovation type fields
+* Attempts to submit SOW without sqft — blocked with warning
+* Enters 1,450 sqft and Full Renovation — saves correctly
+Contractor date entry:
+* Marcus opens payment request form
+* Selects amount on Framing line item — start and end date fields appear below
+* Attempts to submit without dates — blocked with clear error
+* Enters dates — submission succeeds
+Date verification at approval:
+* Judson opens pending draw request
+* Sees contractor's reported dates pre-filled in verified date fields
+* Corrects one date, leaves others — confirms approval
+* Verified dates saved with Judson's user id and timestamp
+Change order root cause:
+* Judson approves a change order — root cause dropdown appears
+* Attempts to approve without selecting category — blocked
+* Selects "Unforeseen condition" — approval proceeds with category saved
+Stage milestone dates:
+* Judson advances job from Under Contract to Active
+* Inline date prompt appears below stage bar
+* Enters date, confirms — stage updates and milestone saved
+* Cancels on next stage — stage does not change
+Analytics:
+* Cost Per Sqft tab shows averages by renovation type
+* Full Renovation shows correct avg labor, construction materials, design materials per sqft
+* Timeline section shows average duration by trade group
+* Framing average shows correctly across all jobs
+* Change order root cause breakdown shows correct counts and percentages
+* Export Timeline Data downloads correct CSV with all fields
+* Export Cost Per Sqft downloads correct CSV

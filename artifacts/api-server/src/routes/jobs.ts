@@ -13,6 +13,8 @@ import {
   auditLogTable,
   sowTemplatesTable,
   sowTemplateLineItemsTable,
+  jobMilestoneDatesTable,
+  jobCostPerSqftTable,
 } from "@workspace/db/schema";
 import { eq, inArray, sql, and } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
@@ -90,15 +92,27 @@ router.post(
   authenticateToken,
   requireRole("pm", "owner"),
   async (req, res) => {
-    const { address, status } = req.body;
+    const { address, status, sqft, renovationType } = req.body;
     if (!address || !status) {
       res.status(400).json({ error: "address and status are required" });
       return;
     }
 
+    const sqftVal = sqft != null ? parseInt(String(sqft)) : null;
+    if (sqftVal !== null && (isNaN(sqftVal) || sqftVal <= 0)) {
+      res.status(400).json({ error: "sqft must be a positive integer" });
+      return;
+    }
+
     const [job] = await db
       .insert(jobsTable)
-      .values({ address, status, createdByUserId: req.user!.id })
+      .values({
+        address,
+        status,
+        createdByUserId: req.user!.id,
+        sqft: sqftVal,
+        renovationType: renovationType?.trim() || null,
+      })
       .returning();
 
     // Assign creator to job
@@ -119,7 +133,7 @@ router.patch(
     const id = parseInt(req.params.id);
     if (isNaN(id)) { res.status(400).json({ error: "Invalid job id" }); return; }
 
-    const { status } = req.body;
+    const { status, stageDate } = req.body;
     const validStatuses = ["active", "complete", "under_contract", "under_renovation", "listed", "closed", "archived"];
     if (!status || !validStatuses.includes(status)) {
       res.status(400).json({ error: `status must be one of: ${validStatuses.join(", ")}` });
@@ -149,6 +163,16 @@ router.patch(
       recordType: "job",
       recordId: id,
     });
+
+    if (stageDate && status !== job.status) {
+      const recordDate = stageDate.trim();
+      await db.insert(jobMilestoneDatesTable).values({
+        jobId: id,
+        stage: status,
+        dateRecorded: recordDate,
+        recordedByUserId: req.user!.id,
+      });
+    }
 
     if (status === "complete" && job.status !== "complete") {
       const { runCostAccuracyForJob } = await import("./template-cost-accuracy.js");
@@ -1052,6 +1076,136 @@ router.post(
     }
 
     res.json({ parentsCreated, childrenCreated, templateName: template.name });
+  }
+);
+
+// PATCH /api/jobs/:id/details — update sqft + renovationType (pm/owner only)
+router.patch(
+  "/:id/details",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid job id" }); return; }
+
+    const { sqft, renovationType } = req.body;
+
+    const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, id)).limit(1);
+    if (!job) { res.status(404).json({ error: "Job not found" }); return; }
+
+    const sqftVal = sqft != null ? parseInt(String(sqft)) : null;
+    if (sqftVal !== null && (isNaN(sqftVal) || sqftVal <= 0)) {
+      res.status(400).json({ error: "sqft must be a positive integer" });
+      return;
+    }
+
+    const updateData: { sqft?: number | null; renovationType?: string | null } = {};
+    if (sqft !== undefined) updateData.sqft = sqftVal;
+    if (renovationType !== undefined) updateData.renovationType = renovationType?.trim() || null;
+
+    const [updated] = await db.update(jobsTable).set(updateData).where(eq(jobsTable.id, id)).returning();
+    res.json(updated);
+  }
+);
+
+// POST /api/jobs/:id/calculate-cost-per-sqft — calculate and store (pm/owner only)
+router.post(
+  "/:id/calculate-cost-per-sqft",
+  authenticateToken,
+  requireRole("pm", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid job id" }); return; }
+
+    const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, id)).limit(1);
+    if (!job) { res.status(404).json({ error: "Job not found" }); return; }
+    if (!job.sqft || job.sqft <= 0) {
+      res.status(400).json({ error: "Job must have sqft set before calculating cost per sqft" });
+      return;
+    }
+
+    const allItems = await db
+      .select({
+        id: lineItemsTable.id,
+        totalBudgeted: lineItemsTable.totalBudgeted,
+        materialsTotal: lineItemsTable.materialsTotal,
+        designMaterialsTotal: lineItemsTable.designMaterialsTotal,
+        parentLineItemId: lineItemsTable.parentLineItemId,
+      })
+      .from(lineItemsTable)
+      .where(eq(lineItemsTable.jobId, id));
+
+    const parentIds = new Set<number>(
+      allItems
+        .filter((li) => li.parentLineItemId !== null)
+        .map((li) => li.parentLineItemId as number)
+    );
+
+    const approvedCOTotal = await db
+      .select({ total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)` })
+      .from(changeOrdersTable)
+      .where(and(eq(changeOrdersTable.jobId, id), eq(changeOrdersTable.status, "approved")));
+
+    const coAmount = parseFloat(approvedCOTotal[0]?.total || "0");
+
+    const leafItems = allItems.filter(li => !parentIds.has(li.id));
+
+    let laborTotal = 0;
+    let constMatTotal = 0;
+    let designMatTotal = 0;
+
+    for (const item of leafItems) {
+      laborTotal += parseFloat(item.totalBudgeted || "0");
+      constMatTotal += parseFloat(item.materialsTotal || "0");
+      designMatTotal += parseFloat(item.designMaterialsTotal || "0");
+    }
+
+    const trueTotalCost = laborTotal + constMatTotal + designMatTotal + coAmount;
+    const sqft = job.sqft;
+
+    const record = {
+      jobId: id,
+      sqft,
+      renovationType: job.renovationType,
+      totalLaborCost: laborTotal.toFixed(2),
+      totalConstructionMaterials: constMatTotal.toFixed(2),
+      totalDesignMaterials: designMatTotal.toFixed(2),
+      trueTotalCost: trueTotalCost.toFixed(2),
+      laborCostPerSqft: (laborTotal / sqft).toFixed(2),
+      constructionMaterialsPerSqft: (constMatTotal / sqft).toFixed(2),
+      designMaterialsPerSqft: (designMatTotal / sqft).toFixed(2),
+      trueTotalCostPerSqft: (trueTotalCost / sqft).toFixed(2),
+    };
+
+    const [saved] = await db.insert(jobCostPerSqftTable).values(record).returning();
+    res.json(saved);
+  }
+);
+
+// GET /api/jobs/:id/milestones — get milestone date history for a job
+router.get(
+  "/:id/milestones",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid job id" }); return; }
+
+    const milestones = await db
+      .select({
+        id: jobMilestoneDatesTable.id,
+        stage: jobMilestoneDatesTable.stage,
+        dateRecorded: jobMilestoneDatesTable.dateRecorded,
+        recordedByUserId: jobMilestoneDatesTable.recordedByUserId,
+        recordedByName: usersTable.name,
+        createdAt: jobMilestoneDatesTable.createdAt,
+      })
+      .from(jobMilestoneDatesTable)
+      .leftJoin(usersTable, eq(usersTable.id, jobMilestoneDatesTable.recordedByUserId))
+      .where(eq(jobMilestoneDatesTable.jobId, id))
+      .orderBy(jobMilestoneDatesTable.dateRecorded);
+
+    res.json(milestones);
   }
 );
 

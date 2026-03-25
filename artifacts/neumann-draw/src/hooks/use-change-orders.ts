@@ -70,11 +70,11 @@ export function useCreateChangeOrder() {
 export function useApproveChangeOrder() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, pmExplanation }: { id: number; pmExplanation: string }) => {
+    mutationFn: async ({ id, pmExplanation, rootCauseCategory }: { id: number; pmExplanation: string; rootCauseCategory: string }) => {
       const res = await fetch(`${BASE}/api/change-orders/${id}/approve`, {
         method: "PATCH",
         headers: { ...getHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ pmExplanation }),
+        body: JSON.stringify({ pmExplanation, rootCauseCategory }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to approve");

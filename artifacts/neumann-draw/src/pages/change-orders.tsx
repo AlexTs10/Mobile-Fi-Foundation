@@ -74,6 +74,18 @@ const formatDate = (iso: string) =>
     year: "numeric",
   });
 
+// ─── Root cause categories ────────────────────────────────────────────────────
+const ROOT_CAUSE_CATEGORIES = [
+  { value: "design_change", label: "Design Change" },
+  { value: "unforeseen_conditions", label: "Unforeseen Conditions" },
+  { value: "owner_request", label: "Owner Request" },
+  { value: "contractor_error", label: "Contractor Error" },
+  { value: "permitting", label: "Permitting" },
+  { value: "material_escalation", label: "Material Escalation" },
+  { value: "scope_gap", label: "Scope Gap" },
+  { value: "other", label: "Other" },
+];
+
 // ─── Approve Modal ────────────────────────────────────────────────────────────
 function ApproveModal({
   co,
@@ -85,11 +97,12 @@ function ApproveModal({
   onClose: () => void;
 }) {
   const [explanation, setExplanation] = useState("");
+  const [rootCauseCategory, setRootCauseCategory] = useState("");
   const approve = useApproveChangeOrder();
   const { toast } = useToast();
 
   const len = explanation.trim().length;
-  const canSubmit = len >= 20;
+  const canSubmit = len >= 20 && rootCauseCategory !== "";
 
   // Compute new total authorized: totalBudgeted + already-approved COs + this CO's amount
   const totalBudgeted = parseFloat(co.lineItemTotalBudgeted || "0");
@@ -101,7 +114,7 @@ function ApproveModal({
 
   const handleApprove = async () => {
     try {
-      await approve.mutateAsync({ id: co.id, pmExplanation: explanation.trim() });
+      await approve.mutateAsync({ id: co.id, pmExplanation: explanation.trim(), rootCauseCategory });
       toast({ title: "Change order approved" });
       onClose();
     } catch (err: unknown) {
@@ -151,6 +164,22 @@ function ApproveModal({
 
           <div>
             <Label className="text-sm font-semibold text-slate-700 mb-2 block">
+              Root Cause Category <span className="text-destructive">*</span>
+            </Label>
+            <Select value={rootCauseCategory} onValueChange={setRootCauseCategory}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select root cause…" />
+              </SelectTrigger>
+              <SelectContent>
+                {ROOT_CAUSE_CATEGORIES.map(rc => (
+                  <SelectItem key={rc.value} value={rc.value}>{rc.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <Label className="text-sm font-semibold text-slate-700 mb-2 block">
               Explanation — why wasn't this in the original budget?{" "}
               <span className="text-destructive">*</span>
             </Label>
@@ -161,8 +190,8 @@ function ApproveModal({
               className="min-h-[100px] resize-none"
             />
             <div className="flex justify-between mt-1">
-              <span className={`text-xs ${canSubmit ? "text-green-600" : "text-slate-400"}`}>
-                {canSubmit ? "✓ Minimum met" : `${20 - len} more characters needed`}
+              <span className={`text-xs ${len >= 20 ? "text-green-600" : "text-slate-400"}`}>
+                {len >= 20 ? "✓ Minimum met" : `${20 - len} more characters needed`}
               </span>
               <span className="text-xs text-slate-400">{len} chars</span>
             </div>

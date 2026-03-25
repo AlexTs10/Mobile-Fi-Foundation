@@ -11,6 +11,16 @@ import { ArrowLeft, Building2, Loader2 } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 
+const RENOVATION_TYPES = [
+  { value: "full_gut", label: "Full Gut Renovation" },
+  { value: "kitchen_bath", label: "Kitchen & Bath" },
+  { value: "addition", label: "Addition" },
+  { value: "interior_refresh", label: "Interior Refresh" },
+  { value: "exterior_only", label: "Exterior Only" },
+  { value: "structural", label: "Structural Repair" },
+  { value: "mixed", label: "Mixed / Other" },
+];
+
 export default function CreateJob() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -18,12 +28,27 @@ export default function CreateJob() {
   
   const [address, setAddress] = useState("");
   const [status, setStatus] = useState<"under_contract" | "active" | "complete">("under_contract");
+  const [sqft, setSqft] = useState("");
+  const [renovationType, setRenovationType] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!address.trim()) return;
 
-    createJob.mutate({ data: { address, status } }, {
+    const sqftNum = sqft.trim() ? parseInt(sqft.trim()) : null;
+    if (sqft.trim() && (isNaN(sqftNum!) || sqftNum! <= 0)) {
+      toast({ title: "Invalid sqft", description: "Square footage must be a positive number.", variant: "destructive" });
+      return;
+    }
+
+    createJob.mutate({
+      data: {
+        address,
+        status,
+        sqft: sqftNum,
+        renovationType: renovationType || null,
+      },
+    }, {
       onSuccess: (data) => {
         toast({
           title: "Job Created",
@@ -90,6 +115,35 @@ export default function CreateJob() {
                     <SelectItem value="complete">Complete</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <Label htmlFor="sqft" className="text-base">Square Footage <span className="text-slate-400 font-normal">(optional)</span></Label>
+                  <Input
+                    id="sqft"
+                    type="number"
+                    placeholder="e.g. 2400"
+                    value={sqft}
+                    onChange={(e) => setSqft(e.target.value)}
+                    className="h-12 text-base"
+                    min="1"
+                  />
+                </div>
+
+                <div className="space-y-3">
+                  <Label htmlFor="renovationType" className="text-base">Renovation Type <span className="text-slate-400 font-normal">(optional)</span></Label>
+                  <Select value={renovationType} onValueChange={setRenovationType}>
+                    <SelectTrigger className="h-12 text-base">
+                      <SelectValue placeholder="Select type…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {RENOVATION_TYPES.map(rt => (
+                        <SelectItem key={rt.value} value={rt.value}>{rt.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
               <div className="pt-6 flex gap-4">
