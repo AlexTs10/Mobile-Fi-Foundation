@@ -3,12 +3,20 @@ import { useRoute, useLocation, Link } from "wouter";
 import { useJob } from "@/hooks/use-jobs";
 import { useLineItemBudgets, type LineItemBudget } from "@/hooks/use-draw-requests";
 import { useSubmitContractorRequest } from "@/hooks/use-contractor-requests";
+import { useCreateMissingLineItemRequest } from "@/hooks/use-missing-line-item-requests";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -17,9 +25,15 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ArrowLeft, Loader2, AlertCircle, FilePlus, Send } from "lucide-react";
+import { ArrowLeft, Loader2, AlertCircle, FilePlus, Send, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
+
+const TRADES = [
+  "Concrete", "Framing", "Roofing", "Electrical", "Plumbing", "HVAC",
+  "Drywall", "Flooring", "Painting", "Cabinetry", "Tile", "Insulation",
+  "Windows", "Doors", "Landscaping", "Cleanup", "Other",
+];
 
 const DRAFT_KEY = "neumann_draw_draft";
 const CO_RETURN_FLAG = "neumann_co_submitted";
@@ -128,6 +142,137 @@ function ChangeOrderModal({
           <Button variant="outline" onClick={onClose} disabled={submit.isPending}>Cancel</Button>
           <Button disabled={!canSubmit} onClick={handleSubmit}>
             {submit.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Submitting…</>
+            ) : (
+              <><Send className="w-4 h-4 mr-2" /> Submit Request</>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Missing Line Item Modal ───────────────────────────────────────────────────
+function MissingLineItemModal({
+  jobId,
+  onClose,
+}: {
+  jobId: number;
+  onClose: () => void;
+}) {
+  const { toast } = useToast();
+  const create = useCreateMissingLineItemRequest();
+  const [trade, setTrade] = useState("");
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+
+  const descLen = description.trim().length;
+  const amountNum = parseFloat(amount);
+  const canSubmit =
+    trade &&
+    descLen >= 20 &&
+    !isNaN(amountNum) &&
+    amountNum > 0 &&
+    !create.isPending;
+
+  const handleSubmit = async () => {
+    if (!canSubmit) return;
+    try {
+      await create.mutateAsync({
+        jobId,
+        trade,
+        description: description.trim(),
+        quotedAmount: amountNum,
+      });
+      toast({
+        title: "Request submitted",
+        description: "Your project manager has been notified and will review your request.",
+      });
+      onClose();
+    } catch (err: unknown) {
+      toast({
+        title: "Submission failed",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Report Missing Line Item</DialogTitle>
+          <DialogDescription>
+            Flag work that should have been in the original scope but wasn't. Your PM will review and add it if approved.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex items-start gap-2.5 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+          <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-amber-700 leading-relaxed">
+            Use this only for work missing from the original SOW — not for cost increases on existing items (use Change Order for that).
+          </p>
+        </div>
+
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label className="text-sm font-semibold text-slate-700">
+              Trade / Category <span className="text-destructive">*</span>
+            </Label>
+            <Select value={trade} onValueChange={setTrade}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select a trade…" />
+              </SelectTrigger>
+              <SelectContent>
+                {TRADES.map((t) => (
+                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-sm font-semibold text-slate-700">
+                Description <span className="text-destructive">*</span>
+              </Label>
+              <span className={`text-xs ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+                {descLen >= 20 ? "✓" : `${20 - descLen} more chars needed`}
+              </span>
+            </div>
+            <Textarea
+              placeholder="Describe the missing work, why it was missed, and how you discovered the gap…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="min-h-[100px] resize-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-sm font-semibold text-slate-700">
+              Your Quoted Amount <span className="text-destructive">*</span>
+            </Label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">$</span>
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="pl-7"
+              />
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose} disabled={create.isPending}>Cancel</Button>
+          <Button disabled={!canSubmit} onClick={handleSubmit}>
+            {create.isPending ? (
               <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Submitting…</>
             ) : (
               <><Send className="w-4 h-4 mr-2" /> Submit Request</>
@@ -292,6 +437,7 @@ export default function DrawRequestBuilder() {
 
   const [states, setStates] = useState<Record<number, LineItemState>>({});
   const [modalBudget, setModalBudget] = useState<LineItemBudget | null>(null);
+  const [showMissingModal, setShowMissingModal] = useState(false);
   const [workDescription, setWorkDescription] = useState("");
 
   useEffect(() => {
@@ -451,6 +597,17 @@ export default function DrawRequestBuilder() {
                 : "Add a description of work completed (20 chars min) to continue."}
             </p>
           )}
+
+          <div className="pt-2 border-t border-slate-100">
+            <Button
+              variant="ghost"
+              className="w-full text-slate-500 hover:text-slate-700 text-sm"
+              onClick={() => setShowMissingModal(true)}
+            >
+              <AlertTriangle className="w-4 h-4 mr-2 text-amber-500" />
+              Missing a line item? Report it here
+            </Button>
+          </div>
         </div>
       </main>
 
@@ -460,6 +617,13 @@ export default function DrawRequestBuilder() {
           budget={modalBudget}
           onClose={() => setModalBudget(null)}
           onSuccess={() => {}}
+        />
+      )}
+
+      {showMissingModal && (
+        <MissingLineItemModal
+          jobId={jobId}
+          onClose={() => setShowMissingModal(false)}
         />
       )}
     </div>
