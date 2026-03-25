@@ -1,16 +1,22 @@
 import { useState, useEffect } from "react";
 import { useRoute, useLocation, Link } from "wouter";
 import { useCreateDrawRequest, type LineItemBudget } from "@/hooks/use-draw-requests";
+import { useCreateMissingLineItemRequest } from "@/hooks/use-missing-line-item-requests";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Loader2, CheckCircle, MapPin, FileText, Calendar } from "lucide-react";
+import { ArrowLeft, Loader2, CheckCircle, MapPin, FileText, Calendar, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 
 const DRAFT_KEY = "neumann_draw_draft";
+
+interface PendingAdditionalPayment {
+  description: string;
+  amount: number;
+}
 
 interface Draft {
   jobId: number;
@@ -18,6 +24,7 @@ interface Draft {
   workCompletedDescription: string;
   selections: Record<number, number>;
   budgets: LineItemBudget[];
+  pendingAdditionalPayment?: PendingAdditionalPayment;
 }
 
 const formatMoney = (n: number) =>
@@ -29,6 +36,7 @@ export default function DrawRequestReview() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const createDrawRequest = useCreateDrawRequest();
+  const createMissingLineItemRequest = useCreateMissingLineItemRequest();
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftError, setDraftError] = useState(false);
@@ -74,6 +82,8 @@ export default function DrawRequestReview() {
     (li) => dates[li.lineItemId]?.startDate && dates[li.lineItemId]?.endDate
   );
 
+  const isSubmitting = createDrawRequest.isPending || createMissingLineItemRequest.isPending;
+
   const handleSubmit = async () => {
     if (!allDatesProvided) {
       toast({
@@ -84,18 +94,33 @@ export default function DrawRequestReview() {
       return;
     }
     try {
-      await createDrawRequest.mutateAsync({
-        jobId: draft.jobId,
-        workCompletedDescription: draft.workCompletedDescription,
-        lineItems: selectedItems.map((li) => ({
-          lineItemId: li.lineItemId,
-          amountRequested: li.selectedDollar,
-          contractorStartDate: dates[li.lineItemId]?.startDate,
-          contractorEndDate: dates[li.lineItemId]?.endDate,
-        })),
-      });
+      const promises: Promise<unknown>[] = [
+        createDrawRequest.mutateAsync({
+          jobId: draft.jobId,
+          workCompletedDescription: draft.workCompletedDescription,
+          lineItems: selectedItems.map((li) => ({
+            lineItemId: li.lineItemId,
+            amountRequested: li.selectedDollar,
+            contractorStartDate: dates[li.lineItemId]?.startDate,
+            contractorEndDate: dates[li.lineItemId]?.endDate,
+          })),
+        }),
+      ];
+
+      if (draft.pendingAdditionalPayment) {
+        promises.push(
+          createMissingLineItemRequest.mutateAsync({
+            jobId: draft.jobId,
+            trade: "Unspecified",
+            description: draft.pendingAdditionalPayment.description,
+            quotedAmount: draft.pendingAdditionalPayment.amount,
+          })
+        );
+      }
+
+      await Promise.all(promises);
       localStorage.removeItem(DRAFT_KEY);
-      toast({ title: "Draw request submitted", description: "Your request is pending review." });
+      toast({ title: "Request submitted", description: "Your payment request is pending review." });
       setLocation("/draw-requests");
     } catch (err: unknown) {
       toast({
@@ -203,6 +228,25 @@ export default function DrawRequestReview() {
             </CardContent>
           </Card>
 
+          {draft.pendingAdditionalPayment && (
+            <Card className="border-2 border-amber-300 bg-amber-50 shadow-sm">
+              <CardContent className="p-5 flex items-start gap-3">
+                <ClipboardList className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-700 mb-1">
+                    Pending Additional Payment Request
+                  </div>
+                  <p className="text-sm text-amber-900 leading-relaxed">
+                    {draft.pendingAdditionalPayment.description}
+                  </p>
+                  <p className="text-base font-bold text-amber-800 mt-2">
+                    {formatMoney(draft.pendingAdditionalPayment.amount)}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center justify-between shadow-sm">
             <div className="text-sm font-semibold text-slate-500">Total Amount</div>
             <div className="text-2xl font-display font-bold text-primary">{formatMoney(totalAmount)}</div>
@@ -217,16 +261,16 @@ export default function DrawRequestReview() {
 
           <div className="flex gap-3 pt-2">
             <Link href={`/jobs/${jobId}/draw-request/new`} className="flex-1">
-              <Button variant="outline" className="w-full" disabled={createDrawRequest.isPending}>
+              <Button variant="outline" className="w-full" disabled={isSubmitting}>
                 Back
               </Button>
             </Link>
             <Button
               className="flex-1 h-12"
               onClick={handleSubmit}
-              disabled={createDrawRequest.isPending || !allDatesProvided}
+              disabled={isSubmitting || !allDatesProvided}
             >
-              {createDrawRequest.isPending ? (
+              {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Submitting…

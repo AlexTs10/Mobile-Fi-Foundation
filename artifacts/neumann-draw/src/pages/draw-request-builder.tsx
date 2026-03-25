@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { useRoute, useLocation, Link } from "wouter";
 import { useJob } from "@/hooks/use-jobs";
 import { useLineItemBudgets, type LineItemBudget } from "@/hooks/use-draw-requests";
-import { useCreateMissingLineItemRequest } from "@/hooks/use-missing-line-item-requests";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,9 +16,14 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ArrowLeft, Loader2, AlertCircle, Send, PlusCircle } from "lucide-react";
+import { ArrowLeft, Loader2, AlertCircle, Send, PlusCircle, X, ClipboardList } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
+
+export interface PendingAdditionalPayment {
+  description: string;
+  amount: number;
+}
 
 const DRAFT_KEY = "neumann_draw_draft";
 const CO_RETURN_FLAG = "neumann_co_submitted";
@@ -34,46 +38,23 @@ interface LineItemState {
 
 // ─── Additional Payment Modal ──────────────────────────────────────────────────
 function AdditionalPaymentModal({
-  jobId,
+  onAdd,
   onClose,
 }: {
-  jobId: number;
+  onAdd: (description: string, amount: number) => void;
   onClose: () => void;
 }) {
-  const { toast } = useToast();
-  const create = useCreateMissingLineItemRequest();
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
 
   const descLen = description.trim().length;
   const amountNum = parseFloat(amount);
-  const canSubmit =
-    descLen >= 20 &&
-    !isNaN(amountNum) &&
-    amountNum > 0 &&
-    !create.isPending;
+  const canAdd = descLen >= 20 && !isNaN(amountNum) && amountNum > 0;
 
-  const handleSubmit = async () => {
-    if (!canSubmit) return;
-    try {
-      await create.mutateAsync({
-        jobId,
-        trade: "Unspecified",
-        description: description.trim(),
-        quotedAmount: amountNum,
-      });
-      toast({
-        title: "Request submitted",
-        description: "Your project manager has been notified and will review your request.",
-      });
-      onClose();
-    } catch (err: unknown) {
-      toast({
-        title: "Submission failed",
-        description: err instanceof Error ? err.message : "An error occurred",
-        variant: "destructive",
-      });
-    }
+  const handleAdd = () => {
+    if (!canAdd) return;
+    onAdd(description.trim(), amountNum);
+    onClose();
   };
 
   return (
@@ -124,13 +105,10 @@ function AdditionalPaymentModal({
         </div>
 
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose} disabled={create.isPending}>Cancel</Button>
-          <Button disabled={!canSubmit} onClick={handleSubmit}>
-            {create.isPending ? (
-              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Submitting…</>
-            ) : (
-              <><Send className="w-4 h-4 mr-2" /> Submit Request</>
-            )}
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={!canAdd} onClick={handleAdd}>
+            <Send className="w-4 h-4 mr-2" />
+            Add to Request
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -278,6 +256,7 @@ export default function DrawRequestBuilder() {
 
   const [states, setStates] = useState<Record<number, LineItemState>>({});
   const [showAdditionalModal, setShowAdditionalModal] = useState(false);
+  const [pendingAdditionalPayment, setPendingAdditionalPayment] = useState<PendingAdditionalPayment | null>(null);
   const [workDescription, setWorkDescription] = useState("");
 
   useEffect(() => {
@@ -323,6 +302,7 @@ export default function DrawRequestBuilder() {
       workCompletedDescription: workDescription.trim(),
       selections,
       budgets,
+      pendingAdditionalPayment: pendingAdditionalPayment ?? undefined,
     };
     localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     setLocation(`/jobs/${jobId}/draw-request/review`);
@@ -414,17 +394,53 @@ export default function DrawRequestBuilder() {
           </p>
         </div>
 
-        {/* Request additional payment button */}
-        <div className="mt-6">
-          <Button
-            variant="outline"
-            className="w-full h-11 text-sm font-semibold border-slate-300 text-slate-700 hover:bg-slate-50 hover:border-slate-400"
-            onClick={() => setShowAdditionalModal(true)}
+        {/* Pending additional payment card */}
+        {pendingAdditionalPayment && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-6"
           >
-            <PlusCircle className="w-4 h-4 mr-2 text-slate-500" />
-            Request a Change Order or Additional Payment
-          </Button>
-        </div>
+            <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 flex items-start gap-3">
+              <ClipboardList className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+                    Pending Additional Payment Request
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPendingAdditionalPayment(null)}
+                    className="text-amber-500 hover:text-amber-700 flex-shrink-0 transition-colors"
+                    aria-label="Remove pending additional payment"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-sm text-amber-900 mt-1 leading-snug line-clamp-2">
+                  {pendingAdditionalPayment.description}
+                </p>
+                <p className="text-base font-bold text-amber-800 mt-1">
+                  {formatMoney(pendingAdditionalPayment.amount)}
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {/* Request additional payment button */}
+        {!pendingAdditionalPayment && (
+          <div className="mt-6">
+            <Button
+              variant="outline"
+              className="w-full h-11 text-sm font-semibold border-slate-300 text-slate-700 hover:bg-slate-50 hover:border-slate-400"
+              onClick={() => setShowAdditionalModal(true)}
+            >
+              <PlusCircle className="w-4 h-4 mr-2 text-slate-500" />
+              Request a Change Order or Additional Payment
+            </Button>
+          </div>
+        )}
 
         {/* Running total + submit */}
         <div className="mt-4 space-y-3">
@@ -453,7 +469,9 @@ export default function DrawRequestBuilder() {
 
       {showAdditionalModal && (
         <AdditionalPaymentModal
-          jobId={jobId}
+          onAdd={(description, amount) => {
+            setPendingAdditionalPayment({ description, amount });
+          }}
           onClose={() => setShowAdditionalModal(false)}
         />
       )}
