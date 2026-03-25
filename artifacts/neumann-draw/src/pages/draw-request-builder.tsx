@@ -283,7 +283,10 @@ export default function DrawRequestBuilder() {
   });
 
   const descLen = workDescription.trim().length;
-  const canReview = hasValidAmount && descLen >= 20;
+  const hasPendingCO = pendingAdditionalPayment !== null;
+  const canReview =
+    (hasValidAmount && descLen >= 20) ||
+    (!hasValidAmount && hasPendingCO);
 
   const handleReview = () => {
     if (!job || !budgets) return;
@@ -378,7 +381,11 @@ export default function DrawRequestBuilder() {
         {/* Work description */}
         <div className="mt-6">
           <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-            Description of Work Completed <span className="text-red-500">*</span>
+            Description of Work Completed{" "}
+            {!hasPendingCO || hasValidAmount
+              ? <span className="text-red-500">*</span>
+              : <span className="text-slate-400 font-normal text-xs">(optional when submitting only a change order)</span>
+            }
           </label>
           <textarea
             value={workDescription}
@@ -387,9 +394,11 @@ export default function DrawRequestBuilder() {
             rows={4}
             className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"
           />
-          <p className={`text-xs mt-1 ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
-            {descLen >= 20 ? "✓ Good to go" : `${descLen} / 20 characters minimum`}
-          </p>
+          {(hasValidAmount || (!hasPendingCO)) && (
+            <p className={`text-xs mt-1 ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+              {descLen >= 20 ? "✓ Good to go" : `${descLen} / 20 characters minimum`}
+            </p>
+          )}
         </div>
 
         {/* Pending additional payment card */}
@@ -456,11 +465,11 @@ export default function DrawRequestBuilder() {
             Review Request →
           </Button>
 
-          {(!hasValidAmount || descLen < 20) && (
+          {!canReview && (
             <p className="text-center text-sm text-slate-400">
-              {!hasValidAmount
-                ? "Choose an amount for at least one line item to continue."
-                : "Add a description of work completed (20 chars min) to continue."}
+              {hasValidAmount && descLen < 20
+                ? "Add a description of work completed (20 chars min) to continue."
+                : "Choose an amount for at least one line item, or add a change order, to continue."}
             </p>
           )}
         </div>
