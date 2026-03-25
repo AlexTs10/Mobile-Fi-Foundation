@@ -258,9 +258,11 @@ export default function JobsList() {
                         )}
                       </div>
 
-                      <h3 className="text-xl font-bold text-slate-900 mb-4 line-clamp-2">
-                        {job.address}
-                      </h3>
+                      <Link href={`/jobs/${job.id}/line-items/new`}>
+                        <h3 className="text-xl font-bold text-slate-900 mb-4 line-clamp-2 hover:text-primary transition-colors cursor-pointer">
+                          {job.address}
+                        </h3>
+                      </Link>
 
                       <div className="flex items-center justify-between text-sm text-slate-600 font-medium mb-4">
                         <div className="flex items-center gap-1.5">
