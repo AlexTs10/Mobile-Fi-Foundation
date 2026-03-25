@@ -68,7 +68,7 @@ export default function JobsList() {
     if (isContractor) navigate("/contractor-payment-request");
   }, [isContractor]);
 
-  const isPrivileged = user?.role === "pm" || user?.role === "owner";
+  const isPrivileged = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
   const isOwner = user?.role === "owner";
 
   const [visibleStatuses, setVisibleStatuses] = useState<Set<JobStatus>>(new Set(DEFAULT_VISIBLE));
