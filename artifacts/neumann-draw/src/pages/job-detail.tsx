@@ -1254,7 +1254,7 @@ export default function JobDetail() {
         title="Edit Line Item"
         footer={
           <>
-            <Button className="w-full h-12" onClick={handleSave} disabled={saving || (needsReason && reasonLen < 20)}>
+            <Button className="w-full h-12" onClick={handleSave} disabled={saving || !itemName.trim() || (needsReason && reasonLen < 20)}>
               {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : "Save"}
             </Button>
             {canEdit && (
@@ -1467,16 +1467,15 @@ export default function JobDetail() {
     const desTotal = (parseFloat(desQty) || 0) * (parseFloat(desCpu) || 0);
     const total = laborTotal + matsTotal + desTotal;
     const reasonLen = localReason.trim().length;
-    const canSave = !isPostSow || reasonLen >= 20;
+    const canSave = itemName.trim().length > 0 && (!isPostSow || reasonLen >= 20);
 
     const handleAdd = async () => {
-      const hasData = itemName.trim() || description.trim() || quantity || pricePerUnit;
-      if (!hasData) { setMobileSheet(null); return; }
+      if (!itemName.trim()) return;
       setSavingLocal(true);
       try {
         await createChildItem({
           parentLineItemId: parentId,
-          trade: itemName.trim() || parentTrade,
+          trade: itemName.trim(),
           description,
           quantity: quantity || "1",
           unit,
