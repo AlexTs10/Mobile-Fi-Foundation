@@ -77,6 +77,7 @@ export default function DrawRequestReview() {
     }));
 
   const totalAmount = selectedItems.reduce((sum, li) => sum + li.selectedDollar, 0);
+  const coOnlyMode = selectedItems.length === 0 && !!draft.pendingAdditionalPayment;
 
   const allDatesProvided = selectedItems.every(
     (li) => dates[li.lineItemId]?.startDate && dates[li.lineItemId]?.endDate
@@ -94,18 +95,22 @@ export default function DrawRequestReview() {
       return;
     }
     try {
-      const promises: Promise<unknown>[] = [
-        createDrawRequest.mutateAsync({
-          jobId: draft.jobId,
-          workCompletedDescription: draft.workCompletedDescription,
-          lineItems: selectedItems.map((li) => ({
-            lineItemId: li.lineItemId,
-            amountRequested: li.selectedDollar,
-            contractorStartDate: dates[li.lineItemId]?.startDate,
-            contractorEndDate: dates[li.lineItemId]?.endDate,
-          })),
-        }),
-      ];
+      const promises: Promise<unknown>[] = [];
+
+      if (!coOnlyMode) {
+        promises.push(
+          createDrawRequest.mutateAsync({
+            jobId: draft.jobId,
+            workCompletedDescription: draft.workCompletedDescription,
+            lineItems: selectedItems.map((li) => ({
+              lineItemId: li.lineItemId,
+              amountRequested: li.selectedDollar,
+              contractorStartDate: dates[li.lineItemId]?.startDate,
+              contractorEndDate: dates[li.lineItemId]?.endDate,
+            })),
+          })
+        );
+      }
 
       if (draft.pendingAdditionalPayment) {
         promises.push(
@@ -169,64 +174,68 @@ export default function DrawRequestReview() {
             </CardContent>
           </Card>
 
-          <Card className="border-slate-200 shadow-sm">
-            <CardContent className="p-5 flex items-start gap-3">
-              <FileText className="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" />
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Work Completed</div>
-                <p className="text-slate-700 text-sm leading-relaxed">{draft.workCompletedDescription}</p>
-              </div>
-            </CardContent>
-          </Card>
+          {!coOnlyMode && draft.workCompletedDescription && (
+            <Card className="border-slate-200 shadow-sm">
+              <CardContent className="p-5 flex items-start gap-3">
+                <FileText className="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Work Completed</div>
+                  <p className="text-slate-700 text-sm leading-relaxed">{draft.workCompletedDescription}</p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
-          <Card className="border-slate-200 shadow-sm">
-            <CardHeader className="pb-2 px-5 pt-5">
-              <CardTitle className="text-base font-display flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-primary" />
-                Line Items &amp; Work Dates
-              </CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">Enter the start and end dates for each line item's work period.</p>
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="divide-y divide-slate-100">
-                {selectedItems.map((li) => (
-                  <div key={li.lineItemId} className="px-5 py-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="font-semibold text-slate-900 text-sm">{li.trade}</div>
-                        <div className="text-xs text-slate-500 mt-0.5">{li.description}</div>
+          {!coOnlyMode && (
+            <Card className="border-slate-200 shadow-sm">
+              <CardHeader className="pb-2 px-5 pt-5">
+                <CardTitle className="text-base font-display flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  Line Items &amp; Work Dates
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">Enter the start and end dates for each line item's work period.</p>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="divide-y divide-slate-100">
+                  {selectedItems.map((li) => (
+                    <div key={li.lineItemId} className="px-5 py-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="font-semibold text-slate-900 text-sm">{li.trade}</div>
+                          <div className="text-xs text-slate-500 mt-0.5">{li.description}</div>
+                        </div>
+                        <div className="font-bold text-slate-900 text-sm ml-4 flex-shrink-0">
+                          {formatMoney(li.selectedDollar)}
+                        </div>
                       </div>
-                      <div className="font-bold text-slate-900 text-sm ml-4 flex-shrink-0">
-                        {formatMoney(li.selectedDollar)}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <Label className="text-xs text-slate-500 mb-1 block">Start Date <span className="text-red-500">*</span></Label>
+                          <Input
+                            type="date"
+                            value={dates[li.lineItemId]?.startDate || ""}
+                            onChange={(e) => setDate(li.lineItemId, "startDate", e.target.value)}
+                            className="h-9 text-sm"
+                            required
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-slate-500 mb-1 block">End Date <span className="text-red-500">*</span></Label>
+                          <Input
+                            type="date"
+                            value={dates[li.lineItemId]?.endDate || ""}
+                            onChange={(e) => setDate(li.lineItemId, "endDate", e.target.value)}
+                            className="h-9 text-sm"
+                            required
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <Label className="text-xs text-slate-500 mb-1 block">Start Date <span className="text-red-500">*</span></Label>
-                        <Input
-                          type="date"
-                          value={dates[li.lineItemId]?.startDate || ""}
-                          onChange={(e) => setDate(li.lineItemId, "startDate", e.target.value)}
-                          className="h-9 text-sm"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-xs text-slate-500 mb-1 block">End Date <span className="text-red-500">*</span></Label>
-                        <Input
-                          type="date"
-                          value={dates[li.lineItemId]?.endDate || ""}
-                          onChange={(e) => setDate(li.lineItemId, "endDate", e.target.value)}
-                          className="h-9 text-sm"
-                          required
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {draft.pendingAdditionalPayment && (
             <Card className="border-2 border-amber-300 bg-amber-50 shadow-sm">
@@ -247,12 +256,14 @@ export default function DrawRequestReview() {
             </Card>
           )}
 
-          <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center justify-between shadow-sm">
-            <div className="text-sm font-semibold text-slate-500">Total Amount</div>
-            <div className="text-2xl font-display font-bold text-primary">{formatMoney(totalAmount)}</div>
-          </div>
+          {!coOnlyMode && (
+            <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center justify-between shadow-sm">
+              <div className="text-sm font-semibold text-slate-500">Total Amount</div>
+              <div className="text-2xl font-display font-bold text-primary">{formatMoney(totalAmount)}</div>
+            </div>
+          )}
 
-          {!allDatesProvided && (
+          {!coOnlyMode && !allDatesProvided && (
             <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-700 rounded-lg px-4 py-3 text-sm">
               <Calendar className="w-4 h-4 flex-shrink-0" />
               Please enter start and end dates for all line items to continue.
