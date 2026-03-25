@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { useRoute, useLocation, Link } from "wouter";
 import { useJob } from "@/hooks/use-jobs";
 import { useLineItemBudgets, type LineItemBudget } from "@/hooks/use-draw-requests";
-import { useSubmitContractorRequest } from "@/hooks/use-contractor-requests";
 import { useCreateMissingLineItemRequest } from "@/hooks/use-missing-line-item-requests";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
@@ -11,13 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -25,15 +17,9 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { ArrowLeft, Loader2, AlertCircle, FilePlus, Send, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Loader2, AlertCircle, Send, PlusCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
-
-const TRADES = [
-  "Concrete", "Framing", "Roofing", "Electrical", "Plumbing", "HVAC",
-  "Drywall", "Flooring", "Painting", "Cabinetry", "Tile", "Insulation",
-  "Windows", "Doors", "Landscaping", "Cleanup", "Other",
-];
 
 const DRAFT_KEY = "neumann_draw_draft";
 const CO_RETURN_FLAG = "neumann_co_submitted";
@@ -46,115 +32,8 @@ interface LineItemState {
   customInput: string;
 }
 
-// ─── Change Order Modal ────────────────────────────────────────────────────────
-function ChangeOrderModal({
-  jobId,
-  budget,
-  onClose,
-  onSuccess,
-}: {
-  jobId: number;
-  budget: LineItemBudget;
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const { toast } = useToast();
-  const submit = useSubmitContractorRequest();
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-
-  const descLen = description.trim().length;
-  const amountNum = parseFloat(amount);
-  const canSubmit = descLen >= 20 && !isNaN(amountNum) && amountNum > 0 && !submit.isPending;
-
-  const handleSubmit = async () => {
-    if (!canSubmit) return;
-    try {
-      await submit.mutateAsync({
-        jobId,
-        lineItemId: budget.lineItemId,
-        description: description.trim(),
-        amountRequested: amountNum,
-      });
-      toast({
-        title: "Request submitted",
-        description: "Your request has been submitted for review.",
-      });
-      onSuccess();
-      onClose();
-    } catch (err: unknown) {
-      toast({
-        title: "Submission failed",
-        description: err instanceof Error ? err.message : "An error occurred",
-        variant: "destructive",
-      });
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Request Change Order</DialogTitle>
-          <DialogDescription>
-            {budget.trade} — {budget.description.slice(0, 50)}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label className="text-sm font-semibold text-slate-700">
-                Description <span className="text-destructive">*</span>
-              </Label>
-              <span className={`text-xs ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
-                {descLen >= 20 ? "✓" : `${20 - descLen} more chars needed`}
-              </span>
-            </div>
-            <Textarea
-              placeholder="Describe what you need and why…"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="min-h-[100px] resize-none"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-sm font-semibold text-slate-700">
-              Amount requested <span className="text-destructive">*</span>
-            </Label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">$</span>
-              <Input
-                type="number"
-                step="0.01"
-                min="0.01"
-                placeholder="0.00"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="pl-7"
-              />
-            </div>
-          </div>
-        </div>
-
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose} disabled={submit.isPending}>Cancel</Button>
-          <Button disabled={!canSubmit} onClick={handleSubmit}>
-            {submit.isPending ? (
-              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Submitting…</>
-            ) : (
-              <><Send className="w-4 h-4 mr-2" /> Submit Request</>
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Missing Line Item Modal ───────────────────────────────────────────────────
-function MissingLineItemModal({
+// ─── Additional Payment Modal ──────────────────────────────────────────────────
+function AdditionalPaymentModal({
   jobId,
   onClose,
 }: {
@@ -163,14 +42,12 @@ function MissingLineItemModal({
 }) {
   const { toast } = useToast();
   const create = useCreateMissingLineItemRequest();
-  const [trade, setTrade] = useState("");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
 
   const descLen = description.trim().length;
   const amountNum = parseFloat(amount);
   const canSubmit =
-    trade &&
     descLen >= 20 &&
     !isNaN(amountNum) &&
     amountNum > 0 &&
@@ -181,7 +58,7 @@ function MissingLineItemModal({
     try {
       await create.mutateAsync({
         jobId,
-        trade,
+        trade: "Unspecified",
         description: description.trim(),
         quotedAmount: amountNum,
       });
@@ -203,36 +80,13 @@ function MissingLineItemModal({
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Report Missing Line Item</DialogTitle>
+          <DialogTitle>Request a Change Order or Additional Payment</DialogTitle>
           <DialogDescription>
-            Flag work that should have been in the original scope but wasn't. Your PM will review and add it if approved.
+            Describe the work and the amount needed. Your PM will review and classify the request.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-start gap-2.5 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-          <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-          <p className="text-xs text-amber-700 leading-relaxed">
-            Use this only for work missing from the original SOW — not for cost increases on existing items (use Change Order for that).
-          </p>
-        </div>
-
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label className="text-sm font-semibold text-slate-700">
-              Trade / Category <span className="text-destructive">*</span>
-            </Label>
-            <Select value={trade} onValueChange={setTrade}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select a trade…" />
-              </SelectTrigger>
-              <SelectContent>
-                {TRADES.map((t) => (
-                  <SelectItem key={t} value={t}>{t}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label className="text-sm font-semibold text-slate-700">
@@ -243,16 +97,16 @@ function MissingLineItemModal({
               </span>
             </div>
             <Textarea
-              placeholder="Describe the missing work, why it was missed, and how you discovered the gap…"
+              placeholder="Describe the work or cost you're requesting payment for…"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="min-h-[100px] resize-none"
+              className="min-h-[110px] resize-none"
             />
           </div>
 
           <div className="space-y-1.5">
             <Label className="text-sm font-semibold text-slate-700">
-              Your Quoted Amount <span className="text-destructive">*</span>
+              Amount Requested <span className="text-destructive">*</span>
             </Label>
             <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">$</span>
@@ -297,13 +151,11 @@ function LineItemCard({
   budget,
   state,
   onChange,
-  onChangeOrder,
   index,
 }: {
   budget: LineItemBudget;
   state: LineItemState;
   onChange: (s: LineItemState) => void;
-  onChangeOrder: () => void;
   index: number;
 }) {
   const customAmount = parseFloat(state.customInput) || 0;
@@ -409,17 +261,6 @@ function LineItemCard({
             </div>
           )}
 
-          <div className="pt-3 border-t border-slate-100">
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs text-slate-600 border-slate-200 h-8 hover:bg-slate-50"
-              onClick={onChangeOrder}
-            >
-              <FilePlus className="w-3.5 h-3.5 mr-1.5" />
-              Request Change Order
-            </Button>
-          </div>
         </CardContent>
       </Card>
     </motion.div>
@@ -436,8 +277,7 @@ export default function DrawRequestBuilder() {
   const { data: budgets, isLoading: budgetLoading } = useLineItemBudgets(jobId);
 
   const [states, setStates] = useState<Record<number, LineItemState>>({});
-  const [modalBudget, setModalBudget] = useState<LineItemBudget | null>(null);
-  const [showMissingModal, setShowMissingModal] = useState(false);
+  const [showAdditionalModal, setShowAdditionalModal] = useState(false);
   const [workDescription, setWorkDescription] = useState("");
 
   useEffect(() => {
@@ -552,7 +392,6 @@ export default function DrawRequestBuilder() {
               budget={budget}
               state={getState(budget.lineItemId)}
               onChange={(s) => setItemState(budget.lineItemId, s)}
-              onChangeOrder={() => setModalBudget(budget)}
               index={index}
             />
           ))}
@@ -573,6 +412,18 @@ export default function DrawRequestBuilder() {
           <p className={`text-xs mt-1 ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
             {descLen >= 20 ? "✓ Good to go" : `${descLen} / 20 characters minimum`}
           </p>
+        </div>
+
+        {/* Request additional payment button */}
+        <div className="mt-6">
+          <Button
+            variant="outline"
+            className="w-full h-11 text-sm font-semibold border-slate-300 text-slate-700 hover:bg-slate-50 hover:border-slate-400"
+            onClick={() => setShowAdditionalModal(true)}
+          >
+            <PlusCircle className="w-4 h-4 mr-2 text-slate-500" />
+            Request a Change Order or Additional Payment
+          </Button>
         </div>
 
         {/* Running total + submit */}
@@ -597,33 +448,13 @@ export default function DrawRequestBuilder() {
                 : "Add a description of work completed (20 chars min) to continue."}
             </p>
           )}
-
-          <div className="pt-2 border-t border-slate-100">
-            <Button
-              variant="ghost"
-              className="w-full text-slate-500 hover:text-slate-700 text-sm"
-              onClick={() => setShowMissingModal(true)}
-            >
-              <AlertTriangle className="w-4 h-4 mr-2 text-amber-500" />
-              Missing a line item? Report it here
-            </Button>
-          </div>
         </div>
       </main>
 
-      {modalBudget && (
-        <ChangeOrderModal
+      {showAdditionalModal && (
+        <AdditionalPaymentModal
           jobId={jobId}
-          budget={modalBudget}
-          onClose={() => setModalBudget(null)}
-          onSuccess={() => {}}
-        />
-      )}
-
-      {showMissingModal && (
-        <MissingLineItemModal
-          jobId={jobId}
-          onClose={() => setShowMissingModal(false)}
+          onClose={() => setShowAdditionalModal(false)}
         />
       )}
     </div>
