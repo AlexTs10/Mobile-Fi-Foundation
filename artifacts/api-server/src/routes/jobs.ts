@@ -673,8 +673,8 @@ router.post(
     }
 
     if (!isCategory) {
-      // Sub-items require all budget fields and an assignment
-      if (!description || quantity == null || !unit || pricePerUnit == null) {
+      // Sub-items require budget fields and an assignment; description is optional
+      if (quantity == null || !unit || pricePerUnit == null) {
         res.status(400).json({ error: "Missing required fields" });
         return;
       }
