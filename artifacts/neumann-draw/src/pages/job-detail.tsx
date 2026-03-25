@@ -1139,6 +1139,7 @@ export default function JobDetail() {
 
   // ── Mobile: Edit Line Item bottom sheet ─────────────────────────────
   function EditLineItemSheet({ item }: { item: LineItemWithChildren }) {
+    const [itemName, setItemName] = useState(item.trade);
     const [description, setDescription] = useState(item.description);
     const [quantity, setQuantity] = useState(item.quantity);
     const [unit, setUnit] = useState(item.unit);
@@ -1171,6 +1172,7 @@ export default function JobDetail() {
     const handleSave = async () => {
       setSavingLocal(true);
       try {
+        if (itemName !== item.trade) await saveField(item.id, "trade", itemName);
         if (description !== item.description) await saveField(item.id, "description", description);
         if (unit !== item.unit) await saveField(item.id, "unit", unit);
         if (qtyChanged) {
@@ -1271,8 +1273,12 @@ export default function JobDetail() {
       >
         <div className="space-y-4">
           <div>
-            <Label className="text-sm font-medium text-slate-700">Description</Label>
-            <Input value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Line item description" />
+            <Label className="text-sm font-medium text-slate-700">Line Item Name</Label>
+            <Input value={itemName} onChange={e => setItemName(e.target.value)} className="mt-1 h-11" placeholder="e.g. Framing Labor" />
+          </div>
+          <div>
+            <Label className="text-sm font-medium text-slate-700">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
+            <Input value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Additional details" />
           </div>
 
           {/* Labor section */}
@@ -1438,6 +1444,7 @@ export default function JobDetail() {
 
   // ── Mobile: Add Line Item bottom sheet ───────────────────────────────
   function AddLineItemSheet({ parentId, parentTrade }: { parentId: number; parentTrade: string }) {
+    const [itemName, setItemName] = useState("");
     const [description, setDescription] = useState("");
     const [quantity, setQuantity] = useState("");
     const [unit, setUnit] = useState("lot");
@@ -1463,13 +1470,13 @@ export default function JobDetail() {
     const canSave = !isPostSow || reasonLen >= 20;
 
     const handleAdd = async () => {
-      const hasData = description.trim() || quantity || pricePerUnit;
+      const hasData = itemName.trim() || description.trim() || quantity || pricePerUnit;
       if (!hasData) { setMobileSheet(null); return; }
       setSavingLocal(true);
       try {
         await createChildItem({
           parentLineItemId: parentId,
-          trade: parentTrade,
+          trade: itemName.trim() || parentTrade,
           description,
           quantity: quantity || "1",
           unit,
@@ -1543,8 +1550,12 @@ export default function JobDetail() {
             </div>
           )}
           <div>
-            <Label className="text-sm font-medium text-slate-700">Description</Label>
-            <Input autoFocus value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Line item description" />
+            <Label className="text-sm font-medium text-slate-700">Line Item Name</Label>
+            <Input autoFocus value={itemName} onChange={e => setItemName(e.target.value)} className="mt-1 h-11" placeholder="e.g. Framing Labor, Electrical Rough-In" />
+          </div>
+          <div>
+            <Label className="text-sm font-medium text-slate-700">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
+            <Input value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Additional details" />
           </div>
 
           {/* Labor section */}
@@ -1771,11 +1782,14 @@ export default function JobDetail() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.description || child.trade}</span>
+                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.trade || child.description}</span>
                               {child.postSowAddition && (
                                 <span className="text-xs bg-orange-100 text-orange-700 border border-orange-200 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">Post-SOW</span>
                               )}
                             </div>
+                            {child.description ? (
+                              <p className="text-xs text-slate-500 mt-0.5 truncate">{child.description}</p>
+                            ) : null}
                             <p className="text-xs text-slate-400 mt-0.5">
                               {child.quantity} {child.unit} × {formatMoney(child.pricePerUnit)}
                             </p>
