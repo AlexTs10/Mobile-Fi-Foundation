@@ -1815,16 +1815,16 @@ export default function JobDetail() {
                               <p className="text-xs text-slate-500 mt-0.5 truncate">{child.description}</p>
                             ) : null}
                             <p className="text-xs text-slate-400 mt-0.5">
-                              {child.quantity} {child.unit} × {formatMoney(child.pricePerUnit)}
+                              <span className="font-medium">Labor:</span> {child.quantity} {child.unit} × {formatMoney(child.pricePerUnit)}
                             </p>
                             {child.materialsQuantity && child.materialsCostPerUnit && (
                               <p className="text-xs text-violet-600 mt-0.5">
-                                {child.materialsQuantity} {child.materialsUnit} × {formatMoney(child.materialsCostPerUnit)}
+                                <span className="font-medium">CM:</span> {child.materialsQuantity} {child.materialsUnit} × {formatMoney(child.materialsCostPerUnit)}
                               </p>
                             )}
                             {child.designMaterialsQuantity && child.designMaterialsCostPerUnit && (
                               <p className="text-xs text-teal-600 mt-0.5">
-                                {child.designMaterialsQuantity} {child.designMaterialsUnit} × {formatMoney(child.designMaterialsCostPerUnit)}
+                                <span className="font-medium">DM:</span> {child.designMaterialsQuantity} {child.designMaterialsUnit} × {formatMoney(child.designMaterialsCostPerUnit)}
                               </p>
                             )}
                             {contractorName ? (
