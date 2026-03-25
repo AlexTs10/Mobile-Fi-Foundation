@@ -101,19 +101,19 @@ function ApproveModal({ req, onClose }: { req: MissingLineItemRequest; onClose: 
           <div className="bg-slate-50 rounded-lg p-4 text-sm space-y-2 border border-slate-100">
             <div className="flex justify-between">
               <span className="text-slate-500">Job</span>
-              <span className="font-medium text-right max-w-[60%] text-right">{req.jobAddress}</span>
+              <span className="font-medium text-right max-w-[60%]">{req.jobAddress}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Contractor</span>
               <span className="font-medium">{req.contractorName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Trade</span>
-              <span className="font-medium">{req.trade}</span>
-            </div>
-            <div className="flex justify-between">
               <span className="text-slate-500">Contractor's quote</span>
               <span className="font-bold text-primary">{formatMoney(req.quotedAmount)}</span>
+            </div>
+            <div className="pt-1 border-t border-slate-200">
+              <div className="text-slate-500 text-xs mb-1">Work description</div>
+              <p className="text-slate-700 leading-snug">{req.description}</p>
             </div>
           </div>
 
@@ -222,8 +222,8 @@ function RejectModal({ req, onClose }: { req: MissingLineItemRequest; onClose: (
         <DialogHeader>
           <DialogTitle>Reject Request</DialogTitle>
           <DialogDescription>
-            Rejecting <strong>{req.trade}</strong> — {formatMoney(req.quotedAmount)} from{" "}
-            {req.contractorName}.
+            Rejecting {formatMoney(req.quotedAmount)} from {req.contractorName}:{" "}
+            "{req.description.slice(0, 80)}{req.description.length > 80 ? "…" : ""}"
           </DialogDescription>
         </DialogHeader>
         <div className="py-2">
@@ -285,7 +285,10 @@ function RequestRow({ req }: { req: MissingLineItemRequest }) {
                 <span className="font-semibold text-slate-900 text-sm">{req.jobAddress}</span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5 ml-5">
-                {req.trade} · {req.contractorName}
+                {req.contractorName}
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5 ml-5 line-clamp-1">
+                {req.description}
               </p>
             </div>
 

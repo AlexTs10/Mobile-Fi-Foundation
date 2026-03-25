@@ -184,7 +184,7 @@ export default function AddLineItem() {
                   </CardHeader>
                   <CardContent className="pt-6 space-y-6">
                     <div className="space-y-3">
-                      <Label htmlFor="trade">Trade / Item Type <span className="text-destructive">*</span></Label>
+                      <Label htmlFor="trade">Line Item Title <span className="text-destructive">*</span></Label>
                       <Input
                         id="trade"
                         placeholder="e.g. Hardwood Flooring, Wall Framing, Electrical Panel"
@@ -195,8 +195,15 @@ export default function AddLineItem() {
                     </div>
 
                     <div className="space-y-3">
-                      <Label htmlFor="description">Scope Description <span className="text-destructive">*</span></Label>
-                      <Input id="description" placeholder="Detailed description of this work item" value={description} onChange={e => setDescription(e.target.value)} required />
+                      <Label htmlFor="description">Description <span className="text-destructive">*</span></Label>
+                      <Textarea
+                        id="description"
+                        placeholder="Detailed description of this work item…"
+                        value={description}
+                        onChange={e => setDescription(e.target.value)}
+                        className="min-h-[80px] resize-none"
+                        required
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

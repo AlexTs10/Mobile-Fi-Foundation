@@ -429,6 +429,8 @@ function AdminCOModal({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const activeJobs = (jobs || []).filter((j: { id: number; address: string; status?: string }) => j.status === "active");
+
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-lg">
@@ -448,7 +450,7 @@ function AdminCOModal({ onClose }: { onClose: () => void }) {
             <Select value={jobId} onValueChange={(v) => { setJobId(v); setContractorId(""); setLineItemId(""); }}>
               <SelectTrigger><SelectValue placeholder="Select a job…" /></SelectTrigger>
               <SelectContent>
-                {(jobs || []).map((j: { id: number; address: string }) => (
+                {activeJobs.map((j: { id: number; address: string }) => (
                   <SelectItem key={j.id} value={j.id.toString()}>{j.address}</SelectItem>
                 ))}
               </SelectContent>
@@ -808,7 +810,7 @@ function ClassifyModal({
             <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Job</span>
             <span className="text-slate-700 text-right max-w-[60%]">{cr.jobAddress}</span>
           </div>
-          {cr.lineItemTrade && (
+          {cr.lineItemTrade && cr.lineItemTrade !== "Unspecified" && (
             <div className="flex items-center justify-between">
               <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Line Item</span>
               <span className="text-slate-700">{cr.lineItemTrade}</span>
@@ -969,7 +971,7 @@ function UnclassifiedRequestCard({ cr }: { cr: ContractorRequest }) {
                 <MapPin className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                 <span className="text-xs text-slate-500 truncate">{cr.jobAddress}</span>
               </div>
-              {cr.lineItemTrade && (
+              {cr.lineItemTrade && cr.lineItemTrade !== "Unspecified" && (
                 <span className="text-xs text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded font-medium inline-block mb-1.5">
                   {cr.lineItemTrade}
                 </span>
