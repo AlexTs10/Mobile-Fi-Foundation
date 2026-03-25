@@ -1870,11 +1870,11 @@ export default function JobDetail() {
                                 <span className="text-xs bg-orange-100 text-orange-700 border border-orange-200 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">Post-SOW</span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-400 mt-0.5">
+                            <p className="text-xs text-blue-600 mt-0.5">
                               <span className="font-medium">Labor:</span> {child.quantity} {child.unit} × {formatMoney(child.pricePerUnit)}
                             </p>
                             {child.laborDescription && (
-                              <p className="text-xs text-slate-400 mt-0.5 italic pl-0.5">{child.laborDescription}</p>
+                              <p className="text-xs text-blue-400 mt-0.5 italic pl-0.5">{child.laborDescription}</p>
                             )}
                             {child.materialsQuantity && child.materialsCostPerUnit && (
                               <p className="text-xs text-violet-600 mt-0.5">
