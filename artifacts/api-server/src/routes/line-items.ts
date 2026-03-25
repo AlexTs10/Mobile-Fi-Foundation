@@ -24,6 +24,7 @@ router.patch(
       unit,
       pricePerUnit,
       assignedToUserId,
+      laborAssignedToUserId,
       placeholderName,
       // Construction materials
       materialsQuantity,
@@ -39,6 +40,9 @@ router.patch(
       designMaterialsPurchasedBy,
     } = req.body;
 
+    // laborAssignedToUserId is the authoritative source; keep assignedToUserId in sync
+    const effectiveAssignedToUserId = laborAssignedToUserId !== undefined ? laborAssignedToUserId : assignedToUserId;
+
     // Fetch the existing line item
     const [existing] = await db
       .select()
@@ -52,7 +56,7 @@ router.patch(
     }
 
     // Reject assignment changes on parent items (those with children)
-    if (assignedToUserId !== undefined || placeholderName !== undefined) {
+    if (effectiveAssignedToUserId !== undefined || laborAssignedToUserId !== undefined || placeholderName !== undefined) {
       const [child] = await db
         .select({ id: lineItemsTable.id })
         .from(lineItemsTable)
@@ -156,18 +160,22 @@ router.patch(
       updates.totalBudgeted = (laborTotal + constrTotal + desTotal).toFixed(2);
     }
 
-    // Handle assignment change
-    if (assignedToUserId !== undefined) {
-      updates.assignedToUserId = assignedToUserId ? parseInt(assignedToUserId) : null;
+    // Handle assignment change — laborAssignedToUserId is the source of truth; keep assignedToUserId in sync
+    if (effectiveAssignedToUserId !== undefined) {
+      const parsedId = effectiveAssignedToUserId ? parseInt(effectiveAssignedToUserId) : null;
+      updates.assignedToUserId = parsedId;
+      updates.laborAssignedToUserId = parsedId;
     }
     if (placeholderName !== undefined) {
       updates.placeholderName = placeholderName || null;
     }
 
     // Reassigning from placeholder to real user
-    if (assignedToUserId && !placeholderName) {
+    if (effectiveAssignedToUserId && !placeholderName) {
       updates.placeholderName = null;
-      updates.assignedToUserId = parseInt(assignedToUserId);
+      const parsedId = parseInt(effectiveAssignedToUserId);
+      updates.assignedToUserId = parsedId;
+      updates.laborAssignedToUserId = parsedId;
 
       const jobId = existing.jobId;
       const existing2 = await db
@@ -176,14 +184,14 @@ router.patch(
         .where(
           and(
             eq(jobAssignmentsTable.jobId, jobId),
-            eq(jobAssignmentsTable.userId, parseInt(assignedToUserId))
+            eq(jobAssignmentsTable.userId, parsedId)
           )
         );
 
       if (existing2.length === 0) {
         await db
           .insert(jobAssignmentsTable)
-          .values({ jobId, userId: parseInt(assignedToUserId) });
+          .values({ jobId, userId: parsedId });
       }
     }
 
@@ -217,6 +225,7 @@ router.patch(
         designMaterialsPurchaserType: lineItemsTable.designMaterialsPurchaserType,
         designMaterialsPurchasedBy: lineItemsTable.designMaterialsPurchasedBy,
         assignedToUserId: lineItemsTable.assignedToUserId,
+        laborAssignedToUserId: lineItemsTable.laborAssignedToUserId,
         assignedToUserName: usersTable.name,
         placeholderName: lineItemsTable.placeholderName,
         createdAt: lineItemsTable.createdAt,

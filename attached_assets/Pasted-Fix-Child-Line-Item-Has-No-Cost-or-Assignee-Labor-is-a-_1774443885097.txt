@@ -1,0 +1,73 @@
+Fix — Child Line Item Has No Cost or Assignee, Labor is a Sub-Row
+The current implementation incorrectly treats the Labor row as the child line item. Fix this so the child line item (e.g. Demo / Flooring) is purely a label and total with no fields of its own, and Labor, Construction Materials, and Design Materials are all equal sub-rows beneath it.
+
+CORRECT STRUCTURE
+Child line item row displays:
+
+Name and description only
+Total = labor_total + construction_materials_total + design_materials_total (auto-calculated, read only)
+Expand/collapse chevron
+No qty field
+No unit field
+No cost per unit field
+No assignee dropdown on this row
+
+Labor sub-row displays beneath the child:
+
+"LABOR" label
+qty | unit | cost per unit — all editable inline
+labor_total auto-calculated
+Assignee dropdown — this is where the contractor is assigned, not on the child row
+
+Construction Materials sub-row:
+
+"CONST. MATERIALS" label
+qty | unit | cost per unit — all editable inline
+construction_materials_total auto-calculated
+Purchaser dropdown (Neumann Homes | Contractor)
+
+Design Materials sub-row:
+
+"DESIGN MATERIALS" label
+qty | unit | cost per unit — all editable inline
+design_materials_total auto-calculated
+Purchaser dropdown (Neumann Homes | Contractor)
+
+All three sub-rows are at the same indentation level beneath the child line item. None of them are children of each other.
+
+DATABASE UPDATE
+Move assigned_to_user_id from line_items to be associated with labor specifically:
+
+Add labor_assigned_to_user_id (integer, nullable, foreign key to users) to line_items table
+Keep existing assigned_to_user_id for backwards compatibility but populate it from labor_assigned_to_user_id going forward
+Contractor draw requests and budget math continue to use assigned_to_user_id — no changes to contractor screens
+
+
+VISUAL EXAMPLE
+▼ Demo                                    $2,201.00
+   ▼ Demo / Flooring                        $201.00
+        LABOR      Marcus Johnson   1  sqft  ×  $1    $101
+        CONST. MAT Neumann Homes   10  unit  × $10    $100
+        DESIGN MAT Neumann Homes    —   —    ×  —       —
+Child line item row: name + description + total only. No other fields.
+Labor sub-row: qty + unit + cost + total + assignee.
+Materials sub-rows: qty + unit + cost + total + purchaser.
+
+WHAT MUST NOT CHANGE
+
+Contractor screens — contractors still see line item name and available labor balance only
+Draw requests still attach to line item (child) record
+Budget math unchanged — total_authorized for contractors = labor_total + approved change orders
+All existing data must be migrated: existing assigned_to_user_id moves to labor_assigned_to_user_id
+
+
+VERIFICATION
+
+Demo trade group expanded — shows Demo / Flooring as child row with total $201, no qty/unit/cost/assignee on that row
+Demo / Flooring expanded — shows three sub-rows: LABOR, CONST. MATERIALS, DESIGN MATERIALS at same indentation
+LABOR sub-row shows Marcus Johnson in assignee dropdown
+Child line item row has no assignee dropdown
+Editing LABOR qty updates labor_total and child line item total in real time
+Editing CONST. MATERIALS cost per unit updates construction_materials_total and child total in real time
+Trade group total updates correctly
+Contractor logs in — sees Demo / Flooring with labor amount available, no sub-rows visible

@@ -72,6 +72,7 @@ interface LineItemWithChildren {
   designMaterialsPurchaserType: string;
   designMaterialsPurchasedBy: number | null;
   assignedToUserId: number | null;
+  laborAssignedToUserId: number | null;
   assignedToUserName: string | null;
   placeholderName: string | null;
   wasMissingFromSow: boolean | null;
@@ -577,6 +578,7 @@ export default function JobDetail() {
     const [draftMatCpu, setDraftMatCpu] = useState<string | null>(null);
     const [draftDesQty, setDraftDesQty] = useState<string | null>(null);
     const [draftDesCpu, setDraftDesCpu] = useState<string | null>(null);
+    const [isLeafExpanded, setIsLeafExpanded] = useState(true);
 
     const liveLabor = ((parseFloat(draftQty ?? item.quantity) || 0) * (parseFloat(draftPpu ?? item.pricePerUnit) || 0));
     const liveConstr = ((parseFloat(draftMatQty ?? item.materialsQuantity ?? "0") || 0) * (parseFloat(draftMatCpu ?? item.materialsCostPerUnit ?? "0") || 0));
@@ -586,20 +588,26 @@ export default function JobDetail() {
 
     const flash = flashRows[String(item.id)];
     const isSelected = selectedIds.has(item.id);
+    const hasLaborData = !!(item.quantity || item.pricePerUnit);
     const hasConstrMaterials = !!(item.materialsQuantity || item.materialsCostPerUnit || item.materialsTotal);
     const hasDesMaterials = !!(item.designMaterialsQuantity || item.designMaterialsCostPerUnit || item.designMaterialsTotal);
+    const showLaborRow = canEdit || hasLaborData;
     const showMatRow = canEdit || hasConstrMaterials;
     const showDesRow = canEdit || hasDesMaterials;
 
-    // Purchaser label helper
     const purchaserLabel = (type: string) => type === "contractor" ? "Contractor" : "Neumann Homes";
 
-    const rowBase = `transition-colors duration-700 group ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : isSelected ? "bg-primary/5" : "hover:bg-slate-50/60"}`;
+    const headerRowBase = `transition-colors duration-700 group ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : isSelected ? "bg-primary/5" : "hover:bg-slate-50/60"}`;
+    const subIndent = isChild ? "pl-14 pr-4" : "pl-10 pr-4";
 
     return (
       <>
-        {/* Row 1: Labor */}
-        <tr className={rowBase} onClick={() => bulkMode && toggleItem(item.id)}>
+        {/* Header row — label + total only, no qty/cost/assignee fields */}
+        <tr
+          className={headerRowBase}
+          onClick={() => bulkMode ? toggleItem(item.id) : setIsLeafExpanded(v => !v)}
+          style={{ cursor: bulkMode ? "default" : "pointer" }}
+        >
           {bulkMode && (
             <td className="pl-4 py-3 align-top w-8">
               <input type="checkbox" checked={isSelected} readOnly onClick={e => e.stopPropagation()}
@@ -607,51 +615,36 @@ export default function JobDetail() {
             </td>
           )}
           <td className={`py-3 align-top ${isChild ? "pl-10 pr-4" : bulkMode ? "pr-4" : "px-6"}`}>
-            {isChild && <span className="inline-block w-3 h-3 mr-2 border-l-2 border-b-2 border-slate-300 rounded-bl" />}
-            <div className="flex items-center gap-2 flex-wrap mb-0.5">
-              <InlineCell value={item.trade} placeholder="Trade name"
-                onSave={v => saveField(item.id, "trade", v)}
-                className="font-semibold text-slate-900" />
-              {item.wasMissingFromSow && (
-                <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-medium">
-                  <AlertTriangle className="w-3 h-3" /> Missing from SOW
+            <div className="flex items-start gap-2">
+              {!bulkMode && (
+                <span className="flex-shrink-0 mt-0.5">
+                  {isLeafExpanded
+                    ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                    : <ChevronRight className="w-3.5 h-3.5 text-slate-400" />}
                 </span>
               )}
+              <div className="flex-1 min-w-0" onClick={e => e.stopPropagation()}>
+                {isChild && !bulkMode && <span className="inline-block w-3 h-3 mr-2 border-l-2 border-b-2 border-slate-300 rounded-bl" />}
+                <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                  <InlineCell value={item.trade} placeholder="Trade name"
+                    onSave={v => saveField(item.id, "trade", v)}
+                    className="font-semibold text-slate-900" />
+                  {item.wasMissingFromSow && (
+                    <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-medium">
+                      <AlertTriangle className="w-3 h-3" /> Missing from SOW
+                    </span>
+                  )}
+                </div>
+                <InlineCell value={item.description} placeholder="Add description…"
+                  onSave={v => saveField(item.id, "description", v)}
+                  className="text-slate-500 text-sm" />
+              </div>
             </div>
-            <InlineCell value={item.description} placeholder="Add description…"
-              onSave={v => saveField(item.id, "description", v)}
-              className="text-slate-500 text-sm" />
           </td>
           <td className="px-4 py-3 align-top hidden sm:table-cell">
-            <div className="text-[10px] text-slate-400 font-medium uppercase tracking-wide mb-1">Labor</div>
-            <div className="flex items-center gap-1 flex-wrap">
-              <InlineCell value={item.quantity} type="number" placeholder="qty"
-                onSave={v => {
-                  if (isPostSow && canEdit) {
-                    setPmEditDialog({ itemId: item.id, field: "quantity", newValue: v });
-                    setPmEditReason("");
-                  } else {
-                    saveField(item.id, "quantity", v);
-                  }
-                }}
-                onDraftChange={v => setDraftQty(v)}
-                className="w-14 text-slate-700" />
-              <InlineCell value={item.unit} placeholder="unit"
-                onSave={v => saveField(item.id, "unit", v)}
-                className="w-12 text-slate-600 text-xs" />
-              <span className="text-slate-300 text-xs">×</span>
-              <InlineCell value={item.pricePerUnit} type="number" placeholder="price"
-                onSave={v => {
-                  if (isPostSow && canEdit) {
-                    setPmEditDialog({ itemId: item.id, field: "pricePerUnit", newValue: v });
-                    setPmEditReason("");
-                  } else {
-                    saveField(item.id, "pricePerUnit", v);
-                  }
-                }}
-                onDraftChange={v => setDraftPpu(v)}
-                className="w-20 text-slate-700" />
-            </div>
+            {!isLeafExpanded && !bulkMode && (
+              <span className="text-[10px] text-slate-300 italic">click to expand</span>
+            )}
           </td>
           <td className="px-4 py-3 align-top text-right">
             {(() => {
@@ -672,112 +665,168 @@ export default function JobDetail() {
             })()}
           </td>
           <td className="px-4 py-3 align-top">
-            {bulkMode ? (
+            {bulkMode && (
               <span className={`text-xs ${isSelected ? "text-primary font-medium" : "text-slate-400"}`}>
                 {isSelected ? "Selected" : "Click to select"}
               </span>
-            ) : (
-              <InlineAssignee item={item} />
             )}
           </td>
         </tr>
 
-        {/* Row 2: Construction Materials */}
-        {showMatRow && !bulkMode && (
-          <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-violet-50/30"} border-t border-violet-100/60`}>
-            <td className={`py-2 align-top ${isChild ? "pl-10 pr-4" : "px-6"}`}>
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-600 uppercase tracking-wide">
-                <Package className="w-3 h-3" /> Const. Materials
-              </span>
-              {canEdit ? (
-                <select
-                  value={item.constructionMaterialsPurchaserType ?? "neumann_homes"}
-                  onChange={e => saveField(item.id, "constructionMaterialsPurchaserType", e.target.value)}
-                  className="mt-0.5 block text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-violet-300"
-                >
-                  <option value="neumann_homes">Neumann Homes</option>
-                  <option value="contractor">Contractor</option>
-                </select>
-              ) : (
-                <div className="text-[10px] text-slate-400 mt-0.5">{purchaserLabel(item.constructionMaterialsPurchaserType ?? "neumann_homes")}</div>
-              )}
-            </td>
-            <td className="px-4 py-2 align-top hidden sm:table-cell">
-              <div className="flex items-center gap-1 flex-wrap">
-                <InlineCell value={item.materialsQuantity ?? ""} type="number" placeholder="qty"
-                  onSave={v => saveField(item.id, "materialsQuantity", v)}
-                  onDraftChange={v => setDraftMatQty(v)}
-                  className="w-14 text-violet-700" />
-                <InlineCell value={item.materialsUnit ?? ""} placeholder="unit"
-                  onSave={v => saveField(item.id, "materialsUnit", v)}
-                  className="w-12 text-violet-600 text-xs" />
-                <span className="text-slate-300 text-xs">×</span>
-                <InlineCell value={item.materialsCostPerUnit ?? ""} type="number" placeholder="$/unit"
-                  onSave={v => saveField(item.id, "materialsCostPerUnit", v)}
-                  onDraftChange={v => setDraftMatCpu(v)}
-                  className="w-20 text-violet-700" />
-              </div>
-            </td>
-            <td className="px-4 py-2 align-top text-right">
-              {hasConstrMaterials || liveConstr > 0 ? (
-                <span className="text-sm font-semibold text-violet-700">
-                  {formatMoney(liveConstr > 0 ? liveConstr : parseFloat(item.materialsTotal ?? "0"))}
-                </span>
-              ) : (
-                <span className="text-xs text-slate-300 italic">—</span>
-              )}
-            </td>
-            <td className="px-4 py-2 align-top" />
-          </tr>
-        )}
+        {/* Sub-rows — only when expanded and not in bulk mode */}
+        {isLeafExpanded && !bulkMode && (
+          <>
+            {/* LABOR sub-row */}
+            {showLaborRow && (
+              <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-slate-50/50"} border-t border-slate-100`}>
+                <td className={`py-2 align-top ${subIndent}`}>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                    <HardHat className="w-3 h-3" /> Labor
+                  </span>
+                </td>
+                <td className="px-4 py-2 align-top hidden sm:table-cell">
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <InlineCell value={item.quantity} type="number" placeholder="qty"
+                      onSave={v => {
+                        if (isPostSow && canEdit) {
+                          setPmEditDialog({ itemId: item.id, field: "quantity", newValue: v });
+                          setPmEditReason("");
+                        } else {
+                          saveField(item.id, "quantity", v);
+                        }
+                      }}
+                      onDraftChange={v => setDraftQty(v)}
+                      className="w-14 text-slate-700" />
+                    <InlineCell value={item.unit} placeholder="unit"
+                      onSave={v => saveField(item.id, "unit", v)}
+                      className="w-12 text-slate-600 text-xs" />
+                    <span className="text-slate-300 text-xs">×</span>
+                    <InlineCell value={item.pricePerUnit} type="number" placeholder="price"
+                      onSave={v => {
+                        if (isPostSow && canEdit) {
+                          setPmEditDialog({ itemId: item.id, field: "pricePerUnit", newValue: v });
+                          setPmEditReason("");
+                        } else {
+                          saveField(item.id, "pricePerUnit", v);
+                        }
+                      }}
+                      onDraftChange={v => setDraftPpu(v)}
+                      className="w-20 text-slate-700" />
+                  </div>
+                </td>
+                <td className="px-4 py-2 align-top text-right">
+                  {liveLabor > 0 || Number(item.totalBudgeted) > 0 ? (
+                    <span className="text-sm font-semibold text-slate-700">
+                      {formatMoney(liveLabor > 0 ? liveLabor : Number(item.quantity) * Number(item.pricePerUnit))}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-300 italic">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-2 align-top">
+                  <InlineAssignee item={item} />
+                </td>
+              </tr>
+            )}
 
-        {/* Row 3: Design Materials */}
-        {showDesRow && !bulkMode && (
-          <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-teal-50/30"} border-t border-teal-100/60`}>
-            <td className={`py-2 align-top ${isChild ? "pl-10 pr-4" : "px-6"}`}>
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-600 uppercase tracking-wide">
-                <Package className="w-3 h-3" /> Design Materials
-              </span>
-              {canEdit ? (
-                <select
-                  value={item.designMaterialsPurchaserType ?? "neumann_homes"}
-                  onChange={e => saveField(item.id, "designMaterialsPurchaserType", e.target.value)}
-                  className="mt-0.5 block text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-300"
-                >
-                  <option value="neumann_homes">Neumann Homes</option>
-                  <option value="contractor">Contractor</option>
-                </select>
-              ) : (
-                <div className="text-[10px] text-slate-400 mt-0.5">{purchaserLabel(item.designMaterialsPurchaserType ?? "neumann_homes")}</div>
-              )}
-            </td>
-            <td className="px-4 py-2 align-top hidden sm:table-cell">
-              <div className="flex items-center gap-1 flex-wrap">
-                <InlineCell value={item.designMaterialsQuantity ?? ""} type="number" placeholder="qty"
-                  onSave={v => saveField(item.id, "designMaterialsQuantity", v)}
-                  onDraftChange={v => setDraftDesQty(v)}
-                  className="w-14 text-teal-700" />
-                <InlineCell value={item.designMaterialsUnit ?? ""} placeholder="unit"
-                  onSave={v => saveField(item.id, "designMaterialsUnit", v)}
-                  className="w-12 text-teal-600 text-xs" />
-                <span className="text-slate-300 text-xs">×</span>
-                <InlineCell value={item.designMaterialsCostPerUnit ?? ""} type="number" placeholder="$/unit"
-                  onSave={v => saveField(item.id, "designMaterialsCostPerUnit", v)}
-                  onDraftChange={v => setDraftDesCpu(v)}
-                  className="w-20 text-teal-700" />
-              </div>
-            </td>
-            <td className="px-4 py-2 align-top text-right">
-              {hasDesMaterials || liveDes > 0 ? (
-                <span className="text-sm font-semibold text-teal-700">
-                  {formatMoney(liveDes > 0 ? liveDes : parseFloat(item.designMaterialsTotal ?? "0"))}
-                </span>
-              ) : (
-                <span className="text-xs text-slate-300 italic">—</span>
-              )}
-            </td>
-            <td className="px-4 py-2 align-top" />
-          </tr>
+            {/* CONST. MATERIALS sub-row */}
+            {showMatRow && (
+              <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-violet-50/30"} border-t border-violet-100/60`}>
+                <td className={`py-2 align-top ${subIndent}`}>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-600 uppercase tracking-wide">
+                    <Package className="w-3 h-3" /> Const. Materials
+                  </span>
+                  {canEdit ? (
+                    <select
+                      value={item.constructionMaterialsPurchaserType ?? "neumann_homes"}
+                      onChange={e => saveField(item.id, "constructionMaterialsPurchaserType", e.target.value)}
+                      className="mt-0.5 block text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-violet-300"
+                    >
+                      <option value="neumann_homes">Neumann Homes</option>
+                      <option value="contractor">Contractor</option>
+                    </select>
+                  ) : (
+                    <div className="text-[10px] text-slate-400 mt-0.5">{purchaserLabel(item.constructionMaterialsPurchaserType ?? "neumann_homes")}</div>
+                  )}
+                </td>
+                <td className="px-4 py-2 align-top hidden sm:table-cell">
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <InlineCell value={item.materialsQuantity ?? ""} type="number" placeholder="qty"
+                      onSave={v => saveField(item.id, "materialsQuantity", v)}
+                      onDraftChange={v => setDraftMatQty(v)}
+                      className="w-14 text-violet-700" />
+                    <InlineCell value={item.materialsUnit ?? ""} placeholder="unit"
+                      onSave={v => saveField(item.id, "materialsUnit", v)}
+                      className="w-12 text-violet-600 text-xs" />
+                    <span className="text-slate-300 text-xs">×</span>
+                    <InlineCell value={item.materialsCostPerUnit ?? ""} type="number" placeholder="$/unit"
+                      onSave={v => saveField(item.id, "materialsCostPerUnit", v)}
+                      onDraftChange={v => setDraftMatCpu(v)}
+                      className="w-20 text-violet-700" />
+                  </div>
+                </td>
+                <td className="px-4 py-2 align-top text-right">
+                  {hasConstrMaterials || liveConstr > 0 ? (
+                    <span className="text-sm font-semibold text-violet-700">
+                      {formatMoney(liveConstr > 0 ? liveConstr : parseFloat(item.materialsTotal ?? "0"))}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-300 italic">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-2 align-top" />
+              </tr>
+            )}
+
+            {/* DESIGN MATERIALS sub-row */}
+            {showDesRow && (
+              <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-teal-50/30"} border-t border-teal-100/60`}>
+                <td className={`py-2 align-top ${subIndent}`}>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-600 uppercase tracking-wide">
+                    <Package className="w-3 h-3" /> Design Materials
+                  </span>
+                  {canEdit ? (
+                    <select
+                      value={item.designMaterialsPurchaserType ?? "neumann_homes"}
+                      onChange={e => saveField(item.id, "designMaterialsPurchaserType", e.target.value)}
+                      className="mt-0.5 block text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-300"
+                    >
+                      <option value="neumann_homes">Neumann Homes</option>
+                      <option value="contractor">Contractor</option>
+                    </select>
+                  ) : (
+                    <div className="text-[10px] text-slate-400 mt-0.5">{purchaserLabel(item.designMaterialsPurchaserType ?? "neumann_homes")}</div>
+                  )}
+                </td>
+                <td className="px-4 py-2 align-top hidden sm:table-cell">
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <InlineCell value={item.designMaterialsQuantity ?? ""} type="number" placeholder="qty"
+                      onSave={v => saveField(item.id, "designMaterialsQuantity", v)}
+                      onDraftChange={v => setDraftDesQty(v)}
+                      className="w-14 text-teal-700" />
+                    <InlineCell value={item.designMaterialsUnit ?? ""} placeholder="unit"
+                      onSave={v => saveField(item.id, "designMaterialsUnit", v)}
+                      className="w-12 text-teal-600 text-xs" />
+                    <span className="text-slate-300 text-xs">×</span>
+                    <InlineCell value={item.designMaterialsCostPerUnit ?? ""} type="number" placeholder="$/unit"
+                      onSave={v => saveField(item.id, "designMaterialsCostPerUnit", v)}
+                      onDraftChange={v => setDraftDesCpu(v)}
+                      className="w-20 text-teal-700" />
+                  </div>
+                </td>
+                <td className="px-4 py-2 align-top text-right">
+                  {hasDesMaterials || liveDes > 0 ? (
+                    <span className="text-sm font-semibold text-teal-700">
+                      {formatMoney(liveDes > 0 ? liveDes : parseFloat(item.designMaterialsTotal ?? "0"))}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-300 italic">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-2 align-top" />
+              </tr>
+            )}
+          </>
         )}
       </>
     );
@@ -1071,7 +1120,8 @@ export default function JobDetail() {
 
           {/* Labor section */}
           <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
+              <HardHat className="w-3.5 h-3.5 text-slate-500" />
               <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Labor</span>
             </div>
             <div className="px-4 py-3 grid grid-cols-3 gap-2">
@@ -1100,6 +1150,22 @@ export default function JobDetail() {
             <div className="px-4 pb-3 flex justify-between items-center">
               <span className="text-xs text-slate-500">Labor total</span>
               <span className="font-semibold text-slate-900">{formatMoney(laborTotal)}</span>
+            </div>
+            <div className="px-4 pb-3 border-t border-slate-100 pt-3">
+              <Label className="text-xs font-medium text-slate-600">Contractor (Labor)</Label>
+              <Select value={contractorVal} onValueChange={v => { setContractorVal(v); if (v === "__placeholder__") setPlaceholderInput(item.placeholderName || ""); }}>
+                <SelectTrigger className="mt-1 h-11">
+                  <SelectValue placeholder="Assign contractor…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__clear__">— TBD / Unassigned —</SelectItem>
+                  {contractors?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                  <SelectItem value="__placeholder__">Set placeholder name…</SelectItem>
+                </SelectContent>
+              </Select>
+              {contractorVal === "__placeholder__" && (
+                <Input value={placeholderInput} onChange={e => setPlaceholderInput(e.target.value)} placeholder="e.g. TBD Plumber" className="mt-2 h-10 text-sm" />
+              )}
             </div>
           </div>
 
@@ -1208,22 +1274,6 @@ export default function JobDetail() {
               </p>
             </div>
           )}
-          <div>
-            <Label className="text-sm font-medium text-slate-700">Contractor</Label>
-            <Select value={contractorVal} onValueChange={v => { setContractorVal(v); if (v === "__placeholder__") setPlaceholderInput(item.placeholderName || ""); }}>
-              <SelectTrigger className="mt-1 h-11">
-                <SelectValue placeholder="Assign contractor…" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__clear__">— TBD / Unassigned —</SelectItem>
-                {contractors?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                <SelectItem value="__placeholder__">Set placeholder name…</SelectItem>
-              </SelectContent>
-            </Select>
-            {contractorVal === "__placeholder__" && (
-              <Input value={placeholderInput} onChange={e => setPlaceholderInput(e.target.value)} placeholder="e.g. TBD Plumber" className="mt-2 h-10 text-sm" />
-            )}
-          </div>
         </div>
       </BottomSheet>
     );
