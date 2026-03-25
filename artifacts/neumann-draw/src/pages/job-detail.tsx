@@ -214,7 +214,9 @@ export default function JobDetail() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; trade: string; isGroup: boolean } | null>(null);
   const [isDraggingRow, setIsDraggingRow] = useState(false);
   const [localRootItems, setLocalRootItems] = useState<LineItemWithChildren[]>([]);
+  const localRootItemsRef = useRef<LineItemWithChildren[]>([]);
   const [localChildMap, setLocalChildMap] = useState<Record<number, LineItemWithChildren[]>>({});
+  const localChildMapRef = useRef<Record<number, LineItemWithChildren[]>>({});
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -381,11 +383,13 @@ export default function JobDetail() {
   useEffect(() => {
     if (isDraggingRow) return;
     const items = ((job as { lineItems?: LineItemWithChildren[] })?.lineItems || []) as LineItemWithChildren[];
+    localRootItemsRef.current = items;
     setLocalRootItems(items);
     const childMap: Record<number, LineItemWithChildren[]> = {};
     for (const item of items) {
       if (item.children && item.children.length > 0) childMap[item.id] = item.children;
     }
+    localChildMapRef.current = childMap;
     setLocalChildMap(childMap);
   }, [job, isDraggingRow]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -394,14 +398,14 @@ export default function JobDetail() {
     setIsDraggingRow(false);
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    setLocalRootItems(prev => {
-      const oldIdx = prev.findIndex(i => i.id === active.id);
-      const newIdx = prev.findIndex(i => i.id === over.id);
-      if (oldIdx === -1 || newIdx === -1) return prev;
-      const reordered = arrayMove(prev, oldIdx, newIdx);
-      reorderLineItems.mutate(reordered.map((item, idx) => ({ id: item.id, displayOrder: (idx + 1) * 10 })));
-      return reordered;
-    });
+    const prev = localRootItemsRef.current;
+    const oldIdx = prev.findIndex(i => i.id === Number(active.id));
+    const newIdx = prev.findIndex(i => i.id === Number(over.id));
+    if (oldIdx === -1 || newIdx === -1) return;
+    const reordered = arrayMove(prev, oldIdx, newIdx);
+    localRootItemsRef.current = reordered;
+    setLocalRootItems(reordered);
+    reorderLineItems.mutate(reordered.map((item, idx) => ({ id: item.id, displayOrder: (idx + 1) * 10 })));
   }, [reorderLineItems]);
 
   // Child items drag-end handler (per parent)
@@ -409,15 +413,14 @@ export default function JobDetail() {
     setIsDraggingRow(false);
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    setLocalChildMap(prev => {
-      const children = prev[parentId] || [];
-      const oldIdx = children.findIndex(i => i.id === active.id);
-      const newIdx = children.findIndex(i => i.id === over.id);
-      if (oldIdx === -1 || newIdx === -1) return prev;
-      const reordered = arrayMove(children, oldIdx, newIdx);
-      reorderLineItems.mutate(reordered.map((item, idx) => ({ id: item.id, displayOrder: (idx + 1) * 10 })));
-      return { ...prev, [parentId]: reordered };
-    });
+    const prevChildren = localChildMapRef.current[parentId] || [];
+    const oldIdx = prevChildren.findIndex(i => i.id === Number(active.id));
+    const newIdx = prevChildren.findIndex(i => i.id === Number(over.id));
+    if (oldIdx === -1 || newIdx === -1) return;
+    const reordered = arrayMove(prevChildren, oldIdx, newIdx);
+    localChildMapRef.current = { ...localChildMapRef.current, [parentId]: reordered };
+    setLocalChildMap(prev => ({ ...prev, [parentId]: reordered }));
+    reorderLineItems.mutate(reordered.map((item, idx) => ({ id: item.id, displayOrder: (idx + 1) * 10 })));
   }, [reorderLineItems]);
 
   const getStatusColor = (status: string) => {
@@ -2036,6 +2039,12 @@ export default function JobDetail() {
                 <span>Changes save automatically when you click away.</span>
               </div>
             )}
+            <DndContext
+              sensors={dndSensors}
+              collisionDetection={closestCenter}
+              onDragStart={() => setIsDraggingRow(true)}
+              onDragEnd={handleRootDragEnd}
+            >
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium uppercase tracking-wider text-xs">
@@ -2048,26 +2057,20 @@ export default function JobDetail() {
                     <th className="px-4 py-3">Assignee</th>
                   </tr>
                 </thead>
-                <DndContext
-                  sensors={dndSensors}
-                  collisionDetection={closestCenter}
-                  onDragStart={() => setIsDraggingRow(true)}
-                  onDragEnd={handleRootDragEnd}
-                >
-                  <SortableContext items={localRootItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
-                    <tbody className="divide-y divide-slate-100">
-                      {localRootItems.map(item => {
-                        if (item.isGroup || item.children?.length > 0) return <InlineParentRow key={item.id} item={item} />;
-                        return <InlineLeafRow key={item.id} item={item} />;
-                      })}
-                      {/* New rows for root-level items */}
-                      {newChildRows.filter(r => r.parentLineItemId === null).map(r => <NewChildRowForm key={r.tempId} row={r} />)}
-                      {addingParent && <NewParentRowInput />}
-                    </tbody>
-                  </SortableContext>
-                </DndContext>
+                <SortableContext items={localRootItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
+                  <tbody className="divide-y divide-slate-100">
+                    {localRootItems.map(item => {
+                      if (item.isGroup || item.children?.length > 0) return <InlineParentRow key={item.id} item={item} />;
+                      return <InlineLeafRow key={item.id} item={item} />;
+                    })}
+                    {/* New rows for root-level items */}
+                    {newChildRows.filter(r => r.parentLineItemId === null).map(r => <NewChildRowForm key={r.tempId} row={r} />)}
+                    {addingParent && <NewParentRowInput />}
+                  </tbody>
+                </SortableContext>
               </table>
             </div>
+            </DndContext>
             {/* Bottom actions */}
             {canEdit && !bulkMode && (
               <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/30">
