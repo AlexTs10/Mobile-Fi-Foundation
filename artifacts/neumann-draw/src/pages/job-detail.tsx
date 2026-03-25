@@ -489,7 +489,40 @@ export default function JobDetail() {
     }
     return total;
   };
+  const getTotalLaborCost = (items: LineItemWithChildren[]): number => {
+    let total = 0;
+    for (const item of items) {
+      if (item.children?.length > 0) total += getTotalLaborCost(item.children);
+      else {
+        total += (Number(item.quantity) || 0) * (Number(item.pricePerUnit) || 0);
+      }
+    }
+    return total;
+  };
+  const getTotalConstructionMaterialsCost = (items: LineItemWithChildren[]): number => {
+    let total = 0;
+    for (const item of items) {
+      if (item.children?.length > 0) total += getTotalConstructionMaterialsCost(item.children);
+      else {
+        total += (Number(item.materialsQuantity) || 0) * (Number(item.materialsCostPerUnit) || 0);
+      }
+    }
+    return total;
+  };
+  const getTotalDesignMaterialsCost = (items: LineItemWithChildren[]): number => {
+    let total = 0;
+    for (const item of items) {
+      if (item.children?.length > 0) total += getTotalDesignMaterialsCost(item.children);
+      else {
+        total += (Number(item.designMaterialsQuantity) || 0) * (Number(item.designMaterialsCostPerUnit) || 0);
+      }
+    }
+    return total;
+  };
   const totalBudgeted = getTotalBudgeted(lineItems);
+  const totalLaborCost = getTotalLaborCost(lineItems);
+  const totalConstructionMaterialsCost = getTotalConstructionMaterialsCost(lineItems);
+  const totalDesignMaterialsCost = getTotalDesignMaterialsCost(lineItems);
   const countAllItems = (items: LineItemWithChildren[]): number =>
     items.reduce((s, i) => s + 1 + countAllItems(i.children || []), 0);
 
@@ -2023,9 +2056,23 @@ export default function JobDetail() {
                 )}
               </div>
             </div>
-            <div className="bg-slate-50 rounded-xl p-5 border border-slate-100 min-w-[200px]">
-              <div className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Budgeted</div>
-              <div className="text-3xl font-display font-bold text-primary">{formatMoney(totalBudgeted)}</div>
+            <div className="bg-slate-50 rounded-xl p-5 border border-slate-100">
+              <div className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">Total Budgeted</div>
+              <div className="text-3xl font-display font-bold text-primary mb-4">{formatMoney(totalBudgeted)}</div>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-blue-600 font-medium">Labor:</span>
+                  <span className="text-blue-600 font-semibold">{formatMoney(totalLaborCost)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-violet-600 font-medium">Construction Materials:</span>
+                  <span className="text-violet-600 font-semibold">{formatMoney(totalConstructionMaterialsCost)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-teal-600 font-medium">Design Materials:</span>
+                  <span className="text-teal-600 font-semibold">{formatMoney(totalDesignMaterialsCost)}</span>
+                </div>
+              </div>
             </div>
           </div>
           {isPrivileged && (
