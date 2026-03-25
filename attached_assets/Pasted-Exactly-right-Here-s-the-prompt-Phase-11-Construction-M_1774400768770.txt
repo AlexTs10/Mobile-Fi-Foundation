@@ -1,0 +1,170 @@
+Exactly right. Here's the prompt:
+
+Phase 11 — Construction Materials Budget Tracking
+Phases 1 through 10 are already built. Do not rebuild anything existing. No external integrations. Internal UI and data only.
+
+WHAT THIS PHASE BUILDS
+
+Each line item has a separate labor budget and materials budget at SOW creation — PM only
+Contractors only ever see and request against labor budget — no changes to contractor screens
+Job-level construction materials actual spending tracked as a single bulk entry per job
+Budget tracker shows true total job cost: labor drawn + materials spent
+Materials budget vs actual variance tracked per job
+
+
+DATABASE UPDATES
+Update line_items table:
+
+Add labor_budget (numeric, nullable) — what the contractor gets paid
+Add materials_budget (numeric, nullable) — internal materials estimate
+Update total_budgeted to always equal labor_budget + materials_budget
+
+Add new table materials_spending:
+
+id, job_id, amount, note (text, nullable), entered_by_user_id, created_at
+
+Add to jobs table:
+
+total_materials_budget (numeric, default 0) — sum of all line item materials_budgets, auto-calculated
+
+
+BACKEND UPDATES
+Line Item Creation and Editing
+Update POST /api/jobs/:id/line-items:
+
+Accept labor_budget and materials_budget as separate fields
+total_budgeted = labor_budget + materials_budget
+Both fields optional — if only total_budgeted provided, treat entire amount as labor_budget with materials_budget = 0
+
+Update PATCH /api/line-items/:id:
+
+Same split — labor_budget and materials_budget editable separately
+total_budgeted auto-recalculates
+
+Materials Spending
+POST /api/jobs/:id/materials-spending
+
+PM, ops, owner only
+Body: amount, note (optional)
+Creates materials_spending record
+Returns updated total materials spent for that job
+
+GET /api/jobs/:id/materials-spending
+
+PM, ops, owner only
+Returns all materials spending entries for that job with total
+
+DELETE /api/jobs/:id/materials-spending/:id
+
+PM and owner only
+Removes a spending entry
+
+Budget Tracker Updates
+Update GET /api/budget-tracker/:job_id to include:
+
+total_materials_budget: sum of materials_budget across all line items
+total_materials_spent: sum of all materials_spending amounts for that job
+materials_remaining: total_materials_budget - total_materials_spent
+materials_variance_pct: total_materials_spent / total_materials_budget × 100
+true_total_budget: sum of all total_budgeted (labor + materials)
+true_total_cost: total labor drawn + total materials spent
+true_remaining: true_total_budget - true_total_cost
+
+
+FRONTEND UPDATES
+SOW Line Item Entry — PM Only
+Update the inline SOW editing on Job Detail screen:
+On desktop table view, add two columns visible to PM, ops, and owner only — never to contractors:
+
+Labor budget column
+Materials budget column
+Total column auto-calculates as sum of both
+
+If a line item was created with only total_budgeted and no split: show full amount in labor column, $0 in materials column, allow PM to adjust
+On mobile bottom sheet for adding/editing line items, add:
+
+Labor budget field
+Materials budget field
+Total auto-calculates below both fields in larger text
+Both fields visible to PM, ops, owner only
+
+Materials Spending Entry — per job
+On Job Detail screen, add a new collapsible section below the SOW table:
+
+Section title: "Construction Materials Spending"
+Only visible to PM, ops, and owner
+Shows: total materials budgeted for this job, total spent to date, remaining, simple progress bar
+List of all spending entries: amount, note, date, entered by
+"Add Spending" button — opens a simple inline form:
+
+Amount — numeric input with $ prefix
+Note — optional text field (e.g. "Lumber delivery", "Tile order")
+Save button
+
+
+Delete button per entry (PM and owner only) with confirmation
+
+Budget Tracker Updates
+Add a Materials row to the budget tracker per job showing:
+
+Materials budgeted (sum of all line item materials_budgets)
+Materials spent to date (sum of materials_spending entries)
+Materials remaining
+Progress bar
+Flag yellow if materials_variance_pct >= 80%
+Flag red if materials spent exceeds materials budgeted
+
+Add to job header totals:
+
+True total budget (labor + materials combined)
+True total cost (labor drawn + materials spent)
+True remaining
+
+Add to portfolio summary bar:
+
+Total materials budgeted across all jobs
+Total materials spent across all jobs
+
+SOW Template Updates
+Update template line item fields to include labor_budget and materials_budget separately so templates can carry the split forward to new jobs.
+
+CONTRACTOR SCREENS — NO CHANGES
+Contractors see only:
+
+Available balance based on labor budget only
+Draw requests against labor budget only
+No materials columns, no materials spending section
+
+total_authorized for contractor draw purposes = labor_budget + approved_change_order_total (change orders are labor only)
+
+VERIFICATION
+When Phase 11 is complete the following should work:
+SOW building:
+
+Judson opens a job and sees labor and materials columns on each line item
+Enters $4,000 labor and $2,200 materials on Electrical — total shows $6,200
+Contractor logs in — sees only $4,000 available to request, no materials column visible
+Contractor submits draw against $4,000 labor — budget math correct
+
+Materials spending:
+
+Judson opens job, scrolls to Construction Materials Spending section
+Sees total materials budgeted: $2,200 (from Electrical line item)
+Clicks Add Spending, enters $1,800 with note "Wire and fixtures delivery"
+Materials remaining updates to $400
+Adds second entry $600 — materials remaining goes negative, flags red
+
+Budget tracker:
+
+Job header shows true total budget, true total cost, true remaining
+Materials row shows budgeted vs spent with progress bar
+Materials over budget flagged red
+Portfolio summary shows correct totals across all jobs
+
+Templates:
+
+Judson opens a template, sees labor and materials fields per line item
+Loads template onto a job — labor and materials split carries over correctly
+
+
+Get Phase 11 running and verified before moving to Phase 12. Sonnet 4.6
