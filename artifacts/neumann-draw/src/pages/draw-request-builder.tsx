@@ -17,7 +17,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { ArrowLeft, Loader2, AlertCircle, Send, PlusCircle, X, ClipboardList } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 
 export interface PendingAdditionalPayment {
@@ -249,7 +248,6 @@ export default function DrawRequestBuilder() {
   const [, params] = useRoute("/jobs/:id/draw-request/new");
   const jobId = parseInt(params?.id || "0");
   const [, setLocation] = useLocation();
-  const { toast } = useToast();
 
   const { data: job, isLoading: jobLoading } = useJob(jobId);
   const { data: budgets, isLoading: budgetLoading } = useLineItemBudgets(jobId);
@@ -411,10 +409,11 @@ export default function DrawRequestBuilder() {
                   <button
                     type="button"
                     onClick={() => setPendingAdditionalPayment(null)}
-                    className="text-amber-500 hover:text-amber-700 flex-shrink-0 transition-colors"
+                    className="flex items-center gap-1 text-xs font-semibold text-amber-600 hover:text-amber-800 flex-shrink-0 transition-colors"
                     aria-label="Remove pending additional payment"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
+                    Remove
                   </button>
                 </div>
                 <p className="text-sm text-amber-900 mt-1 leading-snug line-clamp-2">
