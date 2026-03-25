@@ -75,7 +75,7 @@ export default function AddLineItem() {
     }, {
       onSuccess: () => {
         toast({ title: "Category Created" });
-        setLocation(`/jobs/${jobId}`);
+        setLocation("/jobs");
       },
       onError: (err) => {
         toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -103,7 +103,7 @@ export default function AddLineItem() {
     }, {
       onSuccess: () => {
         toast({ title: "Sub-item Added" });
-        setLocation(`/jobs/${jobId}`);
+        setLocation("/jobs");
       },
       onError: (err) => {
         toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -116,9 +116,9 @@ export default function AddLineItem() {
       <Navbar />
 
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <Link href={`/jobs/${jobId}`} className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-primary mb-6 transition-colors">
+        <Link href="/jobs" className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-primary mb-6 transition-colors">
           <ArrowLeft className="w-4 h-4 mr-1" />
-          Back to Job
+          Back to Jobs
         </Link>
 
         {/* Parent context banner */}
@@ -346,7 +346,7 @@ export default function AddLineItem() {
                         type="button"
                         variant="outline"
                         className="w-full h-12 bg-white"
-                        onClick={() => setLocation(`/jobs/${jobId}`)}
+                        onClick={() => setLocation("/jobs")}
                       >
                         Cancel
                       </Button>
@@ -377,7 +377,7 @@ export default function AddLineItem() {
                         type="button"
                         variant="outline"
                         className="w-full h-12 bg-white"
-                        onClick={() => setLocation(`/jobs/${jobId}`)}
+                        onClick={() => setLocation("/jobs")}
                       >
                         Cancel
                       </Button>
