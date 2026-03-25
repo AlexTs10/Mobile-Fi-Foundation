@@ -1197,8 +1197,10 @@ export default function JobDetail() {
     const [deleteConfirm, setDeleteConfirm] = useState(false);
     const [saving, setSavingLocal] = useState(false);
     const [localReason, setLocalReason] = useState("");
+    const [contractorTouched, setContractorTouched] = useState(false);
 
     const qtyChanged = quantity !== item.quantity;
+    const contractorError = contractorTouched && contractorVal === "";
     const ppuChanged = pricePerUnit !== item.pricePerUnit;
     const needsReason = isPostSow && canEdit && (qtyChanged || ppuChanged);
     const reasonLen = localReason.trim().length;
@@ -1210,6 +1212,7 @@ export default function JobDetail() {
 
     const handleSave = async () => {
       if (!itemName.trim()) { setNameTouched(true); return; }
+      if (contractorVal === "") { setContractorTouched(true); return; }
       setSavingLocal(true);
       try {
         if (itemName !== item.trade) await saveField(item.id, "trade", itemName);
@@ -1299,7 +1302,7 @@ export default function JobDetail() {
         title="Edit Line Item"
         footer={
           <>
-            <Button className="w-full h-12" onClick={handleSave} disabled={saving || (needsReason && reasonLen < 20)}>
+            <Button className="w-full h-12" onClick={handleSave} disabled={saving || contractorError || (needsReason && reasonLen < 20)}>
               {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : "Save"}
             </Button>
             {canEdit && (
@@ -1369,9 +1372,9 @@ export default function JobDetail() {
               <Input value={laborDesc} onChange={e => setLaborDesc(e.target.value)} className="mt-1 h-9 text-sm border-blue-200" placeholder="e.g. frame exterior walls" />
             </div>
             <div className="px-4 pb-3 border-t border-blue-100 pt-3">
-              <Label className="text-xs font-medium text-blue-700">Contractor (Labor)</Label>
-              <Select value={contractorVal} onValueChange={v => { setContractorVal(v); if (v === "__placeholder__") setPlaceholderInput(item.placeholderName || ""); }}>
-                <SelectTrigger className="mt-1 h-11">
+              <Label className="text-xs font-medium text-blue-700">Contractor (Labor) <span className="text-red-500">*</span></Label>
+              <Select value={contractorVal} onValueChange={v => { setContractorVal(v); setContractorTouched(true); if (v === "__placeholder__") setPlaceholderInput(item.placeholderName || ""); }}>
+                <SelectTrigger className={`mt-1 h-11 ${contractorError ? "border-red-400" : ""}`}>
                   <SelectValue placeholder="Assign contractor…" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1380,6 +1383,7 @@ export default function JobDetail() {
                   <SelectItem value="__placeholder__">Set placeholder name…</SelectItem>
                 </SelectContent>
               </Select>
+              {contractorError && <p className="mt-1 text-xs text-red-500 font-medium">Contractor is required</p>}
               {contractorVal === "__placeholder__" && (
                 <Input value={placeholderInput} onChange={e => setPlaceholderInput(e.target.value)} placeholder="e.g. TBD Plumber" className="mt-2 h-10 text-sm" />
               )}
@@ -1526,8 +1530,10 @@ export default function JobDetail() {
     const [placeholderInput, setPlaceholderInput] = useState("");
     const [localReason, setLocalReason] = useState("");
     const [saving, setSavingLocal] = useState(false);
+    const [contractorTouched, setContractorTouched] = useState(false);
 
     const laborTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
+    const contractorError = contractorTouched && contractorVal === "";
     const matsTotal = (parseFloat(matQty) || 0) * (parseFloat(matCpu) || 0);
     const desTotal = (parseFloat(desQty) || 0) * (parseFloat(desCpu) || 0);
     const total = laborTotal + matsTotal + desTotal;
@@ -1537,6 +1543,7 @@ export default function JobDetail() {
 
     const handleAdd = async () => {
       if (!itemName.trim()) { setNameTouched(true); return; }
+      if (contractorVal === "") { setContractorTouched(true); return; }
       setSavingLocal(true);
       try {
         await createChildItem({
@@ -1575,7 +1582,7 @@ export default function JobDetail() {
         title="Add Line Item"
         footer={
           <>
-            <Button className="w-full h-12" onClick={handleAdd} disabled={saving || !canSave}>
+            <Button className="w-full h-12" onClick={handleAdd} disabled={saving || !canSave || contractorError}>
               {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Adding…</> : "Add Line Item"}
             </Button>
             <Button variant="outline" className="w-full h-11" onClick={() => setMobileSheet(null)}>Cancel</Button>
@@ -1738,16 +1745,17 @@ export default function JobDetail() {
             </div>
           )}
           <div>
-            <Label className="text-sm font-medium text-slate-700">Contractor</Label>
-            <Select value={contractorVal} onValueChange={v => { setContractorVal(v); if (v !== "__placeholder__") setPlaceholderInput(""); }}>
-              <SelectTrigger className="mt-1 h-11">
-                <SelectValue placeholder="Assign contractor (or leave TBD)…" />
+            <Label className="text-sm font-medium text-slate-700">Contractor <span className="text-red-500">*</span></Label>
+            <Select value={contractorVal} onValueChange={v => { setContractorVal(v); setContractorTouched(true); if (v !== "__placeholder__") setPlaceholderInput(""); }}>
+              <SelectTrigger className={`mt-1 h-11 ${contractorError ? "border-red-400" : ""}`}>
+                <SelectValue placeholder="Assign contractor…" />
               </SelectTrigger>
               <SelectContent>
                 {contractors?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                <SelectItem value="__placeholder__">Set placeholder name…</SelectItem>
+                <SelectItem value="__placeholder__">Set placeholder name (TBD)…</SelectItem>
               </SelectContent>
             </Select>
+            {contractorError && <p className="mt-1 text-xs text-red-500 font-medium">Contractor is required</p>}
             {contractorVal === "__placeholder__" && (
               <Input value={placeholderInput} onChange={e => setPlaceholderInput(e.target.value)} placeholder="e.g. TBD Plumber" className="mt-2 h-10 text-sm" />
             )}
