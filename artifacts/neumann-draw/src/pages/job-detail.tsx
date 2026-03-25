@@ -1873,24 +1873,15 @@ export default function JobDetail() {
                             <p className="text-xs text-blue-600 mt-0.5">
                               <span className="font-medium">Labor:</span> {child.quantity} {child.unit} × {formatMoney(child.pricePerUnit)}
                             </p>
-                            {child.laborDescription && (
-                              <p className="text-xs text-blue-400 mt-0.5 italic pl-0.5">{child.laborDescription}</p>
-                            )}
                             {child.materialsQuantity && child.materialsCostPerUnit && (
                               <p className="text-xs text-violet-600 mt-0.5">
                                 <span className="font-medium">CM:</span> {child.materialsQuantity} {child.materialsUnit} × {formatMoney(child.materialsCostPerUnit)}
                               </p>
                             )}
-                            {child.constructionMaterialsDescription && (
-                              <p className="text-xs text-violet-400 mt-0.5 italic pl-0.5">{child.constructionMaterialsDescription}</p>
-                            )}
                             {child.designMaterialsQuantity && child.designMaterialsCostPerUnit && (
                               <p className="text-xs text-teal-600 mt-0.5">
                                 <span className="font-medium">DM:</span> {child.designMaterialsQuantity} {child.designMaterialsUnit} × {formatMoney(child.designMaterialsCostPerUnit)}
                               </p>
-                            )}
-                            {child.designMaterialsDescription && (
-                              <p className="text-xs text-teal-400 mt-0.5 italic pl-0.5">{child.designMaterialsDescription}</p>
                             )}
                             {contractorName ? (
                               <p className="text-xs text-slate-500 mt-0.5">{contractorName}</p>
