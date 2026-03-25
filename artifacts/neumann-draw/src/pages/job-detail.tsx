@@ -1140,6 +1140,7 @@ export default function JobDetail() {
   // ── Mobile: Edit Line Item bottom sheet ─────────────────────────────
   function EditLineItemSheet({ item }: { item: LineItemWithChildren }) {
     const [itemName, setItemName] = useState(item.trade);
+    const [nameTouched, setNameTouched] = useState(false);
     const [description, setDescription] = useState(item.description);
     const [quantity, setQuantity] = useState(item.quantity);
     const [unit, setUnit] = useState(item.unit);
@@ -1164,12 +1165,14 @@ export default function JobDetail() {
     const ppuChanged = pricePerUnit !== item.pricePerUnit;
     const needsReason = isPostSow && canEdit && (qtyChanged || ppuChanged);
     const reasonLen = localReason.trim().length;
+    const nameError = nameTouched && !itemName.trim();
     const laborTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
     const matsTotal = (parseFloat(matQty) || 0) * (parseFloat(matCpu) || 0);
     const desTotal = (parseFloat(desQty) || 0) * (parseFloat(desCpu) || 0);
     const total = laborTotal + matsTotal + desTotal;
 
     const handleSave = async () => {
+      if (!itemName.trim()) { setNameTouched(true); return; }
       setSavingLocal(true);
       try {
         if (itemName !== item.trade) await saveField(item.id, "trade", itemName);
@@ -1254,7 +1257,7 @@ export default function JobDetail() {
         title="Edit Line Item"
         footer={
           <>
-            <Button className="w-full h-12" onClick={handleSave} disabled={saving || !itemName.trim() || (needsReason && reasonLen < 20)}>
+            <Button className="w-full h-12" onClick={handleSave} disabled={saving || (needsReason && reasonLen < 20)}>
               {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : "Save"}
             </Button>
             {canEdit && (
@@ -1273,8 +1276,17 @@ export default function JobDetail() {
       >
         <div className="space-y-4">
           <div>
-            <Label className="text-sm font-medium text-slate-700">Line Item Name</Label>
-            <Input value={itemName} onChange={e => setItemName(e.target.value)} className="mt-1 h-11" placeholder="e.g. Framing Labor" />
+            <Label className="text-sm font-medium text-slate-700">
+              Line Item Name <span className="text-red-500">*</span>
+            </Label>
+            <Input
+              value={itemName}
+              onChange={e => setItemName(e.target.value)}
+              onBlur={() => setNameTouched(true)}
+              className={`mt-1 h-11 ${nameError ? "border-red-400 focus-visible:ring-red-300" : ""}`}
+              placeholder="e.g. Framing Labor"
+            />
+            {nameError && <p className="mt-1 text-xs text-red-500 font-medium">Name is required</p>}
           </div>
           <div>
             <Label className="text-sm font-medium text-slate-700">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
@@ -1445,6 +1457,7 @@ export default function JobDetail() {
   // ── Mobile: Add Line Item bottom sheet ───────────────────────────────
   function AddLineItemSheet({ parentId, parentTrade }: { parentId: number; parentTrade: string }) {
     const [itemName, setItemName] = useState("");
+    const [nameTouched, setNameTouched] = useState(false);
     const [description, setDescription] = useState("");
     const [quantity, setQuantity] = useState("");
     const [unit, setUnit] = useState("lot");
@@ -1467,10 +1480,11 @@ export default function JobDetail() {
     const desTotal = (parseFloat(desQty) || 0) * (parseFloat(desCpu) || 0);
     const total = laborTotal + matsTotal + desTotal;
     const reasonLen = localReason.trim().length;
-    const canSave = itemName.trim().length > 0 && (!isPostSow || reasonLen >= 20);
+    const nameError = nameTouched && !itemName.trim();
+    const canSave = !isPostSow || reasonLen >= 20;
 
     const handleAdd = async () => {
-      if (!itemName.trim()) return;
+      if (!itemName.trim()) { setNameTouched(true); return; }
       setSavingLocal(true);
       try {
         await createChildItem({
@@ -1522,6 +1536,7 @@ export default function JobDetail() {
               {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Adding…</> : "Add Line Item"}
             </Button>
             <Button variant="outline" className="w-full h-11" onClick={() => setMobileSheet(null)}>Cancel</Button>
+
           </>
         }
       >
@@ -1549,8 +1564,18 @@ export default function JobDetail() {
             </div>
           )}
           <div>
-            <Label className="text-sm font-medium text-slate-700">Line Item Name</Label>
-            <Input autoFocus value={itemName} onChange={e => setItemName(e.target.value)} className="mt-1 h-11" placeholder="e.g. Framing Labor, Electrical Rough-In" />
+            <Label className="text-sm font-medium text-slate-700">
+              Line Item Name <span className="text-red-500">*</span>
+            </Label>
+            <Input
+              autoFocus
+              value={itemName}
+              onChange={e => { setItemName(e.target.value); }}
+              onBlur={() => setNameTouched(true)}
+              className={`mt-1 h-11 ${nameError ? "border-red-400 focus-visible:ring-red-300" : ""}`}
+              placeholder="e.g. Framing Labor, Electrical Rough-In"
+            />
+            {nameError && <p className="mt-1 text-xs text-red-500 font-medium">Name is required</p>}
           </div>
           <div>
             <Label className="text-sm font-medium text-slate-700">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
