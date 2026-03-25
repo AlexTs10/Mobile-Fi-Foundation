@@ -20,6 +20,9 @@ router.patch(
     const {
       trade,
       description,
+      laborDescription,
+      constructionMaterialsDescription,
+      designMaterialsDescription,
       quantity,
       unit,
       pricePerUnit,
@@ -83,6 +86,9 @@ router.patch(
     const updates: Record<string, unknown> = {};
     if (trade !== undefined) updates.trade = trade;
     if (description !== undefined) updates.description = description;
+    if (laborDescription !== undefined) updates.laborDescription = laborDescription || null;
+    if (constructionMaterialsDescription !== undefined) updates.constructionMaterialsDescription = constructionMaterialsDescription || null;
+    if (designMaterialsDescription !== undefined) updates.designMaterialsDescription = designMaterialsDescription || null;
 
     // Labor values
     const newQty = quantity !== undefined

@@ -66,6 +66,9 @@ interface LineItemWithChildren {
   isGroup: boolean;
   trade: string;
   description: string;
+  laborDescription: string | null;
+  constructionMaterialsDescription: string | null;
+  designMaterialsDescription: string | null;
   quantity: string;
   unit: string;
   pricePerUnit: string;
@@ -345,10 +348,16 @@ export default function JobDetail() {
     designMaterialsUnit?: string | null;
     designMaterialsCostPerUnit?: string | null;
     designMaterialsPurchaserType?: string;
+    laborDescription?: string | null;
+    constructionMaterialsDescription?: string | null;
+    designMaterialsDescription?: string | null;
   }) => {
     await apiPost(`/api/jobs/${jobId}/line-items`, {
       trade: data.trade || "New Item",
-      description: data.description || "",
+      description: "",
+      laborDescription: data.laborDescription || null,
+      constructionMaterialsDescription: data.constructionMaterialsDescription || null,
+      designMaterialsDescription: data.designMaterialsDescription || null,
       quantity: data.quantity || "1",
       unit: data.unit || "lot",
       pricePerUnit: data.pricePerUnit || "0",
@@ -758,9 +767,9 @@ export default function JobDetail() {
                     </span>
                   )}
                 </div>
-                <InlineCell value={item.description} placeholder="Add description…"
-                  onSave={v => saveField(item.id, "description", v)}
-                  className="text-slate-500 text-sm" />
+                {item.laborDescription && (
+                  <p className="text-xs text-slate-400 mt-0.5 italic">{item.laborDescription}</p>
+                )}
               </div>
             </div>
           </td>
@@ -856,6 +865,9 @@ export default function JobDetail() {
                 </td>
                 <td className="px-4 py-2 align-top">
                   <InlineAssignee item={item} />
+                  {item.laborDescription && (
+                    <p className="text-xs text-slate-400 mt-1 italic">{item.laborDescription}</p>
+                  )}
                 </td>
               </tr>
             )}
@@ -905,7 +917,11 @@ export default function JobDetail() {
                     <span className="text-xs text-slate-300 italic">—</span>
                   )}
                 </td>
-                <td className="px-4 py-2 align-top" />
+                <td className="px-4 py-2 align-top">
+                  {item.constructionMaterialsDescription && (
+                    <p className="text-xs text-violet-400 italic">{item.constructionMaterialsDescription}</p>
+                  )}
+                </td>
               </tr>
             )}
 
@@ -954,7 +970,11 @@ export default function JobDetail() {
                     <span className="text-xs text-slate-300 italic">—</span>
                   )}
                 </td>
-                <td className="px-4 py-2 align-top" />
+                <td className="px-4 py-2 align-top">
+                  {item.designMaterialsDescription && (
+                    <p className="text-xs text-teal-400 italic">{item.designMaterialsDescription}</p>
+                  )}
+                </td>
               </tr>
             )}
           </>
@@ -1159,7 +1179,9 @@ export default function JobDetail() {
   function EditLineItemSheet({ item }: { item: LineItemWithChildren }) {
     const [itemName, setItemName] = useState(item.trade);
     const [nameTouched, setNameTouched] = useState(false);
-    const [description, setDescription] = useState(item.description);
+    const [laborDesc, setLaborDesc] = useState(item.laborDescription ?? "");
+    const [cmDesc, setCmDesc] = useState(item.constructionMaterialsDescription ?? "");
+    const [dmDesc, setDmDesc] = useState(item.designMaterialsDescription ?? "");
     const [quantity, setQuantity] = useState(item.quantity);
     const [unit, setUnit] = useState(item.unit);
     const [pricePerUnit, setPricePerUnit] = useState(item.pricePerUnit);
@@ -1194,7 +1216,7 @@ export default function JobDetail() {
       setSavingLocal(true);
       try {
         if (itemName !== item.trade) await saveField(item.id, "trade", itemName);
-        if (description !== item.description) await saveField(item.id, "description", description);
+        if (laborDesc !== (item.laborDescription ?? "")) await saveField(item.id, "laborDescription", laborDesc);
         if (unit !== item.unit) await saveField(item.id, "unit", unit);
         if (qtyChanged) {
           if (isPostSow && canEdit) {
@@ -1221,9 +1243,12 @@ export default function JobDetail() {
           const desUnitChanged = desUnit !== (item.designMaterialsUnit ?? "");
           const desCpuChanged = desCpu !== (item.designMaterialsCostPerUnit ?? "");
           const desPurchaserChanged = desPurchaser !== (item.designMaterialsPurchaserType ?? "neumann_homes");
+          const cmDescChanged = cmDesc !== (item.constructionMaterialsDescription ?? "");
+          const dmDescChanged = dmDesc !== (item.designMaterialsDescription ?? "");
 
           const needsPatch = matQtyChanged || matUnitChanged || matCpuChanged || constrPurchaserChanged
-            || desQtyChanged || desUnitChanged || desCpuChanged || desPurchaserChanged;
+            || desQtyChanged || desUnitChanged || desCpuChanged || desPurchaserChanged
+            || cmDescChanged || dmDescChanged;
 
           if (needsPatch) {
             await apiPatch(`/api/line-items/${item.id}`, {
@@ -1235,6 +1260,8 @@ export default function JobDetail() {
               designMaterialsUnit: desUnit || null,
               designMaterialsCostPerUnit: desCpu || null,
               designMaterialsPurchaserType: desPurchaser,
+              constructionMaterialsDescription: cmDesc || null,
+              designMaterialsDescription: dmDesc || null,
             });
             invalidateJob();
           }
@@ -1306,10 +1333,6 @@ export default function JobDetail() {
             />
             {nameError && <p className="mt-1 text-xs text-red-500 font-medium">Name is required</p>}
           </div>
-          <div>
-            <Label className="text-sm font-medium text-slate-700">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
-            <Input value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Additional details" />
-          </div>
 
           {/* Labor section */}
           <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -1343,6 +1366,10 @@ export default function JobDetail() {
             <div className="px-4 pb-3 flex justify-between items-center">
               <span className="text-xs text-slate-500">Labor total</span>
               <span className="font-semibold text-slate-900">{formatMoney(laborTotal)}</span>
+            </div>
+            <div className="px-4 pb-3 border-t border-slate-100 pt-2">
+              <Label className="text-xs font-medium text-slate-500">Description <span className="text-slate-300 font-normal">(optional)</span></Label>
+              <Input value={laborDesc} onChange={e => setLaborDesc(e.target.value)} className="mt-1 h-9 text-sm" placeholder="e.g. frame exterior walls" />
             </div>
             <div className="px-4 pb-3 border-t border-slate-100 pt-3">
               <Label className="text-xs font-medium text-slate-600">Contractor (Labor)</Label>
@@ -1400,6 +1427,10 @@ export default function JobDetail() {
                 <span className="text-xs text-slate-500">Const. materials total</span>
                 <span className="font-semibold text-violet-700">{formatMoney(matsTotal)}</span>
               </div>
+              <div className="px-4 pb-3 border-t border-violet-100 pt-2">
+                <Label className="text-xs font-medium text-violet-500">Description <span className="text-violet-300 font-normal">(optional)</span></Label>
+                <Input value={cmDesc} onChange={e => setCmDesc(e.target.value)} className="mt-1 h-9 text-sm border-violet-200" placeholder="e.g. cedar siding boards" />
+              </div>
             </div>
           )}
 
@@ -1441,6 +1472,10 @@ export default function JobDetail() {
                 <span className="text-xs text-slate-500">Design materials total</span>
                 <span className="font-semibold text-teal-700">{formatMoney(desTotal)}</span>
               </div>
+              <div className="px-4 pb-3 border-t border-teal-100 pt-2">
+                <Label className="text-xs font-medium text-teal-500">Description <span className="text-teal-300 font-normal">(optional)</span></Label>
+                <Input value={dmDesc} onChange={e => setDmDesc(e.target.value)} className="mt-1 h-9 text-sm border-teal-200" placeholder="e.g. paint color TBD" />
+              </div>
             </div>
           )}
 
@@ -1476,7 +1511,9 @@ export default function JobDetail() {
   function AddLineItemSheet({ parentId, parentTrade }: { parentId: number; parentTrade: string }) {
     const [itemName, setItemName] = useState("");
     const [nameTouched, setNameTouched] = useState(false);
-    const [description, setDescription] = useState("");
+    const [laborDesc, setLaborDesc] = useState("");
+    const [cmDesc, setCmDesc] = useState("");
+    const [dmDesc, setDmDesc] = useState("");
     const [quantity, setQuantity] = useState("");
     const [unit, setUnit] = useState("lot");
     const [pricePerUnit, setPricePerUnit] = useState("");
@@ -1508,7 +1545,10 @@ export default function JobDetail() {
         await createChildItem({
           parentLineItemId: parentId,
           trade: itemName.trim(),
-          description,
+          description: "",
+          laborDescription: laborDesc || null,
+          constructionMaterialsDescription: (isPrivileged && !isContractor && cmDesc) ? cmDesc : null,
+          designMaterialsDescription: (isPrivileged && !isContractor && dmDesc) ? dmDesc : null,
           quantity: quantity || "1",
           unit,
           pricePerUnit: pricePerUnit || "0",
@@ -1583,10 +1623,6 @@ export default function JobDetail() {
             />
             {nameError && <p className="mt-1 text-xs text-red-500 font-medium">Name is required</p>}
           </div>
-          <div>
-            <Label className="text-sm font-medium text-slate-700">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
-            <Input value={description} onChange={e => setDescription(e.target.value)} className="mt-1 h-11" placeholder="Additional details" />
-          </div>
 
           {/* Labor section */}
           <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -1609,6 +1645,10 @@ export default function JobDetail() {
                   <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
                 </div>
               </div>
+            </div>
+            <div className="px-4 pb-3 border-t border-slate-100 pt-2">
+              <Label className="text-xs font-medium text-slate-500">Description <span className="text-slate-300 font-normal">(optional)</span></Label>
+              <Input value={laborDesc} onChange={e => setLaborDesc(e.target.value)} className="mt-1 h-9 text-sm" placeholder="e.g. frame exterior walls" />
             </div>
           </div>
 
@@ -1646,6 +1686,10 @@ export default function JobDetail() {
                   </div>
                 </div>
               </div>
+              <div className="px-4 pb-3 border-t border-violet-100 pt-2">
+                <Label className="text-xs font-medium text-violet-500">Description <span className="text-violet-300 font-normal">(optional)</span></Label>
+                <Input value={cmDesc} onChange={e => setCmDesc(e.target.value)} className="mt-1 h-9 text-sm border-violet-200" placeholder="e.g. cedar siding boards" />
+              </div>
             </div>
           )}
 
@@ -1682,6 +1726,10 @@ export default function JobDetail() {
                     <Input type="number" value={desCpu} onChange={e => setDesCpu(e.target.value)} className="pl-6 h-11 text-sm border-teal-200" placeholder="0.00" />
                   </div>
                 </div>
+              </div>
+              <div className="px-4 pb-3 border-t border-teal-100 pt-2">
+                <Label className="text-xs font-medium text-teal-500">Description <span className="text-teal-300 font-normal">(optional)</span></Label>
+                <Input value={dmDesc} onChange={e => setDmDesc(e.target.value)} className="mt-1 h-9 text-sm border-teal-200" placeholder="e.g. paint color TBD" />
               </div>
             </div>
           )}
@@ -1817,21 +1865,27 @@ export default function JobDetail() {
                                 <span className="text-xs bg-orange-100 text-orange-700 border border-orange-200 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">Post-SOW</span>
                               )}
                             </div>
-                            {child.description ? (
-                              <p className="text-xs text-slate-500 mt-0.5 truncate">{child.description}</p>
-                            ) : null}
                             <p className="text-xs text-slate-400 mt-0.5">
                               <span className="font-medium">Labor:</span> {child.quantity} {child.unit} × {formatMoney(child.pricePerUnit)}
                             </p>
+                            {child.laborDescription && (
+                              <p className="text-xs text-slate-400 mt-0.5 italic pl-0.5">{child.laborDescription}</p>
+                            )}
                             {child.materialsQuantity && child.materialsCostPerUnit && (
                               <p className="text-xs text-violet-600 mt-0.5">
                                 <span className="font-medium">CM:</span> {child.materialsQuantity} {child.materialsUnit} × {formatMoney(child.materialsCostPerUnit)}
                               </p>
                             )}
+                            {child.constructionMaterialsDescription && (
+                              <p className="text-xs text-violet-400 mt-0.5 italic pl-0.5">{child.constructionMaterialsDescription}</p>
+                            )}
                             {child.designMaterialsQuantity && child.designMaterialsCostPerUnit && (
                               <p className="text-xs text-teal-600 mt-0.5">
                                 <span className="font-medium">DM:</span> {child.designMaterialsQuantity} {child.designMaterialsUnit} × {formatMoney(child.designMaterialsCostPerUnit)}
                               </p>
+                            )}
+                            {child.designMaterialsDescription && (
+                              <p className="text-xs text-teal-400 mt-0.5 italic pl-0.5">{child.designMaterialsDescription}</p>
                             )}
                             {contractorName ? (
                               <p className="text-xs text-slate-500 mt-0.5">{contractorName}</p>
