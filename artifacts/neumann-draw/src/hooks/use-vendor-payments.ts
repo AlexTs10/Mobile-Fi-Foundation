@@ -159,6 +159,8 @@ export interface VendorPaymentRequest {
   lineItemId: number | null;
   createdNewLineItem: boolean;
   priceComparison: PriceComparison | null;
+  workStartDate: string | null;
+  workEndDate: string | null;
   approvedByUserId: number | null;
   createdAt: string;
 }
@@ -235,6 +237,8 @@ export function useApproveVendorPaymentRequest() {
       id: number;
       job_id?: number;
       line_item_id?: number;
+      pm_start_date?: string | null;
+      pm_end_date?: string | null;
       new_line_item?: {
         parent_line_item_id?: number;
         new_parent_trade?: string;

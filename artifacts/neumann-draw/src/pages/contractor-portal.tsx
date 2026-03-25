@@ -86,6 +86,8 @@ export default function ContractorPortal() {
   const [payJobId, setPayJobId] = useState<string>(preselectedJobId ?? "");
   const [payDescription, setPayDescription] = useState("");
   const [payAmount, setPayAmount] = useState("");
+  const [payWorkStartDate, setPayWorkStartDate] = useState("");
+  const [payWorkEndDate, setPayWorkEndDate] = useState(new Date().toISOString().split("T")[0]);
   const [payInvoice, setPayInvoice] = useState<File | null>(null);
   const [payReviewing, setPayReviewing] = useState(false);
   const invoiceInputRef = useRef<HTMLInputElement>(null);
@@ -202,11 +204,15 @@ export default function ContractorPortal() {
     if (payDescription.trim().length < 20) { setError("Description must be at least 20 characters"); return; }
     const amount = parseFloat(payAmount);
     if (isNaN(amount) || amount <= 0) { setError("Please enter a valid amount"); return; }
+    if (!payWorkStartDate) { setError("Please enter the work start date"); return; }
+    if (!payWorkEndDate) { setError("Please enter the work end date"); return; }
     try {
       const formData = new FormData();
       formData.append("job_address", payJobId.trim());
       formData.append("description", payDescription.trim());
       formData.append("amount_requested", amount.toFixed(2));
+      formData.append("work_start_date", payWorkStartDate);
+      formData.append("work_end_date", payWorkEndDate);
       if (payInvoice) formData.append("invoice", payInvoice);
       await submitRequest.mutateAsync(formData);
       setStep("success");
@@ -548,6 +554,35 @@ export default function ContractorPortal() {
                     />
                   </div>
 
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Work Dates</p>
+                      <p className="text-xs text-slate-400 mb-3">These dates help us track project timelines.</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="pay-work-start">When did you start this work? <span className="text-red-500">*</span></Label>
+                        <Input
+                          id="pay-work-start"
+                          type="date"
+                          value={payWorkStartDate}
+                          onChange={(e) => setPayWorkStartDate(e.target.value)}
+                          className="h-11"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="pay-work-end">When did you complete this work? <span className="text-red-500">*</span></Label>
+                        <Input
+                          id="pay-work-end"
+                          type="date"
+                          value={payWorkEndDate}
+                          onChange={(e) => setPayWorkEndDate(e.target.value)}
+                          className="h-11"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="space-y-1.5">
                     <Label>Invoice (optional)</Label>
                     <div
@@ -580,6 +615,8 @@ export default function ContractorPortal() {
                       if (payDescription.trim().length < 20) { setError("Description must be at least 20 characters"); return; }
                       const a = parseFloat(payAmount);
                       if (isNaN(a) || a <= 0) { setError("Please enter a valid amount"); return; }
+                      if (!payWorkStartDate) { setError("Please enter the work start date"); return; }
+                      if (!payWorkEndDate) { setError("Please enter the work end date"); return; }
                       setPayReviewing(true);
                     }}
                   >
@@ -602,6 +639,16 @@ export default function ContractorPortal() {
                     <div>
                       <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Amount</p>
                       <p className="text-sm font-semibold text-slate-900 mt-0.5">{formatMoney(parseFloat(payAmount))}</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Work Start</p>
+                        <p className="text-sm text-slate-900 mt-0.5">{payWorkStartDate}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Work End</p>
+                        <p className="text-sm text-slate-900 mt-0.5">{payWorkEndDate}</p>
+                      </div>
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Work Description</p>

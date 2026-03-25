@@ -1353,6 +1353,8 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
   const [isCreatingNewTrade, setIsCreatingNewTrade] = useState(false);
   const [newTradeName, setNewTradeName] = useState("");
   const [stepError, setStepError] = useState("");
+  const [pmStartDate, setPmStartDate] = useState(vpr.workStartDate ?? "");
+  const [pmEndDate, setPmEndDate] = useState(vpr.workEndDate ?? "");
   const { data: allJobs } = useJobs();
   const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(matchedJobId);
   const { data: children, isLoading: childrenLoading } = usePublicChildLineItems(parentId);
@@ -1391,13 +1393,14 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
 
   async function handleConfirmApprove() {
     setStepError("");
+    const datePayload = { pm_start_date: pmStartDate || null, pm_end_date: pmEndDate || null };
     try {
       if (isCreatingNewTrade) {
-        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, new_line_item: { new_parent_trade: newTradeName.trim(), trade: newTradeName.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { new_parent_trade: newTradeName.trim(), trade: newTradeName.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
       } else if (childId === "__new__") {
-        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: selectedParent?.trade ?? "", description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: selectedParent?.trade ?? "", description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
       } else {
-        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, line_item_id: parseInt(childId) });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, line_item_id: parseInt(childId) });
       }
       const desc = priceComparison === "over"
         ? "Change order created automatically. Budget updated."
@@ -1449,6 +1452,37 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
               </Select>
             </div>
             {vpr.invoicePath && <DetailRow label="Invoice" value="Uploaded (stub — Google Drive pending)" />}
+
+            {/* Date verification — only shown when contractor provided dates */}
+            {(vpr.workStartDate || vpr.workEndDate) && (
+              <div className="border border-blue-200 bg-blue-50 rounded-xl p-4 space-y-3">
+                <p className="text-xs font-semibold text-blue-800 uppercase tracking-wide">Verify Work Dates</p>
+                <p className="text-xs text-blue-700">
+                  Contractor reported: {vpr.workStartDate ?? "—"} → {vpr.workEndDate ?? "—"}
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs font-medium text-blue-900">Verified Start Date</Label>
+                    <Input
+                      type="date"
+                      value={pmStartDate}
+                      onChange={(e) => setPmStartDate(e.target.value)}
+                      className="h-9 text-sm bg-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs font-medium text-blue-900">Verified End Date</Label>
+                    <Input
+                      type="date"
+                      value={pmEndDate}
+                      onChange={(e) => setPmEndDate(e.target.value)}
+                      className="h-9 text-sm bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={onClose}>Cancel</Button>

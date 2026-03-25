@@ -50,10 +50,12 @@ router.post(
   upload.single("invoice"),
   async (req, res) => {
     const user = req.user!;
-    const { job_address, job_id, description, amount_requested } = req.body;
+    const { job_address, job_id, description, amount_requested, work_start_date, work_end_date } = req.body;
     const jobAddress = String(job_address ?? job_id ?? "").trim();
     const descriptionText = String(description ?? "").trim();
     const amountText = String(amount_requested ?? "").trim();
+    const workStartDate = work_start_date ? String(work_start_date).trim() : null;
+    const workEndDate = work_end_date ? String(work_end_date).trim() : null;
 
     if (!jobAddress || !descriptionText || !amountText) {
       res.status(400).json({ error: "job_address, description, and amount_requested are required" });
@@ -68,6 +70,11 @@ router.post(
     const amount = parseFloat(amountText);
     if (isNaN(amount) || amount <= 0) {
       res.status(400).json({ error: "amount_requested must be a positive number" });
+      return;
+    }
+
+    if (!workStartDate || !workEndDate) {
+      res.status(400).json({ error: "work_start_date and work_end_date are required" });
       return;
     }
 
@@ -86,6 +93,8 @@ router.post(
         invoicePath,
         status: "pending",
         createdNewLineItem: false,
+        workStartDate,
+        workEndDate,
       })
       .returning();
 
@@ -123,6 +132,8 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
       lineItemId: vendorPaymentRequestsTable.lineItemId,
       createdNewLineItem: vendorPaymentRequestsTable.createdNewLineItem,
       priceComparison: vendorPaymentRequestsTable.priceComparison,
+      workStartDate: vendorPaymentRequestsTable.workStartDate,
+      workEndDate: vendorPaymentRequestsTable.workEndDate,
       createdAt: vendorPaymentRequestsTable.createdAt,
       approvedByUserId: vendorPaymentRequestsTable.approvedByUserId,
     })
@@ -150,6 +161,8 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
     lineItemId: r.lineItemId,
     createdNewLineItem: r.createdNewLineItem,
     priceComparison: r.priceComparison ?? null,
+    workStartDate: r.workStartDate ?? null,
+    workEndDate: r.workEndDate ?? null,
     createdAt: r.createdAt,
     approvedByUserId: r.approvedByUserId,
   }));
@@ -243,6 +256,8 @@ router.get("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (
       lineItemId: vendorPaymentRequestsTable.lineItemId,
       createdNewLineItem: vendorPaymentRequestsTable.createdNewLineItem,
       priceComparison: vendorPaymentRequestsTable.priceComparison,
+      workStartDate: vendorPaymentRequestsTable.workStartDate,
+      workEndDate: vendorPaymentRequestsTable.workEndDate,
       approvedByUserId: vendorPaymentRequestsTable.approvedByUserId,
       createdAt: vendorPaymentRequestsTable.createdAt,
     })
@@ -280,6 +295,8 @@ router.get("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (
     lineItemId: row.lineItemId,
     createdNewLineItem: row.createdNewLineItem,
     priceComparison: row.priceComparison ?? null,
+    workStartDate: row.workStartDate ?? null,
+    workEndDate: row.workEndDate ?? null,
     approvedByUserId: row.approvedByUserId,
     createdAt: row.createdAt,
   });
@@ -313,7 +330,9 @@ router.patch(
       return;
     }
 
-    const { line_item_id, new_line_item, job_id: bodyJobId } = req.body;
+    const { line_item_id, new_line_item, job_id: bodyJobId, pm_start_date, pm_end_date } = req.body;
+    const pmStartDate = pm_start_date ? String(pm_start_date).trim() : null;
+    const pmEndDate = pm_end_date ? String(pm_end_date).trim() : null;
 
     if (!line_item_id && !new_line_item) {
       res.status(400).json({
@@ -467,7 +486,7 @@ router.patch(
       .insert(drawRequestsTable)
       .values({
         jobId: resolvedJobId,
-        submittedByUserId: user.id,
+        submittedByUserId: vpr.submittedByUserId ?? user.id,
         status: "paid",
         workCompletedDescription: vpr.description,
         totalAmount: vpr.amountRequested,
@@ -482,6 +501,11 @@ router.patch(
       dollarAmount: vpr.amountRequested,
       approvalStatus: "approved",
       approvedAmount: vpr.amountRequested,
+      contractorStartDate: vpr.workStartDate ?? null,
+      contractorEndDate: vpr.workEndDate ?? null,
+      verifiedStartDate: pmStartDate ?? null,
+      verifiedEndDate: pmEndDate ?? null,
+      datesVerifiedAt: pmStartDate ? new Date() : null,
     });
 
     await db

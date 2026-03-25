@@ -93,6 +93,10 @@ function ApproveModal({
   });
   const [stepError, setStepError] = useState("");
 
+  // Date verification — pre-fill from what the contractor entered
+  const [pmStartDate, setPmStartDate] = useState(vpr.workStartDate ?? "");
+  const [pmEndDate, setPmEndDate] = useState(vpr.workEndDate ?? "");
+
   // Only load jobs list when vpr has no jobId yet
   const needsJobSelection = vpr.jobId === null;
   const { data: jobs, isLoading: jobsLoading } = usePublicJobs({ enabled: needsJobSelection });
@@ -142,10 +146,15 @@ function ApproveModal({
     setStepError("");
     try {
       const jobIdPayload = needsJobSelection && selectedJobId ? { job_id: selectedJobId } : {};
+      const datePayload = {
+        pm_start_date: pmStartDate || null,
+        pm_end_date: pmEndDate || null,
+      };
       if (isCreateNew) {
         await approve.mutateAsync({
           id: vpr.id,
           ...jobIdPayload,
+          ...datePayload,
           new_line_item: {
             parent_line_item_id: parentId ?? undefined,
             trade: newLi.trade.trim(),
@@ -159,6 +168,7 @@ function ApproveModal({
         await approve.mutateAsync({
           id: vpr.id,
           ...jobIdPayload,
+          ...datePayload,
           line_item_id: parseInt(childId),
         });
       }
@@ -232,6 +242,36 @@ function ApproveModal({
             </div>
             {vpr.invoicePath && (
               <DetailRow label="Invoice" value="Uploaded (stub — Google Drive pending)" />
+            )}
+
+            {/* Date verification */}
+            {(vpr.workStartDate || vpr.workEndDate) && (
+              <div className="border border-blue-200 bg-blue-50 rounded-xl p-4 space-y-3">
+                <p className="text-xs font-semibold text-blue-800 uppercase tracking-wide">Verify Work Dates</p>
+                <p className="text-xs text-blue-700">
+                  Contractor reported: {vpr.workStartDate ?? "—"} → {vpr.workEndDate ?? "—"}
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs font-medium text-blue-900">Verified Start Date</Label>
+                    <Input
+                      type="date"
+                      value={pmStartDate}
+                      onChange={(e) => setPmStartDate(e.target.value)}
+                      className="h-9 text-sm bg-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs font-medium text-blue-900">Verified End Date</Label>
+                    <Input
+                      type="date"
+                      value={pmEndDate}
+                      onChange={(e) => setPmEndDate(e.target.value)}
+                      className="h-9 text-sm bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
             )}
 
             <DialogFooter className="pt-2">
