@@ -48,3 +48,18 @@ export function requireRole(...roles: string[]) {
     next();
   };
 }
+
+/** Sets req.user if a valid Bearer token is present; silently skips if absent or invalid. */
+export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
+  const authHeader = req.headers["authorization"];
+  const token = authHeader && authHeader.split(" ")[1];
+  if (token) {
+    try {
+      const payload = jwt.verify(token, JWT_SECRET) as JwtPayload;
+      req.user = payload;
+    } catch {
+      // Invalid token — treated as unauthenticated
+    }
+  }
+  next();
+}
