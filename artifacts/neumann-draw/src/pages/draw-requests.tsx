@@ -1409,9 +1409,9 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
     const datePayload = { pm_start_date: pmStartDate || null, pm_end_date: pmEndDate || null };
     try {
       if (isCreatingNewTrade) {
-        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { new_parent_trade: newTradeName.trim(), trade: newTradeName.trim(), name: newLi.name.trim(), description: newLi.description.trim() || undefined, quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { new_parent_trade: newTradeName.trim(), trade: newTradeName.trim(), name: newLi.name.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
       } else if (childId === "__new__") {
-        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: selectedParent?.trade ?? "", name: newLi.name.trim(), description: newLi.description.trim() || undefined, quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: selectedParent?.trade ?? "", name: newLi.name.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
       } else {
         await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, line_item_id: parseInt(childId) });
       }
@@ -1542,7 +1542,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                   <button
                     type="button"
                     className="text-xs text-primary underline"
-                    onClick={() => { setIsCreatingNewTrade(false); setNewTradeName(""); setNewLi({ trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" }); }}
+                    onClick={() => { setIsCreatingNewTrade(false); setNewTradeName(""); setNewLi({ name: "", trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" }); }}
                   >
                     ← Select existing trade group instead
                   </button>
@@ -1555,7 +1555,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                       setIsCreatingNewTrade(true);
                       setParentId(null);
                       setChildId("");
-                      setNewLi({ trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
+                      setNewLi({ name: "", trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
                     } else {
                       setParentId(Number(v));
                       setChildId("");

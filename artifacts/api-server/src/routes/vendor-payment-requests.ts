@@ -417,6 +417,14 @@ router.patch(
         return;
       }
 
+      const trimmedName = name ? String(name).trim() : "";
+      if (!trimmedName || trimmedName.length < 2) {
+        res.status(400).json({
+          error: "new_line_item requires a name of at least 2 characters",
+        });
+        return;
+      }
+
       const qty = parseFloat(String(quantity));
       const ppu = parseFloat(String(price_per_unit));
 
@@ -456,7 +464,7 @@ router.patch(
           jobId: resolvedJobId,
           parentLineItemId: resolvedParentId,
           trade: trade.trim(),
-          name: name ? String(name).trim() || null : null,
+          name: trimmedName,
           description: description ? String(description).trim() : "",
           quantity: qty.toString(),
           unit: unit.trim(),
