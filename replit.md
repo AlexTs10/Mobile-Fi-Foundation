@@ -2,7 +2,9 @@
 
 ## Overview
 
-NeumannDraw — a mobile-first construction payment management web application. Phases 1–14 are complete.
+NeumannDraw — a mobile-first construction payment management web application. Phases 1–15 are complete.
+
+Phase 15 adds: split payment approval flow for vendor payment requests. PMs can split a single vendor payment into multiple budget line items (each with its own description and amount). The modal guides them through: (1) enter item breakdown with running allocation bar, (2) assign each item to a trade/line item (supports new trade group creation), (3) confirm summary table and submit. Split requests show a purple "Split ×N" badge. The `splitCount` field is stored on the vendor_payment_requests table.
 
 Phase 14 adds: timeline tracking (stage milestone dates on job status transitions), root cause categorization on change order approvals, cost-per-sqft analytics, sqft + renovation type fields on jobs, and contractor date entry (start/end per draw request line item) with PM date verification on approval. Three new Analytics tabs: Timeline, Root Cause, and Cost/sqft with CSV export.
 

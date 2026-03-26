@@ -247,6 +247,7 @@ export const vendorPaymentRequestsTable = pgTable("vendor_payment_requests", {
   priceComparison: priceComparisonEnum("price_comparison"),
   workStartDate: date("work_start_date"),
   workEndDate: date("work_end_date"),
+  splitCount: integer("split_count"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

@@ -1,0 +1,133 @@
+Fix — Split Payment Request Flow for Judson
+
+WHAT THIS BUILDS
+
+Judson can split any payment request into multiple items before approving
+Each split item gets its own line item assignment
+Math enforced — split totals must equal original amount before proceeding
+Always visible on unlinked requests, available as secondary option on linked requests
+
+
+FRONTEND — APPROVAL MODAL UPDATES
+Unlinked requests — split prompt prominent:
+On Step 1 (review screen) show below the work description:
+
+Orange tinted info box: "Does this cover multiple types of work? Splitting helps assign each item to the correct budget line."
+"Split into separate items" button — primary secondary styling, clearly visible
+"Keep as one item" link below it — proceeds to normal approval flow
+
+Linked requests — split prompt subtle:
+
+Small text link below description: "Split into separate items →"
+No info box, no orange tint — just available if needed
+
+
+SPLIT INTERFACE
+When Judson taps "Split into separate items" the modal expands to show the split view. Do not navigate to a new page — expand inline within the modal.
+Top of split view — read only context card:
+
+Label: "Original request"
+Contractor name, original description, original total amount
+Cannot be edited — reference only
+
+Below context card — split items section:
+Two item cards appear automatically on load:
+
+App attempts to pre-split description by looking for "and", commas, or line breaks — if found, pre-fill each card's description with the split text. If no natural split point found, leave descriptions blank.
+Each item card contains:
+
+Description field — text input, required, pre-filled if split detected
+Amount field — numeric input with $ prefix, required
+Remove button (X) — removes that card, minimum 2 cards required
+
+
+Cards are stackable vertically — one per row, full width
+
+"+ Add another item" button below all cards
+Running total bar fixed at bottom of split section:
+
+"Allocated: $X of $X" — updates in real time as amounts are entered
+Progress bar filling left to right as total is allocated
+When under allocated: remaining shown in amber "Remaining to allocate: $X"
+When exactly matched: "Amounts balanced ✓" in green
+When over allocated: "Over by $X" in red
+Continue button disabled until amounts are exactly balanced and all descriptions filled
+
+
+AFTER SPLITTING — LINE ITEM ASSIGNMENT PER ITEM
+Once amounts are balanced and Judson taps Continue, the modal advances to the assignment step.
+Instead of one assignment step, show one assignment card per split item sequentially:
+Header: "Assign item 1 of 3 — [description]  · $X"
+Below header: the standard line item assignment UI:
+
+Job matching dropdown (unlinked only — pre-filled for linked)
+Trade group dropdown
+Child line item dropdown
+"Not on SOW — add new line item" option
+
+Navigation at bottom:
+
+"Next item →" button — saves this item's assignment and advances to next
+"← Back" link — goes back to previous item's assignment
+Progress indicator: "Item 1 of 3"
+
+After all items assigned: advance to confirmation step showing full summary of all splits and their assignments before final approval.
+
+CONFIRMATION STEP
+Shows before final approve button:
+Table of all split items:
+
+Description | Amount | Assigned to (trade group → line item)
+Total row at bottom confirming amounts sum to original
+
+"Confirm and Approve All" button — approves all items simultaneously, creates draw_request_line_items records for each, updates budget tracker for each assigned line item
+"Go back" link — returns to assignment step
+
+BACKEND UPDATES
+Update payment request approval to handle split items:
+POST /api/vendor-payment-requests/:id/split-approve
+
+PM, ops, owner only
+Body: items array — each item has description, amount, job_id, line_item_id (or new_line_item object)
+Validate: sum of item amounts equals original amount_requested — reject with clear error if not
+For each item: create draw_request_line_items record, update total_drawn on assigned line item
+Mark original vendor_payment_request as approved with split_count = number of items
+Log to audit_log: action = "payment_request_split_approved", split_count, total_amount
+
+Add to vendor_payment_requests table:
+
+split_count (integer, nullable — null means not split, number means how many items it was split into)
+
+
+VISUAL INDICATORS ON REQUEST CARDS
+After approval, if a request was split:
+
+Show small badge on the request card: "Split into X items"
+Expandable detail shows each split item with its assigned line item
+
+
+VERIFICATION
+Unlinked request split flow:
+
+Judson opens unlinked guest request for $1,800 — "termite treatment and vapor barrier"
+Step 1 shows orange split prompt
+Taps "Split into separate items"
+Two cards appear pre-filled: "termite treatment" and "vapor barrier" — amounts blank
+Judson enters $800 and $1,000 — running total shows "Amounts balanced ✓"
+Taps Continue — assignment step shows Item 1 of 2
+Assigns termite treatment to Pest Control trade group, new line item
+Taps Next item — assigns vapor barrier to Foundation trade group, existing line item
+Confirmation screen shows both items with assignments and amounts
+Confirms — both line items updated in budget tracker, request shows "Split into 2 items" badge
+
+Linked request split:
+
+Judson opens linked contractor request
+Small "Split into separate items" link visible but not prominent
+Same split flow works identically
+
+Math enforcement:
+
+Judson enters $800 and $800 — running total shows "Over by $600" in red, Continue disabled
+Judson enters $800 and $600 — "Amounts balanced ✓", Continue enabled
+Judson removes a card leaving one — blocked, minimum 2 cards required

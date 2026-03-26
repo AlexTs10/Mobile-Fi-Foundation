@@ -161,6 +161,7 @@ export interface VendorPaymentRequest {
   priceComparison: PriceComparison | null;
   workStartDate: string | null;
   workEndDate: string | null;
+  splitCount: number | null;
   approvedByUserId: number | null;
   createdAt: string;
 }
@@ -259,6 +260,42 @@ export function useApproveVendorPaymentRequest() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Approval failed");
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["vendor-payment-requests"] });
+    },
+  });
+}
+
+export interface SplitApproveItem {
+  description: string;
+  amount: number;
+  job_id?: number;
+  line_item_id?: number;
+  new_line_item?: {
+    parent_line_item_id?: number;
+    new_parent_trade?: string;
+    trade: string;
+    name: string;
+    description: string;
+    quantity: number;
+    unit: string;
+    price_per_unit: number;
+  };
+}
+
+export function useSplitApproveVendorPaymentRequest() {
+  const qc = useQueryClient();
+  return useMutation<{ success: boolean; splitCount: number }, Error, { id: number; items: SplitApproveItem[] }>({
+    mutationFn: async ({ id, items }) => {
+      const res = await fetch(`${BASE}/api/vendor-payment-requests/${id}/split-approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ items }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Split approval failed");
       return data;
     },
     onSuccess: () => {

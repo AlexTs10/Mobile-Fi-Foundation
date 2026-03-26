@@ -32,9 +32,11 @@ import {
   useVendorList,
   useLineItemBudget,
   useCreateGuestRequestLink,
+  useSplitApproveVendorPaymentRequest,
   type VendorPaymentRequest,
   type ContractorAccount,
   type PriceComparison,
+  type SplitApproveItem,
 } from "@/hooks/use-vendor-payments";
 import {
   useContractorRequests,
@@ -55,7 +57,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store, Copy, Check, Link2, Plus, ArrowLeft } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store, Copy, Check, Link2, Plus, ArrowLeft, Scissors, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 
@@ -1315,6 +1317,9 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 // ─── Vendor Approve Modal ─────────────────────────────────────────────────────
 type VendorApproveStep = 1 | 2 | 3;
 interface NewLineItemForm { name: string; trade: string; description: string; quantity: string; unit: string; pricePerUnit: string; }
+interface VendorSplitItemDraft { id: string; description: string; amount: string; }
+interface VendorSplitAssignment { parentId: number | null; childId: string; isCreatingNewTrade: boolean; newTradeName: string; newLi: NewLineItemForm; }
+const BLANK_VENDOR_LI: NewLineItemForm = { name: "", trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" };
 
 function priceComparisonFromBudget(amount: number, totalAuthorized: number): PriceComparison {
   if (amount > totalAuthorized + 0.005) return "over";
@@ -1349,26 +1354,55 @@ function PriceComparisonBadge({ comparison, amount, totalAuthorized }: { compari
 }
 
 function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClose: () => void }) {
+  // ── Normal flow state
   const [step, setStep] = useState<VendorApproveStep>(1);
   const [matchedJobId, setMatchedJobId] = useState<number | null>(vpr.jobId);
   const [parentId, setParentId] = useState<number | null>(null);
   const [childId, setChildId] = useState<string>("");
-  const [newLi, setNewLi] = useState<NewLineItemForm>({ name: "", trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
+  const [newLi, setNewLi] = useState<NewLineItemForm>(BLANK_VENDOR_LI);
   const [isCreatingNewTrade, setIsCreatingNewTrade] = useState(false);
   const [newTradeName, setNewTradeName] = useState("");
-  const [stepError, setStepError] = useState("");
   const [pmStartDate, setPmStartDate] = useState(vpr.workStartDate ?? "");
   const [pmEndDate, setPmEndDate] = useState(vpr.workEndDate ?? "");
+
+  // ── Split flow state
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitPhase, setSplitPhase] = useState<"items" | "assign" | "confirm">("items");
+  const [splitItems, setSplitItems] = useState<VendorSplitItemDraft[]>([
+    { id: "a", description: "", amount: "" },
+    { id: "b", description: "", amount: "" },
+  ]);
+  const [splitAssignments, setSplitAssignments] = useState<VendorSplitAssignment[]>([]);
+  const [splitAssignIdx, setSplitAssignIdx] = useState(0);
+  const [curParentId, setCurParentId] = useState<number | null>(null);
+  const [curChildId, setCurChildId] = useState<string>("");
+  const [curIsCreatingNewTrade, setCurIsCreatingNewTrade] = useState(false);
+  const [curNewTradeName, setCurNewTradeName] = useState("");
+  const [curNewLi, setCurNewLi] = useState<NewLineItemForm>(BLANK_VENDOR_LI);
+
+  const [stepError, setStepError] = useState("");
+
   const { data: allJobs } = useJobs();
-  const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(matchedJobId);
-  const { data: children, isLoading: childrenLoading } = usePublicChildLineItems(parentId);
-  const selectedLineItemId = childId && childId !== "__new__" ? parseInt(childId) : null;
+  const { data: normalParents, isLoading: normalParentsLoading } = usePublicParentLineItems(splitMode ? null : matchedJobId);
+  const { data: normalChildren, isLoading: normalChildrenLoading } = usePublicChildLineItems(splitMode ? null : parentId);
+  const { data: splitParents, isLoading: splitParentsLoading } = usePublicParentLineItems(splitMode ? matchedJobId : null);
+  const { data: splitChildren, isLoading: splitChildrenLoading } = usePublicChildLineItems(splitMode ? curParentId : null);
+
+  const parents = splitMode ? splitParents : normalParents;
+  const parentsLoading = splitMode ? splitParentsLoading : normalParentsLoading;
+  const children = splitMode ? splitChildren : normalChildren;
+  const childrenLoading = splitMode ? splitChildrenLoading : normalChildrenLoading;
+
+  const selectedLineItemId = !splitMode && childId && childId !== "__new__" ? parseInt(childId) : null;
   const { data: lineItemBudget } = useLineItemBudget(selectedLineItemId);
   const approve = useApproveVendorPaymentRequest();
+  const splitApprove = useSplitApproveVendorPaymentRequest();
   const { toast } = useToast();
+
   const isCreateNew = childId === "__new__" || isCreatingNewTrade;
-  const selectedChild = children?.find((c) => String(c.id) === childId);
-  const selectedParent = parents?.find((p) => p.id === parentId);
+  const isCurCreateNew = curChildId === "__new__" || curIsCreatingNewTrade;
+  const selectedChild = normalChildren?.find((c) => String(c.id) === childId);
+  const selectedParent = normalParents?.find((p) => p.id === parentId);
   const newLiTotal = newLi.quantity && newLi.pricePerUnit ? parseFloat(newLi.quantity) * parseFloat(newLi.pricePerUnit) : null;
   const amountRequested = parseFloat(vpr.amountRequested);
   const matchedJobAddress = allJobs?.find((j) => j.id === matchedJobId)?.address ?? vpr.jobAddress;
@@ -1379,6 +1413,12 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
     ? priceComparisonFromBudget(amountRequested, lineItemBudget.totalAuthorized)
     : null;
 
+  // ── Split math
+  const splitAllocated = splitItems.reduce((sum, it) => sum + (parseFloat(it.amount) || 0), 0);
+  const splitRemaining = amountRequested - splitAllocated;
+  const splitAllocPct = Math.min(100, (splitAllocated / amountRequested) * 100);
+
+  // ── Validation
   function validateStep2() {
     if (isCreatingNewTrade) {
       if (!newTradeName.trim()) { setStepError("Please enter a trade group name"); return false; }
@@ -1397,6 +1437,105 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
     setStepError(""); return true;
   }
 
+  function validateSplitItems(): boolean {
+    if (splitItems.length < 2) { setStepError("Add at least 2 items to split"); return false; }
+    for (const it of splitItems) {
+      if (!it.description.trim()) { setStepError("All items need a description"); return false; }
+      const amt = parseFloat(it.amount);
+      if (isNaN(amt) || amt <= 0) { setStepError("All items need a positive amount"); return false; }
+    }
+    if (Math.abs(splitAllocated - amountRequested) > 0.005) {
+      setStepError(`Total must equal ${formatMoney(amountRequested)} (you have ${formatMoney(splitAllocated)})`);
+      return false;
+    }
+    setStepError(""); return true;
+  }
+
+  function validateCurAssignment(): boolean {
+    if (curIsCreatingNewTrade) {
+      if (!curNewTradeName.trim()) { setStepError("Enter a trade group name"); return false; }
+      if (!curNewLi.name.trim() || curNewLi.name.trim().length < 2) { setStepError("Enter a line item name (at least 2 characters)"); return false; }
+      if (!curNewLi.quantity || !curNewLi.unit.trim() || !curNewLi.pricePerUnit) { setStepError("Fill out quantity, unit, and price fields"); return false; }
+      if (isNaN(parseFloat(curNewLi.quantity)) || parseFloat(curNewLi.quantity) <= 0 || isNaN(parseFloat(curNewLi.pricePerUnit)) || parseFloat(curNewLi.pricePerUnit) <= 0) { setStepError("Quantity and price must be positive numbers"); return false; }
+    } else {
+      if (!curParentId) { setStepError("Select a trade group"); return false; }
+      if (!curChildId) { setStepError("Select a line item"); return false; }
+      if (curChildId === "__new__") {
+        if (!curNewLi.name.trim() || curNewLi.name.trim().length < 2) { setStepError("Enter a line item name (at least 2 characters)"); return false; }
+        if (!curNewLi.quantity || !curNewLi.unit.trim() || !curNewLi.pricePerUnit) { setStepError("Fill out quantity, unit, and price fields"); return false; }
+        if (isNaN(parseFloat(curNewLi.quantity)) || parseFloat(curNewLi.quantity) <= 0 || isNaN(parseFloat(curNewLi.pricePerUnit)) || parseFloat(curNewLi.pricePerUnit) <= 0) { setStepError("Quantity and price must be positive numbers"); return false; }
+      }
+    }
+    setStepError(""); return true;
+  }
+
+  // ── Split assignment helpers
+  function saveCurAssignment(): VendorSplitAssignment[] {
+    const updated = [...splitAssignments];
+    updated[splitAssignIdx] = { parentId: curParentId, childId: curChildId, isCreatingNewTrade: curIsCreatingNewTrade, newTradeName: curNewTradeName, newLi: { ...curNewLi } };
+    setSplitAssignments(updated);
+    return updated;
+  }
+
+  function loadAssignmentAt(assignments: VendorSplitAssignment[], idx: number) {
+    const a = assignments[idx];
+    if (a) {
+      setCurParentId(a.parentId); setCurChildId(a.childId); setCurIsCreatingNewTrade(a.isCreatingNewTrade); setCurNewTradeName(a.newTradeName); setCurNewLi({ ...a.newLi });
+    } else {
+      setCurParentId(null); setCurChildId(""); setCurIsCreatingNewTrade(false); setCurNewTradeName(""); setCurNewLi(BLANK_VENDOR_LI);
+    }
+  }
+
+  function handleSplitContinue() {
+    if (!validateSplitItems()) return;
+    const initial: VendorSplitAssignment[] = splitItems.map((_, i) =>
+      splitAssignments[i] ?? { parentId: null, childId: "", isCreatingNewTrade: false, newTradeName: "", newLi: BLANK_VENDOR_LI }
+    );
+    setSplitAssignments(initial);
+    setSplitAssignIdx(0);
+    loadAssignmentAt(initial, 0);
+    setSplitPhase("assign");
+    setStep(2);
+    setStepError("");
+  }
+
+  function handleSplitNextItem() {
+    if (!validateCurAssignment()) return;
+    const updated = saveCurAssignment();
+    if (splitAssignIdx < splitItems.length - 1) {
+      const nextIdx = splitAssignIdx + 1;
+      setSplitAssignIdx(nextIdx);
+      loadAssignmentAt(updated, nextIdx);
+    } else {
+      setSplitPhase("confirm");
+      setStep(3);
+    }
+    setStepError("");
+  }
+
+  function handleSplitPrevItem() {
+    const updated = saveCurAssignment();
+    if (splitAssignIdx > 0) {
+      const prevIdx = splitAssignIdx - 1;
+      setSplitAssignIdx(prevIdx);
+      loadAssignmentAt(updated, prevIdx);
+    } else {
+      setSplitPhase("items");
+      setStep(1);
+    }
+    setStepError("");
+  }
+
+  function handleBackFromSplitConfirm() {
+    setSplitPhase("assign");
+    setStep(2);
+    const lastIdx = splitItems.length - 1;
+    setSplitAssignIdx(lastIdx);
+    loadAssignmentAt(splitAssignments, lastIdx);
+    setStepError("");
+  }
+
+  // ── Submit handlers
   async function handleConfirmApprove() {
     setStepError("");
     const datePayload = { pm_start_date: pmStartDate || null, pm_end_date: pmEndDate || null };
@@ -1408,25 +1547,182 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
       } else {
         await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, line_item_id: parseInt(childId) });
       }
-      const desc = priceComparison === "over"
-        ? "Change order created automatically. Budget updated."
-        : priceComparison === "missing"
-        ? "New line item created. Budget updated."
-        : "Budget updated successfully.";
+      const desc = priceComparison === "over" ? "Change order created automatically. Budget updated." : priceComparison === "missing" ? "New line item created. Budget updated." : "Budget updated successfully.";
       toast({ title: "Payment approved", description: desc });
       onClose();
     } catch (e: unknown) { setStepError(e instanceof Error ? e.message : "Approval failed"); }
   }
 
+  async function handleConfirmSplitApprove() {
+    setStepError("");
+    try {
+      const items: SplitApproveItem[] = splitItems.map((draft, i) => {
+        const a = splitAssignments[i];
+        const base: SplitApproveItem = { description: draft.description, amount: parseFloat(draft.amount), job_id: matchedJobId ?? undefined };
+        if (a.isCreatingNewTrade) {
+          base.new_line_item = { new_parent_trade: a.newTradeName.trim(), trade: a.newTradeName.trim(), name: a.newLi.name.trim(), description: a.newLi.description.trim(), quantity: parseFloat(a.newLi.quantity), unit: a.newLi.unit.trim(), price_per_unit: parseFloat(a.newLi.pricePerUnit) };
+        } else if (a.childId === "__new__") {
+          const p = splitParents?.find((p) => p.id === a.parentId);
+          base.new_line_item = { parent_line_item_id: a.parentId ?? undefined, trade: p?.trade ?? "", name: a.newLi.name.trim(), description: a.newLi.description.trim(), quantity: parseFloat(a.newLi.quantity), unit: a.newLi.unit.trim(), price_per_unit: parseFloat(a.newLi.pricePerUnit) };
+        } else {
+          base.line_item_id = parseInt(a.childId);
+        }
+        return base;
+      });
+      await splitApprove.mutateAsync({ id: vpr.id, items });
+      toast({ title: "Payment split & approved", description: `Split into ${items.length} budget entries.` });
+      onClose();
+    } catch (e: unknown) { setStepError(e instanceof Error ? e.message : "Split approval failed"); }
+  }
+
+  // ── Assignment panel renderer (shared between step 2 and split assign)
+  function renderAssignmentPanel() {
+    return (
+      <div className="space-y-4">
+        {!splitMode && (
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-sm font-semibold text-slate-800">{vpr.vendorName}</span>
+                {vpr.vendorCompany && <span className="text-xs text-slate-500 ml-1.5">· {vpr.vendorCompany}</span>}
+              </div>
+              <span className="shrink-0 text-sm font-bold text-emerald-700">{formatMoney(vpr.amountRequested)}</span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">{vpr.description}</p>
+          </div>
+        )}
+        <p className="text-xs text-slate-500">Assigning to <strong className="text-slate-700">{matchedJobAddress}</strong></p>
+
+        {/* Trade group */}
+        <div>
+          <Label className="text-sm font-medium">Trade group</Label>
+          {(splitMode ? curIsCreatingNewTrade : isCreatingNewTrade) ? (
+            <div className="mt-1 space-y-1.5">
+              <Input
+                autoFocus
+                value={splitMode ? curNewTradeName : newTradeName}
+                onChange={(e) => splitMode ? setCurNewTradeName(e.target.value) : setNewTradeName(e.target.value)}
+                placeholder="e.g. Specialty Flooring"
+                className="h-11 text-sm"
+              />
+              <button
+                type="button"
+                className="text-xs text-primary underline"
+                onClick={() => {
+                  if (splitMode) { setCurIsCreatingNewTrade(false); setCurNewTradeName(""); setCurNewLi(BLANK_VENDOR_LI); }
+                  else { setIsCreatingNewTrade(false); setNewTradeName(""); setNewLi(BLANK_VENDOR_LI); }
+                }}
+              >
+                ← Select existing trade group instead
+              </button>
+            </div>
+          ) : (
+            <Select
+              value={(splitMode ? curParentId : parentId) ? String(splitMode ? curParentId : parentId) : ""}
+              onValueChange={(v) => {
+                if (v === "__new_trade__") {
+                  if (splitMode) { setCurIsCreatingNewTrade(true); setCurParentId(null); setCurChildId(""); setCurNewLi(BLANK_VENDOR_LI); }
+                  else { setIsCreatingNewTrade(true); setParentId(null); setChildId(""); setNewLi(BLANK_VENDOR_LI); }
+                } else {
+                  if (splitMode) { setCurParentId(Number(v)); setCurChildId(""); }
+                  else { setParentId(Number(v)); setChildId(""); }
+                }
+              }}
+            >
+              <SelectTrigger className="mt-1 h-11">
+                <SelectValue placeholder={parentsLoading ? "Loading…" : "Select trade group"} />
+              </SelectTrigger>
+              <SelectContent>
+                {parents?.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>)}
+                <SelectItem value="__new_trade__" className="text-primary font-medium">+ Create new trade group</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+
+        {/* Line item */}
+        {!(splitMode ? curIsCreatingNewTrade : isCreatingNewTrade) && (splitMode ? curParentId : parentId) && (
+          <div>
+            <Label className="text-sm font-medium">Line item</Label>
+            <Select value={splitMode ? curChildId : childId} onValueChange={splitMode ? setCurChildId : setChildId}>
+              <SelectTrigger className="mt-1 h-11">
+                <SelectValue placeholder={childrenLoading ? "Loading…" : "Select line item"} />
+              </SelectTrigger>
+              <SelectContent>
+                {children?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name || c.description || c.trade}</SelectItem>)}
+                <SelectItem value="__new__">Not on SOW — add as missing line item</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {/* Price comparison (normal mode only) */}
+        {!splitMode && (
+          <AnimatePresence>
+            {!isCreatingNewTrade && childId && childId !== "__new__" && priceComparison && (
+              <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
+                <PriceComparisonBadge comparison={priceComparison} amount={amountRequested} totalAuthorized={lineItemBudget?.totalAuthorized ?? 0} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+
+        {/* New line item fields */}
+        <AnimatePresence>
+          {(isCurCreateNew && splitMode) || (!splitMode && isCreateNew) ? (
+            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden space-y-3 border border-blue-200 bg-blue-50 rounded-xl p-4">
+              <p className="text-xs font-semibold text-blue-800">New line item details</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <Label className="text-xs font-medium">Line Item Name <span className="text-destructive">*</span></Label>
+                  <Input value={splitMode ? curNewLi.name : newLi.name} onChange={(e) => splitMode ? setCurNewLi({ ...curNewLi, name: e.target.value }) : setNewLi({ ...newLi, name: e.target.value })} placeholder="e.g. Rough plumbing" className="mt-1 h-10 text-sm" />
+                </div>
+                <div className="col-span-2">
+                  <Label className="text-xs font-medium">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
+                  <Input value={splitMode ? curNewLi.description : newLi.description} onChange={(e) => splitMode ? setCurNewLi({ ...curNewLi, description: e.target.value }) : setNewLi({ ...newLi, description: e.target.value })} placeholder="e.g. Install rough plumbing for all 3 bathrooms" className="mt-1 h-10 text-sm" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium">Quantity <span className="text-destructive">*</span></Label>
+                  <Input type="number" min="0.01" step="any" value={splitMode ? curNewLi.quantity : newLi.quantity} onChange={(e) => splitMode ? setCurNewLi({ ...curNewLi, quantity: e.target.value }) : setNewLi({ ...newLi, quantity: e.target.value })} placeholder="1" className="mt-1 h-10 text-sm" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium">Unit <span className="text-destructive">*</span></Label>
+                  <Input value={splitMode ? curNewLi.unit : newLi.unit} onChange={(e) => splitMode ? setCurNewLi({ ...curNewLi, unit: e.target.value }) : setNewLi({ ...newLi, unit: e.target.value })} placeholder="ls / ea / hr" className="mt-1 h-10 text-sm" />
+                </div>
+                <div className="col-span-2">
+                  <Label className="text-xs font-medium">Price per unit ($) <span className="text-destructive">*</span></Label>
+                  <Input type="number" min="0.01" step="0.01" value={splitMode ? curNewLi.pricePerUnit : newLi.pricePerUnit} onChange={(e) => splitMode ? setCurNewLi({ ...curNewLi, pricePerUnit: e.target.value }) : setNewLi({ ...newLi, pricePerUnit: e.target.value })} placeholder="0.00" className="mt-1 h-10 text-sm" />
+                </div>
+                {(splitMode ? (curNewLi.quantity && curNewLi.pricePerUnit ? parseFloat(curNewLi.quantity) * parseFloat(curNewLi.pricePerUnit) : null) : newLiTotal) !== null && !isNaN((splitMode ? parseFloat(curNewLi.quantity) * parseFloat(curNewLi.pricePerUnit) : newLiTotal)!) && (
+                  <div className="col-span-2 text-sm font-semibold text-slate-700">Total budgeted: {formatMoney(splitMode ? parseFloat(curNewLi.quantity) * parseFloat(curNewLi.pricePerUnit) : newLiTotal!)}</div>
+                )}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  const stepLabel = splitMode
+    ? splitPhase === "items" ? "Split Items"
+    : splitPhase === "assign" ? `Assign Item ${splitAssignIdx + 1} of ${splitItems.length}`
+    : "Confirm Split"
+    : `Step ${step} of 3`;
+
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Approve Payment Request <span className="ml-3 text-sm font-normal text-slate-500">Step {step} of 3</span></DialogTitle>
+          <DialogTitle>
+            {splitMode ? "Split Payment" : "Approve Payment Request"}
+            <span className="ml-3 text-sm font-normal text-slate-500">{stepLabel}</span>
+          </DialogTitle>
         </DialogHeader>
         <div className="flex gap-2 mb-2">{([1, 2, 3] as VendorApproveStep[]).map((s) => (<div key={s} className={`h-1.5 flex-1 rounded-full transition-colors ${step >= s ? "bg-primary" : "bg-slate-200"}`} />))}</div>
 
-        {step === 1 && (
+        {/* ── Normal Step 1 — Review */}
+        {!splitMode && step === 1 && (
           <div className="space-y-4">
             <DetailRow label="Contractor" value={vpr.vendorName} />
             {vpr.vendorCompany && <DetailRow label="Company" value={vpr.vendorCompany} />}
@@ -1459,172 +1755,58 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
             </div>
             {vpr.invoicePath && <DetailRow label="Invoice" value="Uploaded (stub — Google Drive pending)" />}
 
-            {/* Date verification — only shown when contractor provided dates */}
             {(vpr.workStartDate || vpr.workEndDate) && (
               <div className="border border-blue-200 bg-blue-50 rounded-xl p-4 space-y-3">
                 <p className="text-xs font-semibold text-blue-800 uppercase tracking-wide">Verify Work Dates</p>
-                <p className="text-xs text-blue-700">
-                  Contractor reported: {vpr.workStartDate ?? "—"} → {vpr.workEndDate ?? "—"}
-                </p>
+                <p className="text-xs text-blue-700">Contractor reported: {vpr.workStartDate ?? "—"} → {vpr.workEndDate ?? "—"}</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label className="text-xs font-medium text-blue-900">Verified Start Date</Label>
-                    <Input
-                      type="date"
-                      value={pmStartDate}
-                      onChange={(e) => setPmStartDate(e.target.value)}
-                      className="h-9 text-sm bg-white"
-                    />
+                    <Input type="date" value={pmStartDate} onChange={(e) => setPmStartDate(e.target.value)} className="h-9 text-sm bg-white" />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs font-medium text-blue-900">Verified End Date</Label>
-                    <Input
-                      type="date"
-                      value={pmEndDate}
-                      onChange={(e) => setPmEndDate(e.target.value)}
-                      className="h-9 text-sm bg-white"
-                    />
+                    <Input type="date" value={pmEndDate} onChange={(e) => setPmEndDate(e.target.value)} className="h-9 text-sm bg-white" />
                   </div>
                 </div>
               </div>
             )}
+
+            {/* Split prompt */}
+            <div className="border border-dashed border-slate-300 rounded-xl p-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-700">Split this payment?</p>
+                <p className="text-xs text-slate-500 mt-0.5">Allocate across multiple budget line items</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (!matchedJobId) { setStepError("Please select a project first before splitting"); return; }
+                  setSplitMode(true); setSplitPhase("items"); setStep(1); setStepError("");
+                }}
+                className="shrink-0 gap-1.5"
+              >
+                <Scissors className="h-3.5 w-3.5" />
+                Split
+              </Button>
+            </div>
 
             {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
               <Button onClick={() => {
                 if (!matchedJobId) { setStepError("Please select a project"); return; }
-                setStepError("");
-                setStep(2);
+                setStepError(""); setStep(2);
               }}>Assign to Budget →</Button>
             </DialogFooter>
           </div>
         )}
 
-        {step === 2 && (
+        {/* ── Normal Step 2 — Assign */}
+        {!splitMode && step === 2 && (
           <div className="space-y-4">
-            {/* Request context — always visible */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="text-sm font-semibold text-slate-800">{vpr.vendorName}</span>
-                  {vpr.vendorCompany && <span className="text-xs text-slate-500 ml-1.5">· {vpr.vendorCompany}</span>}
-                </div>
-                <span className="shrink-0 text-sm font-bold text-emerald-700">{formatMoney(vpr.amountRequested)}</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">{vpr.description}</p>
-              {vpr.jobAddress && (
-                <p className="text-xs text-slate-400 italic">Indicated: {vpr.jobAddress}</p>
-              )}
-            </div>
-
-            <p className="text-xs text-slate-500">Assigning to <strong className="text-slate-700">{matchedJobAddress}</strong></p>
-
-            {/* Trade group — dropdown or new-trade text input */}
-            <div>
-              <Label className="text-sm font-medium">Trade group</Label>
-              {isCreatingNewTrade ? (
-                <div className="mt-1 space-y-1.5">
-                  <Input
-                    autoFocus
-                    value={newTradeName}
-                    onChange={(e) => setNewTradeName(e.target.value)}
-                    placeholder="e.g. Specialty Flooring"
-                    className="h-11 text-sm"
-                  />
-                  <button
-                    type="button"
-                    className="text-xs text-primary underline"
-                    onClick={() => { setIsCreatingNewTrade(false); setNewTradeName(""); setNewLi({ name: "", trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" }); }}
-                  >
-                    ← Select existing trade group instead
-                  </button>
-                </div>
-              ) : (
-                <Select
-                  value={parentId ? String(parentId) : ""}
-                  onValueChange={(v) => {
-                    if (v === "__new_trade__") {
-                      setIsCreatingNewTrade(true);
-                      setParentId(null);
-                      setChildId("");
-                      setNewLi({ name: "", trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
-                    } else {
-                      setParentId(Number(v));
-                      setChildId("");
-                    }
-                  }}
-                >
-                  <SelectTrigger className="mt-1 h-11">
-                    <SelectValue placeholder={parentsLoading ? "Loading…" : "Select trade group"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {parents?.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>)}
-                    <SelectItem value="__new_trade__" className="text-primary font-medium">+ Create new trade group</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-
-            {/* Line item — only shown when existing trade group selected */}
-            {!isCreatingNewTrade && parentId && (
-              <div>
-                <Label className="text-sm font-medium">Line item</Label>
-                <Select value={childId} onValueChange={setChildId}>
-                  <SelectTrigger className="mt-1 h-11">
-                    <SelectValue placeholder={childrenLoading ? "Loading…" : "Select line item"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {children?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name || c.description || c.trade}</SelectItem>)}
-                    <SelectItem value="__new__">Not on SOW — add as missing line item</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            {/* Price comparison badge (only when existing line item selected) */}
-            <AnimatePresence>
-              {!isCreatingNewTrade && childId && childId !== "__new__" && priceComparison && (
-                <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-                  <PriceComparisonBadge comparison={priceComparison} amount={amountRequested} totalAuthorized={lineItemBudget?.totalAuthorized ?? 0} />
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* New line item fields — no "Trade name" field (parent already determined above) */}
-            <AnimatePresence>
-              {(isCreatingNewTrade || childId === "__new__") && (
-                <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden space-y-3 border border-blue-200 bg-blue-50 rounded-xl p-4">
-                  <p className="text-xs font-semibold text-blue-800">New line item details</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="col-span-2">
-                      <Label className="text-xs font-medium">Line Item Name <span className="text-destructive">*</span></Label>
-                      <Input value={newLi.name} onChange={(e) => setNewLi({ ...newLi, name: e.target.value })} placeholder="e.g. Rough plumbing" className="mt-1 h-10 text-sm" />
-                    </div>
-                    <div className="col-span-2">
-                      <Label className="text-xs font-medium">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
-                      <Input value={newLi.description} onChange={(e) => setNewLi({ ...newLi, description: e.target.value })} placeholder="e.g. Install rough plumbing for all 3 bathrooms" className="mt-1 h-10 text-sm" />
-                    </div>
-                    <div>
-                      <Label className="text-xs font-medium">Quantity <span className="text-destructive">*</span></Label>
-                      <Input type="number" min="0.01" step="any" value={newLi.quantity} onChange={(e) => setNewLi({ ...newLi, quantity: e.target.value })} placeholder="1" className="mt-1 h-10 text-sm" />
-                    </div>
-                    <div>
-                      <Label className="text-xs font-medium">Unit <span className="text-destructive">*</span></Label>
-                      <Input value={newLi.unit} onChange={(e) => setNewLi({ ...newLi, unit: e.target.value })} placeholder="ls / ea / hr" className="mt-1 h-10 text-sm" />
-                    </div>
-                    <div className="col-span-2">
-                      <Label className="text-xs font-medium">Price per unit ($) <span className="text-destructive">*</span></Label>
-                      <Input type="number" min="0.01" step="0.01" value={newLi.pricePerUnit} onChange={(e) => setNewLi({ ...newLi, pricePerUnit: e.target.value })} placeholder="0.00" className="mt-1 h-10 text-sm" />
-                    </div>
-                    {newLiTotal !== null && !isNaN(newLiTotal) && (
-                      <div className="col-span-2 text-sm font-semibold text-slate-700">Total budgeted: {formatMoney(newLiTotal)}</div>
-                    )}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
+            {renderAssignmentPanel()}
             {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={() => { setStepError(""); setStep(1); }}>← Back</Button>
@@ -1633,7 +1815,8 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
           </div>
         )}
 
-        {step === 3 && (
+        {/* ── Normal Step 3 — Confirm */}
+        {!splitMode && step === 3 && (
           <div className="space-y-4">
             <div className="bg-slate-50 rounded-xl p-4 space-y-2">
               <DetailRow label="Contractor" value={vpr.vendorName} />
@@ -1644,10 +1827,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                 ? (<><DetailRow label="Action" value="Add line item to existing trade group" /><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line Item Name" value={newLi.name} />{newLi.description.trim() && <DetailRow label="Description" value={newLi.description} />}<DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
                 : (<><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line item" value={selectedChild ? (selectedChild.name || selectedChild.description || selectedChild.trade) : "—"} /></>)}
             </div>
-            {/* Color-coded price comparison result */}
-            {priceComparison && (
-              <PriceComparisonBadge comparison={priceComparison} amount={amountRequested} totalAuthorized={lineItemBudget?.totalAuthorized ?? 0} />
-            )}
+            {priceComparison && <PriceComparisonBadge comparison={priceComparison} amount={amountRequested} totalAuthorized={lineItemBudget?.totalAuthorized ?? 0} />}
             {priceComparison === "over" && lineItemBudget && (
               <p className="text-xs text-slate-500">Authorized budget: {formatMoney(lineItemBudget.totalAuthorized)} — Requesting: {formatMoney(amountRequested)}</p>
             )}
@@ -1656,6 +1836,141 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
               <Button variant="outline" onClick={() => { setStepError(""); setStep(2); }}>← Back</Button>
               <Button className="bg-green-600 hover:bg-green-700" onClick={handleConfirmApprove} disabled={approve.isPending}>
                 {approve.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Approving…</> : <><CheckCircle className="h-4 w-4 mr-2" />Confirm Approve</>}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* ── Split Phase: Items entry */}
+        {splitMode && splitPhase === "items" && (
+          <div className="space-y-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+              <p className="text-sm font-medium text-amber-800">Total to allocate: <strong>{formatMoney(amountRequested)}</strong></p>
+              <p className="text-xs text-amber-700 mt-1">Split this payment across 2+ budget line items. Amounts must add up exactly.</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-medium text-slate-600">
+                <span>Allocated: {formatMoney(splitAllocated)}</span>
+                <span className={Math.abs(splitRemaining) < 0.01 ? "text-green-700" : splitRemaining < 0 ? "text-red-600" : "text-slate-500"}>
+                  {Math.abs(splitRemaining) < 0.01 ? "✓ Fully allocated" : splitRemaining > 0 ? `Remaining: ${formatMoney(splitRemaining)}` : `Over by: ${formatMoney(-splitRemaining)}`}
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                <div className={`h-2 rounded-full transition-all ${splitAllocated > amountRequested + 0.005 ? "bg-red-500" : Math.abs(splitRemaining) < 0.01 ? "bg-green-500" : "bg-primary"}`} style={{ width: `${splitAllocPct}%` }} />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {splitItems.map((item, idx) => (
+                <div key={item.id} className="border border-slate-200 rounded-xl p-3 space-y-2 bg-white">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-500 w-5 shrink-0">{idx + 1}.</span>
+                    <Input
+                      value={item.description}
+                      onChange={(e) => { const u = [...splitItems]; u[idx] = { ...u[idx], description: e.target.value }; setSplitItems(u); }}
+                      placeholder="Description (e.g. Labor, Materials)"
+                      className="h-9 text-sm flex-1"
+                    />
+                    {splitItems.length > 2 && (
+                      <button onClick={() => setSplitItems(splitItems.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-500 transition-colors shrink-0">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 pl-7">
+                    <span className="text-sm text-slate-500">$</span>
+                    <Input
+                      type="number" min="0.01" step="0.01"
+                      value={item.amount}
+                      onChange={(e) => { const u = [...splitItems]; u[idx] = { ...u[idx], amount: e.target.value }; setSplitItems(u); }}
+                      placeholder="0.00"
+                      className="h-9 text-sm w-36"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <Button variant="outline" size="sm" onClick={() => setSplitItems([...splitItems, { id: Date.now().toString(), description: "", amount: "" }])} className="w-full gap-1.5 border-dashed">
+              <Plus className="h-4 w-4" />Add another item
+            </Button>
+
+            {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
+            <DialogFooter className="pt-2">
+              <Button variant="outline" onClick={() => { setSplitMode(false); setStep(1); setStepError(""); }}>← Cancel split</Button>
+              <Button onClick={handleSplitContinue}>Assign items →</Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* ── Split Phase: Assign per item */}
+        {splitMode && splitPhase === "assign" && (
+          <div className="space-y-4">
+            <div className="border border-slate-200 rounded-xl p-3 bg-slate-50">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Item {splitAssignIdx + 1} of {splitItems.length}</p>
+                  <p className="text-base font-semibold text-slate-900 mt-0.5">{splitItems[splitAssignIdx]?.description || "—"}</p>
+                </div>
+                <span className="text-xl font-bold text-slate-900">{formatMoney(splitItems[splitAssignIdx]?.amount || "0")}</span>
+              </div>
+              <div className="flex gap-1 mt-2">
+                {splitItems.map((_, i) => (
+                  <div key={i} className={`h-1 flex-1 rounded-full ${i < splitAssignIdx ? "bg-green-500" : i === splitAssignIdx ? "bg-primary" : "bg-slate-200"}`} />
+                ))}
+              </div>
+            </div>
+
+            {renderAssignmentPanel()}
+
+            {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
+            <DialogFooter className="pt-2">
+              <Button variant="outline" onClick={handleSplitPrevItem}>← Back</Button>
+              <Button onClick={handleSplitNextItem}>
+                {splitAssignIdx < splitItems.length - 1 ? "Next item →" : "Review all →"}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* ── Split Phase: Confirm */}
+        {splitMode && splitPhase === "confirm" && (
+          <div className="space-y-4">
+            <div className="bg-slate-50 rounded-xl p-4 space-y-1">
+              <DetailRow label="Contractor" value={vpr.vendorName} />
+              <DetailRow label="Total" value={formatMoney(vpr.amountRequested)} />
+              <DetailRow label="Split into" value={`${splitItems.length} budget entries`} />
+            </div>
+
+            <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <div className="bg-slate-100 px-3 py-2 grid grid-cols-[1fr_auto_1fr] gap-2 text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                <span>Item</span><span className="text-right">Amount</span><span>Line Item</span>
+              </div>
+              {splitItems.map((draft, i) => {
+                const a = splitAssignments[i];
+                const liLabel = a?.isCreatingNewTrade
+                  ? `New trade: ${a.newTradeName || "—"}`
+                  : a?.childId === "__new__"
+                  ? `New: ${a.newLi.name || "—"}`
+                  : a?.childId ? `ID #${a.childId}` : "—";
+                return (
+                  <div key={draft.id} className="px-3 py-2.5 grid grid-cols-[1fr_auto_1fr] gap-2 items-start border-t border-slate-100 text-sm">
+                    <span className="text-slate-800 font-medium">{draft.description || `Item ${i + 1}`}</span>
+                    <span className="font-semibold text-slate-900 text-right whitespace-nowrap">{formatMoney(draft.amount)}</span>
+                    <span className="text-slate-500 text-xs">{liLabel}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className="text-sm text-slate-600">This will create {splitItems.length} draw request entries and update the budget tracker for each line item.</p>
+
+            {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
+            <DialogFooter className="pt-2">
+              <Button variant="outline" onClick={handleBackFromSplitConfirm}>← Back</Button>
+              <Button className="bg-green-600 hover:bg-green-700" onClick={handleConfirmSplitApprove} disabled={splitApprove.isPending}>
+                {splitApprove.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Approving…</> : <><CheckCircle className="h-4 w-4 mr-2" />Confirm & Approve All</>}
               </Button>
             </DialogFooter>
           </div>
@@ -1721,6 +2036,11 @@ function VendorRequestCard({ vpr, onApprove, onReject, linked }: { vpr: VendorPa
               <span className="font-semibold text-slate-900">{vpr.vendorName}</span>
               {vpr.vendorCompany && <span className="text-sm text-slate-500">· {vpr.vendorCompany}</span>}
               <Badge className={`text-xs border ${vprStatusColors[vpr.status] ?? ""}`}>{vpr.status}</Badge>
+              {vpr.splitCount && vpr.splitCount > 1 && (
+                <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-purple-100 text-purple-800 border border-purple-200 flex items-center gap-1">
+                  <Scissors className="h-3 w-3" />Split ×{vpr.splitCount}
+                </span>
+              )}
               {linked === true && (
                 <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-green-100 text-green-800 border border-green-200">Linked</span>
               )}

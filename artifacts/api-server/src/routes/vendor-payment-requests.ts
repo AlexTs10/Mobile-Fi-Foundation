@@ -134,6 +134,7 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
       priceComparison: vendorPaymentRequestsTable.priceComparison,
       workStartDate: vendorPaymentRequestsTable.workStartDate,
       workEndDate: vendorPaymentRequestsTable.workEndDate,
+      splitCount: vendorPaymentRequestsTable.splitCount,
       createdAt: vendorPaymentRequestsTable.createdAt,
       approvedByUserId: vendorPaymentRequestsTable.approvedByUserId,
     })
@@ -163,6 +164,7 @@ router.get("/", authenticateToken, requireRole("pm", "ops", "owner"), async (req
     priceComparison: r.priceComparison ?? null,
     workStartDate: r.workStartDate ?? null,
     workEndDate: r.workEndDate ?? null,
+    splitCount: r.splitCount ?? null,
     createdAt: r.createdAt,
     approvedByUserId: r.approvedByUserId,
   }));
@@ -537,6 +539,188 @@ router.patch(
     });
 
     res.json({ success: true, priceComparison });
+  }
+);
+
+// POST /api/vendor-payment-requests/:id/split-approve
+router.post(
+  "/:id/split-approve",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const user = req.user!;
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+    const [vpr] = await db
+      .select()
+      .from(vendorPaymentRequestsTable)
+      .where(eq(vendorPaymentRequestsTable.id, id))
+      .limit(1);
+
+    if (!vpr) { res.status(404).json({ error: "Vendor payment request not found" }); return; }
+    if (vpr.status !== "pending") {
+      res.status(400).json({ error: "Only pending requests can be split-approved" });
+      return;
+    }
+
+    const { items } = req.body as {
+      items: Array<{
+        description: string;
+        amount: number;
+        job_id?: number;
+        line_item_id?: number;
+        new_line_item?: {
+          parent_line_item_id?: number;
+          new_parent_trade?: string;
+          trade: string;
+          name: string;
+          description: string;
+          quantity: number;
+          unit: string;
+          price_per_unit: number;
+        };
+      }>;
+    };
+
+    if (!Array.isArray(items) || items.length < 2) {
+      res.status(400).json({ error: "Split must have at least 2 items" });
+      return;
+    }
+
+    const totalRequested = parseFloat(vpr.amountRequested);
+    const allocatedTotal = items.reduce((sum, it) => sum + Number(it.amount), 0);
+    if (Math.abs(allocatedTotal - totalRequested) > 0.005) {
+      res.status(400).json({
+        error: `Split item amounts (${allocatedTotal.toFixed(2)}) must equal original amount (${totalRequested.toFixed(2)})`,
+      });
+      return;
+    }
+
+    // Create a single draw request for this split-approved payment
+    const [dr] = await db
+      .insert(drawRequestsTable)
+      .values({
+        jobId: vpr.jobId ?? (items[0].job_id ? parseInt(String(items[0].job_id)) : null) ?? 0,
+        submittedByUserId: vpr.submittedByUserId ?? user.id,
+        status: "paid",
+        workCompletedDescription: vpr.description,
+        totalAmount: vpr.amountRequested,
+        firstPaymentAchAttached: false,
+      })
+      .returning();
+
+    let firstLineItemId: number | null = null;
+
+    for (const item of items) {
+      const itemAmount = Number(item.amount);
+      const resolvedJobId: number = item.job_id
+        ? parseInt(String(item.job_id))
+        : vpr.jobId ?? 0;
+
+      let resolvedLineItemId: number;
+
+      if (item.line_item_id) {
+        const parsedLi = parseInt(String(item.line_item_id));
+        const totalAuthorized = await getLineItemAuthorized(parsedLi);
+
+        if (itemAmount > totalAuthorized + 0.005) {
+          const overAmount = itemAmount - totalAuthorized;
+          const [li] = await db.select({ trade: lineItemsTable.trade }).from(lineItemsTable).where(eq(lineItemsTable.id, parsedLi)).limit(1);
+          await db.insert(changeOrdersTable).values({
+            lineItemId: parsedLi,
+            jobId: resolvedJobId,
+            requestedByUserId: user.id,
+            amountRequested: overAmount.toFixed(2),
+            trade: li?.trade ?? "",
+            description: `Auto CO: split item from vendor payment #${vpr.id} exceeds authorized budget by $${overAmount.toFixed(2)}`,
+            status: "approved",
+            adminInitiated: true,
+            adminInitiatedBy: user.id,
+            adminReason: `Split payment approved by ${user.name}`,
+          });
+        }
+        resolvedLineItemId = parsedLi;
+      } else if (item.new_line_item) {
+        const nl = item.new_line_item;
+        const qty = parseFloat(String(nl.quantity));
+        const ppu = parseFloat(String(nl.price_per_unit));
+        const total = (qty * ppu).toFixed(2);
+
+        let resolvedParentId: number | null = nl.parent_line_item_id ? parseInt(String(nl.parent_line_item_id)) : null;
+        if (nl.new_parent_trade && String(nl.new_parent_trade).trim()) {
+          const [newParent] = await db.insert(lineItemsTable).values({
+            jobId: resolvedJobId,
+            parentLineItemId: null,
+            trade: String(nl.new_parent_trade).trim(),
+            description: String(nl.new_parent_trade).trim(),
+            quantity: "1",
+            unit: "ls",
+            pricePerUnit: "0.00",
+            totalBudgeted: "0.00",
+            wasMissingFromSow: true,
+            postSowAddition: true,
+            postSowReason: "New trade group created from split payment approval",
+            addedByUserId: user.id,
+          }).returning();
+          resolvedParentId = newParent.id;
+        }
+
+        const [newLi] = await db.insert(lineItemsTable).values({
+          jobId: resolvedJobId,
+          parentLineItemId: resolvedParentId,
+          trade: nl.trade.trim(),
+          name: nl.name.trim(),
+          description: nl.description ? String(nl.description).trim() : "",
+          quantity: qty.toString(),
+          unit: nl.unit.trim(),
+          pricePerUnit: ppu.toFixed(2),
+          totalBudgeted: total,
+          wasMissingFromSow: true,
+          postSowAddition: true,
+          postSowReason: "Created from split vendor payment approval",
+          addedByUserId: user.id,
+          assignedToUserId: vpr.submittedByUserId ?? undefined,
+        }).returning();
+
+        resolvedLineItemId = newLi.id;
+      } else {
+        res.status(400).json({ error: "Each split item requires line_item_id or new_line_item" });
+        return;
+      }
+
+      if (!firstLineItemId) firstLineItemId = resolvedLineItemId;
+
+      await db.insert(drawRequestLineItemsTable).values({
+        drawRequestId: dr.id,
+        lineItemId: resolvedLineItemId,
+        percentRequested: "100",
+        dollarAmount: itemAmount.toFixed(2),
+        approvalStatus: "approved",
+        approvedAmount: itemAmount.toFixed(2),
+        contractorStartDate: vpr.workStartDate ?? null,
+        contractorEndDate: vpr.workEndDate ?? null,
+      });
+    }
+
+    await db
+      .update(vendorPaymentRequestsTable)
+      .set({
+        status: "approved",
+        approvedByUserId: user.id,
+        splitCount: items.length,
+        lineItemId: firstLineItemId,
+      })
+      .where(eq(vendorPaymentRequestsTable.id, id));
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "payment_request_split_approved",
+      recordType: "vendor_payment_request",
+      recordId: id,
+    });
+
+    res.json({ success: true, splitCount: items.length });
   }
 );
 
