@@ -570,6 +570,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
       parentLineItemId: lineItemsTable.parentLineItemId,
       isGroup: lineItemsTable.isGroup,
       trade: lineItemsTable.trade,
+      name: lineItemsTable.name,
       description: lineItemsTable.description,
       laborDescription: lineItemsTable.laborDescription,
       constructionMaterialsDescription: lineItemsTable.constructionMaterialsDescription,
