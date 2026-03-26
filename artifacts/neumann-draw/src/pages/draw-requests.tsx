@@ -528,7 +528,7 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
   );
 }
 
-function DrawRequestCard({ dr, isManager, isOwner }: { dr: DrawRequest; isManager: boolean; isOwner: boolean }) {
+function DrawRequestCard({ dr, isManager, isOwner, showLinkedBadge }: { dr: DrawRequest; isManager: boolean; isOwner: boolean; showLinkedBadge?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [modal, setModal] = useState<ModalType>(null);
 
@@ -548,6 +548,9 @@ function DrawRequestCard({ dr, isManager, isOwner }: { dr: DrawRequest; isManage
                 >
                   {dr.status}
                 </Badge>
+                {showLinkedBadge && (
+                  <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-green-100 text-green-800 border border-green-200">Linked</span>
+                )}
                 <span className="text-xs text-slate-400">{formatDate(dr.createdAt)}</span>
               </div>
               <div className="flex items-start gap-1.5">
@@ -719,7 +722,7 @@ function DrawRequestCard({ dr, isManager, isOwner }: { dr: DrawRequest; isManage
 }
 
 // ─── Missing Item Card ────────────────────────────────────────────────────────
-function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequest; isManager: boolean; isOwner: boolean }) {
+function MissingItemCard({ req, isManager, isOwner, showLinkedBadge }: { req: MissingLineItemRequest; isManager: boolean; isOwner: boolean; showLinkedBadge?: boolean }) {
   const { toast } = useToast();
   const [expanded, setExpanded] = useState(false);
   const [approveOpen, setApproveOpen] = useState(false);
@@ -859,6 +862,9 @@ function MissingItemCard({ req, isManager, isOwner }: { req: MissingLineItemRequ
                 <Badge variant="outline" className={`${statusColors[req.status] ?? ""} font-medium border capitalize text-xs`}>
                   {req.status}
                 </Badge>
+                {showLinkedBadge && (
+                  <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-green-100 text-green-800 border border-green-200">Linked</span>
+                )}
                 <span className="text-xs text-slate-400">{formatDate(req.createdAt)}</span>
               </div>
               <div className="flex items-start gap-1.5">
@@ -1700,7 +1706,7 @@ function VendorRejectModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClos
 }
 
 // ─── Vendor Request Card ──────────────────────────────────────────────────────
-function VendorRequestCard({ vpr, onApprove, onReject }: { vpr: VendorPaymentRequest; onApprove: () => void; onReject: () => void }) {
+function VendorRequestCard({ vpr, onApprove, onReject, linked }: { vpr: VendorPaymentRequest; onApprove: () => void; onReject: () => void; linked?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const vprStatusColors: Record<string, string> = {
     pending: "bg-yellow-100 text-yellow-800 border-yellow-200",
@@ -1716,6 +1722,12 @@ function VendorRequestCard({ vpr, onApprove, onReject }: { vpr: VendorPaymentReq
               <span className="font-semibold text-slate-900">{vpr.vendorName}</span>
               {vpr.vendorCompany && <span className="text-sm text-slate-500">· {vpr.vendorCompany}</span>}
               <Badge className={`text-xs border ${vprStatusColors[vpr.status] ?? ""}`}>{vpr.status}</Badge>
+              {linked === true && (
+                <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-green-100 text-green-800 border border-green-200">Linked</span>
+              )}
+              {linked === false && (
+                <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-orange-100 text-orange-800 border border-orange-200">Unlinked</span>
+              )}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
               <span className="flex items-center gap-1"><Building2 className="h-3.5 w-3.5" />{vpr.jobAddress}</span>
@@ -2041,18 +2053,19 @@ const TABS: { label: string; value: FilterTab }[] = [
   { label: "Paid", value: "paid" },
 ];
 
-type PageSection = "contractor" | "vendor";
-
 export default function DrawRequestsPage() {
   const { user } = useAuth();
   const { data: requests, isLoading: drawsLoading } = useDrawRequests();
   const { data: missingItems, isLoading: missingLoading } = useMissingLineItemRequests();
   const { data: contractorRequests, isLoading: contractorRequestsLoading } = useContractorRequests();
+  const { data: vendorRequests, isLoading: vendorLoading } = useVendorPaymentRequests("all");
   const [filter, setFilter] = useState<FilterTab>("pending");
-  const [section, setSection] = useState<PageSection>("contractor");
   const [contractorTab, setContractorTab] = useState<"payment" | "change-order">("payment");
   const [paymentFilter, setPaymentFilter] = useState<FilterTab>("pending");
   const [changeOrderFilter, setChangeOrderFilter] = useState<FilterTab>("pending");
+  const [guestLinkOpen, setGuestLinkOpen] = useState(false);
+  const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
+  const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
 
   const isContractor = user?.role === "contractor";
   const isManager = !isContractor;
@@ -2060,11 +2073,13 @@ export default function DrawRequestsPage() {
 
   type UnifiedItem =
     | { kind: "draw"; item: DrawRequest; date: string }
-    | { kind: "missing"; item: MissingLineItemRequest; date: string };
+    | { kind: "missing"; item: MissingLineItemRequest; date: string }
+    | { kind: "vendor"; item: VendorPaymentRequest; date: string };
 
   const allItems: UnifiedItem[] = [
     ...(requests ?? []).map((r): UnifiedItem => ({ kind: "draw", item: r, date: r.createdAt })),
     ...(missingItems ?? []).map((r): UnifiedItem => ({ kind: "missing", item: r, date: r.createdAt })),
+    ...(vendorRequests ?? []).map((r): UnifiedItem => ({ kind: "vendor", item: r, date: r.createdAt })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   const filtered = allItems.filter(({ kind, item }) => {
@@ -2085,61 +2100,44 @@ export default function DrawRequestsPage() {
 
   const pendingCount =
     (requests?.filter((r) => r.status === "pending").length ?? 0) +
-    (missingItems?.filter((r) => r.status === "pending").length ?? 0);
+    (missingItems?.filter((r) => r.status === "pending").length ?? 0) +
+    (vendorRequests?.filter((r) => r.status === "pending").length ?? 0);
 
   const pendingPayments = requests?.filter((r) => r.status === "pending").length ?? 0;
   const pendingChangeOrders = contractorRequests?.filter((r) => r.status === "pending").length ?? 0;
 
-  const isLoading = drawsLoading || missingLoading;
+  const isLoading = drawsLoading || missingLoading || vendorLoading;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar />
 
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        <div className="mb-6">
-          <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
-            {isContractor ? "My Requests" : "Payment Requests"}
-          </h1>
-          <p className="mt-2 text-slate-600">
-            {isContractor
-              ? "All your submitted payment requests and their current status."
-              : "Manage and approve all incoming guest requests."}
-          </p>
+        <div className="mb-6 flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
+              {isContractor ? "My Requests" : "Payment Requests"}
+            </h1>
+            <p className="mt-2 text-slate-600">
+              {isContractor
+                ? "All your submitted payment requests and their current status."
+                : "Manage and approve all incoming payment requests."}
+            </p>
+          </div>
+          {isManager && (
+            <Button
+              variant="outline"
+              className="flex items-center gap-2 flex-shrink-0"
+              onClick={() => setGuestLinkOpen(true)}
+            >
+              <Link2 className="h-4 w-4" />
+              <span className="hidden sm:inline">Get Guest Request Link</span>
+              <span className="sm:hidden">Guest Link</span>
+            </Button>
+          )}
         </div>
 
-        {/* Top-level section tabs (manager only) */}
-        {isManager && (
-          <div className="flex gap-1 mb-6 border-b border-slate-200">
-            {(["contractor", "vendor"] as PageSection[]).map((s) => (
-              <button
-                key={s}
-                onClick={() => setSection(s)}
-                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-                  section === s
-                    ? "border-primary text-primary"
-                    : "border-transparent text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                {s === "contractor" ? (
-                  <span className="flex items-center gap-2">
-                    Contractor Requests
-                    {pendingCount > 0 && section !== "contractor" && (
-                      <span className="bg-yellow-500 text-white text-xs px-1.5 py-0.5 rounded-full leading-none">{pendingCount}</span>
-                    )}
-                  </span>
-                ) : (
-                  "Guest Requests"
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* ── Vendor section ── */}
-        {isManager && section === "vendor" ? (
-          <VendorPaymentsSection />
-        ) : isContractor ? (
+        {isContractor ? (
           /* ── Contractor two-tab view ── */
           <>
             {/* Sub-tabs */}
@@ -2262,7 +2260,7 @@ export default function DrawRequestsPage() {
             )}
           </>
         ) : (
-          /* ── Manager contractor section ── */
+          /* ── Manager unified list ── */
           <>
             {/* Status filter pills */}
             <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl overflow-x-auto">
@@ -2313,9 +2311,16 @@ export default function DrawRequestsPage() {
                     transition={{ duration: 0.25, delay: i * 0.05 }}
                   >
                     {kind === "draw" ? (
-                      <DrawRequestCard dr={item as DrawRequest} isManager={isManager} isOwner={isOwner} />
+                      <DrawRequestCard dr={item as DrawRequest} isManager={isManager} isOwner={isOwner} showLinkedBadge />
+                    ) : kind === "missing" ? (
+                      <MissingItemCard req={item as MissingLineItemRequest} isManager={isManager} isOwner={isOwner} showLinkedBadge />
                     ) : (
-                      <MissingItemCard req={item as MissingLineItemRequest} isManager={isManager} isOwner={isOwner} />
+                      <VendorRequestCard
+                        vpr={item as VendorPaymentRequest}
+                        linked={(item as VendorPaymentRequest).jobId !== null}
+                        onApprove={() => setApprovingVpr(item as VendorPaymentRequest)}
+                        onReject={() => setRejectingVpr(item as VendorPaymentRequest)}
+                      />
                     )}
                   </motion.div>
                 ))}
@@ -2324,6 +2329,11 @@ export default function DrawRequestsPage() {
           </>
         )}
       </main>
+
+      {/* Guest link modal and vendor approval modals */}
+      <GuestLinkModal open={guestLinkOpen} onClose={() => setGuestLinkOpen(false)} />
+      {approvingVpr && <VendorApproveModal vpr={approvingVpr} onClose={() => setApprovingVpr(null)} />}
+      {rejectingVpr && <VendorRejectModal vpr={rejectingVpr} onClose={() => setRejectingVpr(null)} />}
     </div>
   );
 }
