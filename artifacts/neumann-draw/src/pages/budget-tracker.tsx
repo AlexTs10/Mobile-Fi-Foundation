@@ -88,9 +88,11 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
               <div className="text-lg font-bold text-blue-400 font-display">{fmt(totals.totalDrawn)}</div>
             </div>
             <div>
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Remaining</div>
+              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">
+                {totals.remaining < 0 ? "Over Budget" : "Remaining"}
+              </div>
               <div className={`text-lg font-bold font-display ${totals.remaining < 0 ? "text-red-400" : "text-white"}`}>
-                {fmt(totals.remaining)}
+                {totals.remaining < 0 ? `Over by ${fmt(Math.abs(totals.remaining))}` : fmt(totals.remaining)}
               </div>
             </div>
             <div>
@@ -154,9 +156,11 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
                 <div className="text-lg font-bold text-blue-400 font-display">{fmt(totals.trueTotalCost)}</div>
               </div>
               <div>
-                <div className="text-xs text-slate-400 mb-1">Remaining</div>
+                <div className="text-xs text-slate-400 mb-1">
+                  {totals.trueRemaining < 0 ? "Over Budget" : "Remaining"}
+                </div>
                 <div className={`text-lg font-bold font-display ${totals.trueRemaining < 0 ? "text-red-400" : "text-white"}`}>
-                  {fmt(totals.trueRemaining)}
+                  {totals.trueRemaining < 0 ? `Over by ${fmt(Math.abs(totals.trueRemaining))}` : fmt(totals.trueRemaining)}
                 </div>
               </div>
             </div>
@@ -169,71 +173,119 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
 
 // Leaf line item row (standalone or inside a parent)
 function LeafRow({ li, isLast, isChild = false }: { li: BudgetLineItem; isLast: boolean; isChild?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const isMissing = li.wasMissingFromSow;
   const isPostSow = li.postSowAddition;
   const laborAuthorized = li.laborTotal + li.approvedChangeOrderTotal;
   const laborRemaining = laborAuthorized - li.totalDrawn;
   const laborPct = laborAuthorized > 0 ? (li.totalDrawn / laborAuthorized) * 100 : 0;
-  const isHighDraw = laborPct >= 80 && laborPct < 100;
   const isOverBudget = laborRemaining < 0;
+  const overAmount = Math.abs(laborRemaining);
+  const displayName = li.description || li.trade;
   const contractorLabel = li.contractorName
     ? li.contractorName + (li.contractorCompany ? ` · ${li.contractorCompany}` : "")
-    : li.placeholderName ?? "—";
+    : li.placeholderName ?? null;
 
   return (
-    <div className={`border-b border-slate-100 ${isChild ? "pl-4 border-l-2 border-l-primary/20 ml-4" : ""} ${isHighDraw ? "border-l-4 border-l-amber-300" : isOverBudget ? "border-l-4 border-l-red-400" : ""}`}>
-      <div className="px-4 py-2">
-        {/* First row: trade name and badges + drawn amount */}
-        <div className="grid grid-cols-[1fr_auto] gap-3 mb-0.5">
-          <div className="flex items-center gap-2 flex-wrap min-w-0">
-            {isChild && <span className="w-2 h-2 rounded-full bg-primary/30 flex-shrink-0" />}
-            <span className="font-medium text-slate-800 text-sm">{li.trade}</span>
-            {isOverBudget && (
-              <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">Over budget</span>
-            )}
-            {isMissing && (
-              <span className="text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-semibold">
-                Missing from SOW
-              </span>
-            )}
-            {isPostSow && !isMissing && (
-              <span className="text-xs bg-orange-100 text-orange-800 border border-orange-200 px-1.5 py-0.5 rounded-full font-semibold">
-                Post-SOW Addition
-              </span>
+    <div className={`border-b border-slate-100 ${isChild ? "ml-4 border-l-2 border-l-primary/20" : ""}`}>
+      {/* Collapsed row — clickable */}
+      <div
+        className="px-4 py-2.5 cursor-pointer hover:bg-slate-50/80 transition-colors"
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <div className="grid grid-cols-[1fr_auto] gap-3 items-start">
+          <div className="min-w-0">
+            {/* Name + badges */}
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
+              {isChild && <span className="w-2 h-2 rounded-full bg-primary/30 flex-shrink-0" />}
+              <span className="font-medium text-slate-800 text-sm">{displayName}</span>
+              {isOverBudget && (
+                <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0">Over budget</span>
+              )}
+              {isMissing && (
+                <span className="text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0">
+                  Missing from SOW
+                </span>
+              )}
+              {isPostSow && !isMissing && (
+                <span className="text-xs bg-orange-100 text-orange-800 border border-orange-200 px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0">
+                  Post-SOW Addition
+                </span>
+              )}
+            </div>
+            {/* Contractor name below */}
+            {contractorLabel ? (
+              <div className="text-xs text-slate-400 mt-0.5">{contractorLabel}</div>
+            ) : (
+              <div className="text-xs text-red-500 font-medium mt-0.5">TBD</div>
             )}
           </div>
-          <div className="text-right flex-shrink-0">
-            <div className="text-xs font-semibold text-slate-800">
-              {fmt(li.totalDrawn)} of {fmt(laborAuthorized)} <span className="text-slate-500">· {fmtPct(laborPct)}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Second row: contractor + detailed stats inline */}
-        <div className="text-xs text-slate-500">
-          <div className="mb-1.5">{contractorLabel}</div>
-          <div className="hidden sm:block text-slate-400 space-y-1">
-            <ProgressBar pct={laborPct} />
-            <div className="text-xs flex flex-wrap gap-x-2">
-              <span>{fmt(li.laborTotal)} labor</span>
-              {li.approvedChangeOrderTotal > 0 && <span className="text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
-              <span>· {fmt(laborAuthorized)} authorized</span>
-              <span className={laborRemaining < 0 ? "text-red-600" : ""}>· {fmt(laborRemaining)} remaining</span>
-            </div>
+          {/* Right: remaining or over by */}
+          <div className="text-right flex-shrink-0 flex flex-col items-end justify-center gap-0.5">
+            {isOverBudget ? (
+              <div className="text-xs font-semibold text-red-600">Over by {fmt(overAmount)}</div>
+            ) : (
+              <div className="text-xs font-semibold text-slate-800">{fmt(laborRemaining)}</div>
+            )}
+            <div className="text-[10px] text-slate-400">remaining</div>
+            {expanded ? (
+              <ChevronUp className="w-3 h-3 text-slate-400 mt-0.5" />
+            ) : (
+              <ChevronRight className="w-3 h-3 text-slate-400 mt-0.5" />
+            )}
           </div>
         </div>
       </div>
+
+      {/* Expanded detail */}
+      {expanded && (
+        <div className="px-4 pb-3 pt-1 bg-slate-50/60 border-t border-slate-100">
+          <div className="text-xs space-y-1.5">
+            <div className="flex justify-between">
+              <span className="text-slate-400">Labor budgeted</span>
+              <span className="font-semibold text-slate-700">{fmt(li.laborTotal)}</span>
+            </div>
+            {li.approvedChangeOrderTotal > 0 && (
+              <div className="flex justify-between">
+                <span className="text-slate-400">Change orders</span>
+                <span className="font-semibold text-emerald-600">+{fmt(li.approvedChangeOrderTotal)}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span className="text-slate-400">Authorized total</span>
+              <span className="font-semibold text-slate-700">{fmt(laborAuthorized)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Drawn</span>
+              <span className="font-semibold text-blue-700">{fmt(li.totalDrawn)}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 pt-1.5">
+              <span className={isOverBudget ? "text-red-600 font-semibold" : "text-slate-500"}>
+                {isOverBudget ? "Over by" : "Remaining"}
+              </span>
+              <span className={`font-semibold ${isOverBudget ? "text-red-600" : "text-slate-700"}`}>
+                {isOverBudget ? fmt(overAmount) : fmt(laborRemaining)}
+              </span>
+            </div>
+            <div className="mt-2">
+              <ProgressBar pct={laborPct} />
+              <div className="text-right text-[10px] text-slate-400 mt-0.5">{fmtPct(laborPct)} drawn</div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-// Parent category row with collapsible children
+// Parent category row with collapsible children + detail
 function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
   const [open, setOpen] = useState(false);
   const laborAuthorized = li.laborTotal + li.approvedChangeOrderTotal;
   const laborRemaining = laborAuthorized - li.totalDrawn;
   const laborPct = laborAuthorized > 0 ? (li.totalDrawn / laborAuthorized) * 100 : 0;
   const isOverBudget = laborRemaining < 0;
+  const overAmount = Math.abs(laborRemaining);
 
   return (
     <>
@@ -242,24 +294,29 @@ function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
         className={`border-b border-slate-100 cursor-pointer hover:bg-slate-50/80 transition-colors ${isOverBudget ? "border-l-4 border-l-red-400" : ""}`}
         onClick={() => setOpen((v) => !v)}
       >
-        <div className="px-4 py-2">
-          {/* First row: trade name and badges + drawn amount */}
-          <div className="grid grid-cols-[1fr_auto] gap-3 mb-0.5">
+        <div className="px-4 py-2.5">
+          {/* Trade name | sub count | over badge + drawn summary */}
+          <div className="grid grid-cols-[1fr_auto] gap-3 mb-1.5 items-center">
             <div className="flex items-center gap-2 flex-wrap min-w-0">
               <GitBranch className="w-3.5 h-3.5 text-primary/50 flex-shrink-0" />
               <span className="font-bold text-slate-900 text-sm">{li.trade}</span>
               <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">
-                {li.children.length} sub
+                {li.children.length} sub items
               </span>
               {isOverBudget && (
                 <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">Over budget</span>
               )}
             </div>
-            <div className="flex items-center gap-3 flex-shrink-0">
+            <div className="flex items-center gap-2 flex-shrink-0">
               <div className="text-right text-xs">
-                <div className="font-semibold text-slate-800">
-                  {fmt(li.totalDrawn)} of {fmt(laborAuthorized)} <span className="text-slate-500">· {fmtPct(laborPct)}</span>
-                </div>
+                {isOverBudget ? (
+                  <div className="font-semibold text-red-600">Over by {fmt(overAmount)}</div>
+                ) : (
+                  <div className="font-semibold text-slate-800">
+                    {fmt(li.totalDrawn)} of {fmt(laborAuthorized)}
+                    <span className="text-slate-500"> · {fmtPct(laborPct)}</span>
+                  </div>
+                )}
               </div>
               {open ? (
                 <ChevronDown className="w-4 h-4 text-slate-400" />
@@ -269,28 +326,56 @@ function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
             </div>
           </div>
 
-          {/* Progress bar + stats inline */}
-          <div className="text-xs text-slate-400 space-y-1">
-            <ProgressBar pct={laborPct} />
-            <div className="hidden sm:block text-slate-400 flex flex-wrap gap-x-2">
-              <span>{fmt(li.laborTotal)} labor</span>
-              {li.approvedChangeOrderTotal > 0 && <span className="text-emerald-600">· +{fmt(li.approvedChangeOrderTotal)} COs</span>}
-              <span>· {fmt(laborAuthorized)} authorized</span>
-              <span className={laborRemaining < 0 ? "text-red-600" : ""}>· {fmt(laborRemaining)} remaining</span>
-            </div>
-          </div>
+          {/* Progress bar only */}
+          <ProgressBar pct={laborPct} />
         </div>
       </div>
 
-      {/* Children */}
-      {open && li.children.map((child, i) => (
-        <LeafRow
-          key={child.id}
-          li={child}
-          isLast={i === li.children.length - 1 && isLast}
-          isChild
-        />
-      ))}
+      {/* Children + aggregate detail */}
+      {open && (
+        <>
+          {li.children.map((child, i) => (
+            <LeafRow
+              key={child.id}
+              li={child}
+              isLast={i === li.children.length - 1 && isLast}
+              isChild
+            />
+          ))}
+          {/* Group aggregate detail */}
+          <div className="px-5 py-3 bg-slate-50/80 border-t border-slate-200 text-xs">
+            <div className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold mb-2">Group Total</div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Labor budgeted</span>
+                <span className="font-semibold text-slate-700">{fmt(li.laborTotal)}</span>
+              </div>
+              {li.approvedChangeOrderTotal > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Change orders</span>
+                  <span className="font-semibold text-emerald-600">+{fmt(li.approvedChangeOrderTotal)}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-slate-400">Authorized total</span>
+                <span className="font-semibold text-slate-700">{fmt(laborAuthorized)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Drawn</span>
+                <span className="font-semibold text-blue-700">{fmt(li.totalDrawn)}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200 pt-1.5">
+                <span className={isOverBudget ? "text-red-600 font-semibold" : "text-slate-500"}>
+                  {isOverBudget ? "Over by" : "Remaining"}
+                </span>
+                <span className={`font-semibold ${isOverBudget ? "text-red-600" : "text-slate-700"}`}>
+                  {isOverBudget ? fmt(overAmount) : fmt(laborRemaining)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -418,17 +503,16 @@ function JobCard({ job }: { job: BudgetJob }) {
             {hasMaterials ? (
               <>
                 <span className={`text-lg font-display font-bold ${jobTotals.trueRemaining < 0 ? "text-red-600" : "text-slate-900"}`}>
-                  {fmt(jobTotals.trueRemaining)}
+                  {jobTotals.trueRemaining < 0 ? `Over by ${fmt(Math.abs(jobTotals.trueRemaining))}` : fmt(jobTotals.trueRemaining)}
                 </span>
-                <span className="text-xs text-slate-400">true remaining</span>
-                <span className="text-xs text-slate-300 line-through">{fmt(jobTotals.remaining)} labor</span>
+                <span className="text-xs text-slate-400">{jobTotals.trueRemaining < 0 ? "true total" : "true remaining"}</span>
               </>
             ) : (
               <>
                 <span className={`text-lg font-display font-bold ${jobTotals.remaining < 0 ? "text-red-600" : "text-slate-900"}`}>
-                  {fmt(jobTotals.remaining)}
+                  {jobTotals.remaining < 0 ? `Over by ${fmt(Math.abs(jobTotals.remaining))}` : fmt(jobTotals.remaining)}
                 </span>
-                <span className="text-xs text-slate-400">remaining</span>
+                <span className="text-xs text-slate-400">{jobTotals.remaining < 0 ? "over budget" : "remaining"}</span>
               </>
             )}
             <span className="text-xs text-slate-400 mt-1">
@@ -530,7 +614,7 @@ function JobCard({ job }: { job: BudgetJob }) {
                   <div className="flex gap-3 flex-wrap">
                     <span><span className="text-slate-400">Budget</span> <span className="font-semibold text-slate-800">{fmt(laborBudget)}</span></span>
                     <span><span className="text-slate-400">Drawn</span> <span className="font-semibold text-blue-700">{fmt(laborDrawn)}</span></span>
-                    <span className={laborRemaining < 0 ? "text-red-600" : ""}><span className="text-slate-400">Rem.</span> <span className="font-semibold">{fmt(laborRemaining)}</span></span>
+                    <span className={laborRemaining < 0 ? "text-red-600" : ""}><span className="text-slate-400">{laborRemaining < 0 ? "Over by" : "Rem."}</span> <span className="font-semibold">{laborRemaining < 0 ? fmt(Math.abs(laborRemaining)) : fmt(laborRemaining)}</span></span>
                   </div>
                 </div>
                 {/* Materials */}
@@ -553,7 +637,7 @@ function JobCard({ job }: { job: BudgetJob }) {
                   <div className="flex gap-3 flex-wrap">
                     <span><span className="text-slate-400">Budget</span> <span className="font-semibold text-slate-800">{fmt(trueBudget)}</span></span>
                     <span><span className="text-slate-400">Cost</span> <span className="font-semibold text-blue-700">{fmt(trueCost)}</span></span>
-                    <span className={trueRemaining < 0 ? "text-red-600" : ""}><span className="text-slate-400">Rem.</span> <span className="font-semibold">{fmt(trueRemaining)}</span></span>
+                    <span className={trueRemaining < 0 ? "text-red-600" : ""}><span className="text-slate-400">{trueRemaining < 0 ? "Over by" : "Rem."}</span> <span className="font-semibold">{trueRemaining < 0 ? fmt(Math.abs(trueRemaining)) : fmt(trueRemaining)}</span></span>
                   </div>
                 </div>
               </div>
