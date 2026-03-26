@@ -42,12 +42,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  useMaterialsSpending,
-  useAddMaterialsSpending,
-  useDeleteMaterialsSpending,
-} from "@/hooks/use-materials-spending";
-
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const getAuthHeaders = () => {
   const token = localStorage.getItem("neumann_token");
@@ -192,13 +186,7 @@ export default function JobDetail() {
   const [bulkPending, setBulkPending] = useState(false);
 
   // ── materials spending ───────────────────────────────────────────────
-  const { data: materialsSpending } = useMaterialsSpending(jobId);
-  const addMaterialsSpending = useAddMaterialsSpending(jobId);
-  const deleteMaterialsSpending = useDeleteMaterialsSpending(jobId);
   const [matSpendOpen, setMatSpendOpen] = useState(false);
-  const [matSpendAmount, setMatSpendAmount] = useState("");
-  const [matSpendNote, setMatSpendNote] = useState("");
-  const [matSpendSaving, setMatSpendSaving] = useState(false);
 
   // ── mobile SOW state ─────────────────────────────────────────────────
   const [mobileSheet, setMobileSheet] = useState<MobileSheetState>(null);
@@ -2280,26 +2268,10 @@ export default function JobDetail() {
           const allLeafItems = lineItems.flatMap(i => i.children?.length > 0 ? i.children : [i]);
           const totalMatBudget = allLeafItems.reduce((s, i) =>
             s + parseFloat(i.materialsTotal ?? "0") + parseFloat(i.designMaterialsTotal ?? "0"), 0);
-          const totalMatSpent = (materialsSpending || []).reduce((s, e) => s + parseFloat(e.amount), 0);
+          const totalMatSpent = (parseFloat(job?.constructionMaterialsActuals ?? "0") || 0) + (parseFloat(job?.designMaterialsActuals ?? "0") || 0);
           const matRemaining = totalMatBudget - totalMatSpent;
           const matPct = totalMatBudget > 0 ? Math.min((totalMatSpent / totalMatBudget) * 100, 100) : 0;
           const isMatOver = totalMatSpent > totalMatBudget && totalMatBudget > 0;
-
-          const handleAddSpend = async () => {
-            const amt = parseFloat(matSpendAmount);
-            if (isNaN(amt) || amt <= 0) return;
-            setMatSpendSaving(true);
-            try {
-              await addMaterialsSpending.mutateAsync({ amount: matSpendAmount, note: matSpendNote || undefined });
-              setMatSpendAmount("");
-              setMatSpendNote("");
-              toast({ title: "Materials spending recorded" });
-            } catch (e: unknown) {
-              toast({ title: "Failed to record spending", description: e instanceof Error ? e.message : "", variant: "destructive" });
-            } finally {
-              setMatSpendSaving(false);
-            }
-          };
 
           return (
             <div className="mt-8">
@@ -2357,81 +2329,62 @@ export default function JobDetail() {
                       )}
                     </div>
 
-                    {/* Spending list */}
-                    {(materialsSpending || []).length > 0 && (
-                      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-4">
-                        <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 text-xs text-slate-500 font-medium uppercase tracking-wider">
-                          Spending Entries
-                        </div>
-                        <div className="divide-y divide-slate-100">
-                          {(materialsSpending || []).map(entry => (
-                            <div key={entry.id} className="flex items-center gap-4 px-5 py-3 group">
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-slate-900">{formatMoney(entry.amount)}</span>
-                                  {entry.note && <span className="text-sm text-slate-500 truncate">{entry.note}</span>}
-                                </div>
-                                <div className="text-xs text-slate-400 mt-0.5">
-                                  {entry.enteredByName && <span className="mr-2">{entry.enteredByName}</span>}
-                                  {new Date(entry.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                                </div>
-                              </div>
-                              {canEdit && (
-                                <button
-                                  onClick={async () => {
-                                    try {
-                                      await deleteMaterialsSpending.mutateAsync(entry.id);
-                                      toast({ title: "Spending entry removed" });
-                                    } catch {
-                                      toast({ title: "Failed to delete", variant: "destructive" });
-                                    }
-                                  }}
-                                  className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition-all p-1 rounded"
-                                  title="Delete entry"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Add spending form */}
+                    {/* Current spending inputs */}
                     {canEdit && (
-                      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                        <div className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-                          <DollarSign className="w-4 h-4 text-violet-600" />
-                          Record Spending
-                        </div>
-                        <div className="flex flex-col sm:flex-row gap-3">
-                          <div className="relative flex-shrink-0">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
-                            <Input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              placeholder="0.00"
-                              value={matSpendAmount}
-                              onChange={e => setMatSpendAmount(e.target.value)}
-                              className="pl-7 w-36"
-                            />
+                      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="text-sm font-semibold text-slate-700 mb-2 block">
+                              Construction Materials Spend
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder="0.00"
+                                value={job?.constructionMaterialsActuals ?? ""}
+                                onChange={async (e) => {
+                                  try {
+                                    await updateJobDetails.mutateAsync({
+                                      jobId,
+                                      data: { constructionMaterialsActuals: e.target.value || "0" },
+                                    });
+                                  } catch (err) {
+                                    toast({ title: "Failed to update", variant: "destructive" });
+                                  }
+                                }}
+                                className="pl-7"
+                              />
+                            </div>
                           </div>
-                          <Input
-                            placeholder="Note (optional)"
-                            value={matSpendNote}
-                            onChange={e => setMatSpendNote(e.target.value)}
-                            className="flex-1"
-                          />
-                          <Button
-                            onClick={handleAddSpend}
-                            disabled={!matSpendAmount || parseFloat(matSpendAmount) <= 0 || matSpendSaving}
-                            className="flex-shrink-0"
-                          >
-                            {matSpendSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
-                            Add
-                          </Button>
+                          <div>
+                            <label className="text-sm font-semibold text-slate-700 mb-2 block">
+                              Design Materials Spend
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder="0.00"
+                                value={job?.designMaterialsActuals ?? ""}
+                                onChange={async (e) => {
+                                  try {
+                                    await updateJobDetails.mutateAsync({
+                                      jobId,
+                                      data: { designMaterialsActuals: e.target.value || "0" },
+                                    });
+                                  } catch (err) {
+                                    toast({ title: "Failed to update", variant: "destructive" });
+                                  }
+                                }}
+                                className="pl-7"
+                              />
+                            </div>
+                          </div>
                         </div>
                       </div>
                     )}
