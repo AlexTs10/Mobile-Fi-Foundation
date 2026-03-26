@@ -654,27 +654,57 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "all", label: "All time" },
 ];
 
+const JOB_STATUSES = [
+  { value: "all", label: "All Statuses" },
+  { value: "active", label: "Active" },
+  { value: "complete", label: "Complete" },
+  { value: "under_contract", label: "Under Contract" },
+  { value: "under_renovation", label: "Under Renovation" },
+  { value: "listed", label: "Listed" },
+  { value: "closed", label: "Closed" },
+  { value: "archived", label: "Archived" },
+];
+
 function PortfolioTab() {
   const [period, setPeriod] = useState<Period>("all");
-  const { data, isLoading } = usePortfolioTrends(period);
+  const [jobStatus, setJobStatus] = useState("all");
+  const { data, isLoading } = usePortfolioTrends(period, jobStatus === "all" ? undefined : jobStatus);
 
   return (
     <div>
-      {/* Period selector */}
-      <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl w-fit overflow-x-auto">
-        {PERIODS.map((p) => (
-          <button
-            key={p.value}
-            onClick={() => setPeriod(p.value)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
-              period === p.value
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-500 hover:text-slate-700"
-            }`}
+      {/* Period and Status selectors */}
+      <div className="mb-6 space-y-4">
+        <div>
+          <p className="text-xs text-slate-400 uppercase tracking-wider mb-2">Time Period</p>
+          <div className="flex gap-1 p-1 bg-slate-100 rounded-xl w-fit overflow-x-auto">
+            {PERIODS.map((p) => (
+              <button
+                key={p.value}
+                onClick={() => setPeriod(p.value)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+                  period === p.value
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs text-slate-400 uppercase tracking-wider mb-2">Job Status</p>
+          <select
+            value={jobStatus}
+            onChange={(e) => setJobStatus(e.target.value)}
+            className="px-4 py-2 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 bg-white shadow-sm outline-none focus:ring-2 focus:ring-primary/20"
           >
-            {p.label}
-          </button>
-        ))}
+            {JOB_STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>{s.label}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {isLoading ? (

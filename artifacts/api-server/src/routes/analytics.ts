@@ -377,21 +377,31 @@ router.get(
   }
 );
 
-// ─── GET /api/analytics/portfolio-trends?period=3m|6m|12m|all ─────────────
+// ─── GET /api/analytics/portfolio-trends?period=3m|6m|12m|all&status=... ─────────────
 router.get(
   "/portfolio-trends",
   authenticateToken,
   requireRole("pm", "ops", "owner"),
   async (req, res) => {
     const period = (req.query.period as string) ?? "all";
+    const status = (req.query.status as string) ?? undefined;
     const since = periodStart(period);
 
-    // All jobs (optionally filtered by date)
-    const jobs = since
+    // Build conditions array
+    const conditions: any[] = [];
+    if (since) {
+      conditions.push(gte(jobsTable.createdAt, since));
+    }
+    if (status && status !== "all") {
+      conditions.push(eq(jobsTable.status, status));
+    }
+
+    // All jobs (optionally filtered by date and status)
+    const jobs = conditions.length > 0
       ? await db
           .select({ id: jobsTable.id, address: jobsTable.address, createdAt: jobsTable.createdAt })
           .from(jobsTable)
-          .where(gte(jobsTable.createdAt, since))
+          .where(and(...conditions))
       : await db
           .select({ id: jobsTable.id, address: jobsTable.address, createdAt: jobsTable.createdAt })
           .from(jobsTable);

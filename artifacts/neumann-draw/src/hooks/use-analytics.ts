@@ -201,11 +201,14 @@ export function useSingleScorecard(contractorId: number | null) {
   });
 }
 
-export function usePortfolioTrends(period: string) {
+export function usePortfolioTrends(period: string, status?: string) {
   return useQuery<PortfolioTrends>({
-    queryKey: ["analytics", "portfolio-trends", period],
-    queryFn: () =>
-      apiFetch(`${BASE}/api/analytics/portfolio-trends?period=${period}`),
+    queryKey: ["analytics", "portfolio-trends", period, status],
+    queryFn: () => {
+      const params = new URLSearchParams({ period });
+      if (status) params.append("status", status);
+      return apiFetch(`${BASE}/api/analytics/portfolio-trends?${params.toString()}`);
+    },
   });
 }
 
