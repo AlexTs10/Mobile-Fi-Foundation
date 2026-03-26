@@ -797,9 +797,12 @@ export default function JobDetail() {
               <div className="flex-1 min-w-0" onClick={e => e.stopPropagation()}>
                 {isChild && !bulkMode && <span className="inline-block w-3 h-3 mr-2 border-l-2 border-b-2 border-slate-300 rounded-bl" />}
                 <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                  <InlineCell value={item.name || item.description || item.trade} placeholder="Trade name"
-                    onSave={v => saveField(item.id, "trade", v)}
-                    className="font-semibold text-slate-900" />
+                  {item.name
+                    ? <span className="font-semibold text-slate-900">{item.name}</span>
+                    : <InlineCell value={item.description || item.trade} placeholder="Trade name"
+                        onSave={v => saveField(item.id, "trade", v)}
+                        className="font-semibold text-slate-900" />
+                  }
                   {item.wasMissingFromSow && (
                     <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-medium">
                       <AlertTriangle className="w-3 h-3" /> Missing from SOW
