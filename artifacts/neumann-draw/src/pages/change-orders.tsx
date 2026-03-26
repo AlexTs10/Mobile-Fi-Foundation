@@ -27,7 +27,10 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -720,37 +723,67 @@ function LineItemPicker({
   const { data: budgets, isLoading } = useLineItemBudgets(jobId);
 
   const tradeNorm = filterTrade?.toLowerCase().trim() ?? "";
-  const matched = (budgets || []).filter((b) => b.trade.toLowerCase().trim() === tradeNorm);
-  const rest = (budgets || []).filter((b) => b.trade.toLowerCase().trim() !== tradeNorm);
+
+  // Build an ordered list of trade groups: matching trade first, then alphabetical
+  const groupMap = new Map<string, typeof budgets>();
+  for (const b of budgets || []) {
+    if (!groupMap.has(b.trade)) groupMap.set(b.trade, []);
+    groupMap.get(b.trade)!.push(b);
+  }
+
+  const matchingTrade = filterTrade
+    ? [...groupMap.keys()].find((t) => t.toLowerCase().trim() === tradeNorm) ?? null
+    : null;
+  const otherTrades = [...groupMap.keys()]
+    .filter((t) => t !== matchingTrade)
+    .sort((a, b) => a.localeCompare(b));
+  const orderedTrades = matchingTrade ? [matchingTrade, ...otherTrades] : otherTrades;
+
+  // For the trigger: show "Trade — Description" for the selected item
+  const selectedBudget = value ? (budgets || []).find((b) => b.lineItemId.toString() === value) : null;
 
   return (
     <Select value={value} onValueChange={onChange} disabled={isLoading || !budgets}>
       <SelectTrigger>
-        <SelectValue placeholder={isLoading ? "Loading line items…" : "Select a line item…"} />
+        {selectedBudget ? (
+          <span className="truncate text-sm">
+            <span className="text-slate-500 font-medium">{selectedBudget.trade}</span>
+            <span className="text-slate-400 mx-1">—</span>
+            {selectedBudget.description}
+          </span>
+        ) : (
+          <SelectValue placeholder={isLoading ? "Loading line items…" : "Select a line item…"} />
+        )}
       </SelectTrigger>
       <SelectContent>
-        {filterTrade && matched.length > 0 && (
-          <>
-            <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              {filterTrade} (matching trade)
-            </div>
-            {matched.map((b) => (
-              <SelectItem key={b.lineItemId} value={b.lineItemId.toString()}>
-                {b.trade} — {b.description.slice(0, 40)}
-              </SelectItem>
-            ))}
-            {rest.length > 0 && (
-              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 border-t mt-1 pt-2">
-                Other Trades
-              </div>
-            )}
-          </>
-        )}
-        {(filterTrade ? rest : (budgets || [])).map((b) => (
-          <SelectItem key={b.lineItemId} value={b.lineItemId.toString()}>
-            {b.trade} — {b.description.slice(0, 40)}
-          </SelectItem>
-        ))}
+        {orderedTrades.map((trade, i) => {
+          const items = groupMap.get(trade) || [];
+          const isMatch = trade === matchingTrade;
+          return (
+            <SelectGroup key={trade}>
+              {i > 0 && <SelectSeparator />}
+              <SelectLabel
+                className={
+                  isMatch
+                    ? "text-primary font-bold text-xs uppercase tracking-wider"
+                    : "text-slate-500 font-semibold text-xs uppercase tracking-wider"
+                }
+              >
+                {trade}
+                {isMatch && (
+                  <span className="ml-1.5 text-[10px] font-normal normal-case tracking-normal bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">
+                    matching
+                  </span>
+                )}
+              </SelectLabel>
+              {items.map((b) => (
+                <SelectItem key={b.lineItemId} value={b.lineItemId.toString()} className="pl-4">
+                  {b.description}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          );
+        })}
       </SelectContent>
     </Select>
   );
