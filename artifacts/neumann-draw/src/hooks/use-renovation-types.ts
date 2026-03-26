@@ -23,6 +23,9 @@ export function useAllRenovationTypes() {
       if (!res.ok) throw new Error("Failed to fetch renovation types");
       return res.json() as Promise<RenovationType[]>;
     },
+    staleTime: 0,
+    gcTime: 1000 * 60 * 5,
+    refetchOnMount: true,
   });
 }
 
