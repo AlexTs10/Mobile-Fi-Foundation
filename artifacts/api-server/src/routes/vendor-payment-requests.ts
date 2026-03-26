@@ -710,6 +710,7 @@ router.post(
         approvedByUserId: user.id,
         splitCount: items.length,
         lineItemId: firstLineItemId,
+        drawRequestId: dr.id,
       })
       .where(eq(vendorPaymentRequestsTable.id, id));
 
@@ -816,6 +817,42 @@ router.get(
     const remaining = totalAuthorized - totalDrawn;
 
     res.json({ totalBudgeted, approvedCOTotal, totalAuthorized, totalDrawn, remaining });
+  }
+);
+
+// PATCH /api/vendor-payment-requests/:id/mark-paid
+router.patch(
+  "/:id/mark-paid",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const user = req.user!;
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+    const [vpr] = await db
+      .select()
+      .from(vendorPaymentRequestsTable)
+      .where(eq(vendorPaymentRequestsTable.id, id))
+      .limit(1);
+
+    if (!vpr) { res.status(404).json({ error: "Vendor payment request not found" }); return; }
+    if (!vpr.drawRequestId) { res.status(400).json({ error: "No associated draw request to mark as paid" }); return; }
+
+    // Mark the associated draw request as paid
+    await db
+      .update(drawRequestsTable)
+      .set({ status: "paid" })
+      .where(eq(drawRequestsTable.id, vpr.drawRequestId));
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "vendor_payment_marked_paid",
+      recordType: "vendor_payment_request",
+      recordId: id,
+    });
+
+    res.json({ success: true });
   }
 );
 

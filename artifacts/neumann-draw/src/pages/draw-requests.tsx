@@ -33,6 +33,7 @@ import {
   useLineItemBudget,
   useCreateGuestRequestLink,
   useSplitApproveVendorPaymentRequest,
+  useMarkVendorPaymentAsPaid,
   type VendorPaymentRequest,
   type ContractorAccount,
   type PriceComparison,
@@ -2019,6 +2020,36 @@ function VendorRejectModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClos
   );
 }
 
+// ─── Vendor Payment Mark Paid Button ──────────────────────────────────────────
+function VendorPaymentMarkPaidButton({ vpr }: { vpr: VendorPaymentRequest }) {
+  const markPaid = useMarkVendorPaymentAsPaid();
+  const { toast } = useToast();
+
+  const handleMarkPaid = async () => {
+    try {
+      await markPaid.mutateAsync(vpr.id);
+      toast({ title: "Marked as paid", description: `${formatMoney(vpr.amountRequested)} marked as paid.` });
+    } catch (e: unknown) {
+      toast({ title: "Error", description: e instanceof Error ? e.message : "Failed to mark as paid", variant: "destructive" });
+    }
+  };
+
+  return (
+    <Button
+      size="sm"
+      className="bg-green-600 hover:bg-green-700 w-full"
+      onClick={handleMarkPaid}
+      disabled={markPaid.isPending}
+    >
+      {markPaid.isPending ? (
+        <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Marking paid...</>
+      ) : (
+        <><CheckCircle className="h-4 w-4 mr-2" />Mark as Paid</>
+      )}
+    </Button>
+  );
+}
+
 // ─── Vendor Request Card ──────────────────────────────────────────────────────
 function VendorRequestCard({ vpr, onApprove, onReject, linked }: { vpr: VendorPaymentRequest; onApprove: () => void; onReject: () => void; linked?: boolean }) {
   const [expanded, setExpanded] = useState(false);
@@ -2081,6 +2112,9 @@ function VendorRequestCard({ vpr, onApprove, onReject, linked }: { vpr: VendorPa
                     <Button size="sm" className="bg-green-600 hover:bg-green-700 flex-1" onClick={onApprove}><CheckCircle className="h-4 w-4 mr-2" />Approve & Match to Budget</Button>
                     <Button size="sm" variant="destructive" className="flex-1" onClick={onReject}><XCircle className="h-4 w-4 mr-2" />Reject</Button>
                   </div>
+                )}
+                {vpr.status === "approved" && vpr.splitCount && vpr.splitCount > 1 && (
+                  <VendorPaymentMarkPaidButton vpr={vpr} />
                 )}
               </div>
             </motion.div>

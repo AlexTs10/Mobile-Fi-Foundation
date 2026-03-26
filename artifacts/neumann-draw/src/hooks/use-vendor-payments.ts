@@ -304,6 +304,25 @@ export function useSplitApproveVendorPaymentRequest() {
   });
 }
 
+export function useMarkVendorPaymentAsPaid() {
+  const qc = useQueryClient();
+  return useMutation<{ success: boolean }, Error, number>({
+    mutationFn: async (id) => {
+      const res = await fetch(`${BASE}/api/vendor-payment-requests/${id}/mark-paid`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to mark as paid");
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["vendor-payment-requests"] });
+      qc.invalidateQueries({ queryKey: ["draw-requests"] });
+    },
+  });
+}
+
 export function useRejectVendorPaymentRequest() {
   const qc = useQueryClient();
   return useMutation<{ success: boolean }, Error, { id: number; rejection_reason?: string }>({

@@ -237,6 +237,7 @@ export const vendorPaymentRequestsTable = pgTable("vendor_payment_requests", {
   jobId: integer("job_id").references(() => jobsTable.id),
   jobAddress: text("job_address"),
   lineItemId: integer("line_item_id").references(() => lineItemsTable.id),
+  drawRequestId: integer("draw_request_id").references(() => drawRequestsTable.id),
   description: text("description").notNull(),
   amountRequested: numeric("amount_requested").notNull(),
   invoicePath: text("invoice_path"),
