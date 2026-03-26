@@ -65,6 +65,7 @@ interface LineItemWithChildren {
   parentLineItemId: number | null;
   isGroup: boolean;
   trade: string;
+  name: string | null;
   description: string;
   laborDescription: string | null;
   constructionMaterialsDescription: string | null;
@@ -1937,7 +1938,7 @@ export default function JobDetail() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.trade || child.description}</span>
+                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.name || child.trade || child.description}</span>
                               {child.postSowAddition && (
                                 <span className="text-xs bg-orange-100 text-orange-700 border border-orange-200 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">Post-SOW</span>
                               )}
@@ -2172,7 +2173,9 @@ export default function JobDetail() {
                             </span>
                           )}
                         </div>
-                        <div className="text-sm text-slate-500 mt-0.5">{item.description}</div>
+                        {(item.name || item.description) && (
+                          <div className="text-sm text-slate-500 mt-0.5">{item.name || item.description}</div>
+                        )}
                       </div>
                       <div className="text-right flex-shrink-0">
                         <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-0.5">Authorized</div>

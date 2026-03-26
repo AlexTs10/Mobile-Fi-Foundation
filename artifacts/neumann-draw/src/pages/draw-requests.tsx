@@ -1321,7 +1321,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 // ─── Vendor Approve Modal ─────────────────────────────────────────────────────
 type VendorApproveStep = 1 | 2 | 3;
-interface NewLineItemForm { trade: string; description: string; quantity: string; unit: string; pricePerUnit: string; }
+interface NewLineItemForm { name: string; trade: string; description: string; quantity: string; unit: string; pricePerUnit: string; }
 
 function priceComparisonFromBudget(amount: number, totalAuthorized: number): PriceComparison {
   if (amount > totalAuthorized + 0.005) return "over";
@@ -1360,7 +1360,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
   const [matchedJobId, setMatchedJobId] = useState<number | null>(vpr.jobId);
   const [parentId, setParentId] = useState<number | null>(null);
   const [childId, setChildId] = useState<string>("");
-  const [newLi, setNewLi] = useState<NewLineItemForm>({ trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
+  const [newLi, setNewLi] = useState<NewLineItemForm>({ name: "", trade: "", description: "", quantity: "", unit: "", pricePerUnit: "" });
   const [isCreatingNewTrade, setIsCreatingNewTrade] = useState(false);
   const [newTradeName, setNewTradeName] = useState("");
   const [stepError, setStepError] = useState("");
@@ -1389,13 +1389,15 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
   function validateStep2() {
     if (isCreatingNewTrade) {
       if (!newTradeName.trim()) { setStepError("Please enter a trade group name"); return false; }
-      if (!newLi.description.trim() || !newLi.quantity || !newLi.unit.trim() || !newLi.pricePerUnit) { setStepError("Please fill out all line item fields"); return false; }
+      if (!newLi.name.trim() || newLi.name.trim().length < 2) { setStepError("Please enter a line item name (at least 2 characters)"); return false; }
+      if (!newLi.quantity || !newLi.unit.trim() || !newLi.pricePerUnit) { setStepError("Please fill out quantity, unit, and price fields"); return false; }
       if (isNaN(parseFloat(newLi.quantity)) || parseFloat(newLi.quantity) <= 0 || isNaN(parseFloat(newLi.pricePerUnit)) || parseFloat(newLi.pricePerUnit) <= 0) { setStepError("Quantity and price must be positive numbers"); return false; }
     } else {
       if (!parentId) { setStepError("Please select a trade group"); return false; }
       if (!childId) { setStepError("Please select a line item"); return false; }
       if (childId === "__new__") {
-        if (!newLi.description.trim() || !newLi.quantity || !newLi.unit.trim() || !newLi.pricePerUnit) { setStepError("Please fill out all line item fields"); return false; }
+        if (!newLi.name.trim() || newLi.name.trim().length < 2) { setStepError("Please enter a line item name (at least 2 characters)"); return false; }
+        if (!newLi.quantity || !newLi.unit.trim() || !newLi.pricePerUnit) { setStepError("Please fill out quantity, unit, and price fields"); return false; }
         if (isNaN(parseFloat(newLi.quantity)) || parseFloat(newLi.quantity) <= 0 || isNaN(parseFloat(newLi.pricePerUnit)) || parseFloat(newLi.pricePerUnit) <= 0) { setStepError("Quantity and price must be positive numbers"); return false; }
       }
     }
@@ -1407,9 +1409,9 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
     const datePayload = { pm_start_date: pmStartDate || null, pm_end_date: pmEndDate || null };
     try {
       if (isCreatingNewTrade) {
-        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { new_parent_trade: newTradeName.trim(), trade: newTradeName.trim(), description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { new_parent_trade: newTradeName.trim(), trade: newTradeName.trim(), name: newLi.name.trim(), description: newLi.description.trim() || undefined, quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
       } else if (childId === "__new__") {
-        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: selectedParent?.trade ?? "", description: newLi.description.trim(), quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
+        await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, new_line_item: { parent_line_item_id: parentId ?? undefined, trade: selectedParent?.trade ?? "", name: newLi.name.trim(), description: newLi.description.trim() || undefined, quantity: parseFloat(newLi.quantity), unit: newLi.unit.trim(), price_per_unit: parseFloat(newLi.pricePerUnit) } });
       } else {
         await approve.mutateAsync({ id: vpr.id, job_id: matchedJobId ?? undefined, ...datePayload, line_item_id: parseInt(childId) });
       }
@@ -1603,19 +1605,23 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                   <p className="text-xs font-semibold text-blue-800">New line item details</p>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="col-span-2">
-                      <Label className="text-xs font-medium">Description</Label>
-                      <Input value={newLi.description} onChange={(e) => setNewLi({ ...newLi, description: e.target.value })} placeholder="e.g. Install crown molding" className="mt-1 h-10 text-sm" />
+                      <Label className="text-xs font-medium">Line Item Name <span className="text-destructive">*</span></Label>
+                      <Input value={newLi.name} onChange={(e) => setNewLi({ ...newLi, name: e.target.value })} placeholder="e.g. Rough plumbing" className="mt-1 h-10 text-sm" />
+                    </div>
+                    <div className="col-span-2">
+                      <Label className="text-xs font-medium">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
+                      <Input value={newLi.description} onChange={(e) => setNewLi({ ...newLi, description: e.target.value })} placeholder="Any additional details…" className="mt-1 h-10 text-sm" />
                     </div>
                     <div>
-                      <Label className="text-xs font-medium">Quantity</Label>
+                      <Label className="text-xs font-medium">Quantity <span className="text-destructive">*</span></Label>
                       <Input type="number" min="0.01" step="any" value={newLi.quantity} onChange={(e) => setNewLi({ ...newLi, quantity: e.target.value })} placeholder="1" className="mt-1 h-10 text-sm" />
                     </div>
                     <div>
-                      <Label className="text-xs font-medium">Unit</Label>
+                      <Label className="text-xs font-medium">Unit <span className="text-destructive">*</span></Label>
                       <Input value={newLi.unit} onChange={(e) => setNewLi({ ...newLi, unit: e.target.value })} placeholder="ls / ea / hr" className="mt-1 h-10 text-sm" />
                     </div>
                     <div className="col-span-2">
-                      <Label className="text-xs font-medium">Price per unit ($)</Label>
+                      <Label className="text-xs font-medium">Price per unit ($) <span className="text-destructive">*</span></Label>
                       <Input type="number" min="0.01" step="0.01" value={newLi.pricePerUnit} onChange={(e) => setNewLi({ ...newLi, pricePerUnit: e.target.value })} placeholder="0.00" className="mt-1 h-10 text-sm" />
                     </div>
                     {newLiTotal !== null && !isNaN(newLiTotal) && (
@@ -1640,9 +1646,9 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
               <DetailRow label="Contractor" value={vpr.vendorName} />
               <DetailRow label="Amount" value={formatMoney(vpr.amountRequested)} />
               {isCreatingNewTrade
-                ? (<><DetailRow label="Action" value="Create new trade group + line item" /><DetailRow label="Trade group" value={newTradeName} /><DetailRow label="Description" value={newLi.description} /><DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
+                ? (<><DetailRow label="Action" value="Create new trade group + line item" /><DetailRow label="Trade group" value={newTradeName} /><DetailRow label="Line Item Name" value={newLi.name} />{newLi.description.trim() && <DetailRow label="Description" value={newLi.description} />}<DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
                 : childId === "__new__"
-                ? (<><DetailRow label="Action" value="Add line item to existing trade group" /><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Description" value={newLi.description} /><DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
+                ? (<><DetailRow label="Action" value="Add line item to existing trade group" /><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line Item Name" value={newLi.name} />{newLi.description.trim() && <DetailRow label="Description" value={newLi.description} />}<DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
                 : (<><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line item" value={selectedChild?.description ?? "—"} /></>)}
             </div>
             {/* Color-coded price comparison result */}

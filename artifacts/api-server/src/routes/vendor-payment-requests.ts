@@ -408,11 +408,11 @@ router.patch(
     } else {
       // Create new post-SOW line item
       priceComparison = "missing";
-      const { trade, description, quantity, unit, price_per_unit, parent_line_item_id, new_parent_trade } = new_line_item ?? {};
+      const { trade, name, description, quantity, unit, price_per_unit, parent_line_item_id, new_parent_trade } = new_line_item ?? {};
 
-      if (!trade || !description || quantity == null || !unit || price_per_unit == null) {
+      if (!trade || quantity == null || !unit || price_per_unit == null) {
         res.status(400).json({
-          error: "new_line_item requires trade, description, quantity, unit, and price_per_unit",
+          error: "new_line_item requires trade, quantity, unit, and price_per_unit",
         });
         return;
       }
@@ -456,7 +456,8 @@ router.patch(
           jobId: resolvedJobId,
           parentLineItemId: resolvedParentId,
           trade: trade.trim(),
-          description: description.trim(),
+          name: name ? String(name).trim() || null : null,
+          description: description ? String(description).trim() : "",
           quantity: qty.toString(),
           unit: unit.trim(),
           pricePerUnit: ppu.toFixed(2),
