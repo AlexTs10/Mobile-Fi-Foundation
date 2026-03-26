@@ -8,6 +8,7 @@ import {
   invitesTable,
   jobAssignmentsTable,
   lineItemsTable,
+  contractorSpecialtiesTable,
 } from "@workspace/db/schema";
 import { eq, or, and } from "drizzle-orm";
 import { JWT_SECRET, authenticateToken } from "../middlewares/auth.js";
@@ -125,6 +126,17 @@ router.post("/register/portal", async (req, res) => {
     return;
   }
 
+  const trimmedSpecialty = tradeSpecialty.trim();
+  const [validSpecialty] = await db
+    .select({ id: contractorSpecialtiesTable.id })
+    .from(contractorSpecialtiesTable)
+    .where(eq(contractorSpecialtiesTable.name, trimmedSpecialty))
+    .limit(1);
+  if (!validSpecialty) {
+    res.status(400).json({ error: "Invalid trade specialty" });
+    return;
+  }
+
   if (!legalName || !taxIdType || !taxId || !w9AddressLine1 || !w9City || !w9State || !w9Zip) {
     res.status(400).json({ error: "W9 information is required" });
     return;
@@ -168,7 +180,7 @@ router.post("/register/portal", async (req, res) => {
       passwordHash,
       role: "contractor",
       firstPaymentPending: true,
-      tradeSpecialty: tradeSpecialty.trim(),
+      tradeSpecialty: trimmedSpecialty,
       achRouting: achRouting?.trim() || null,
       achAccount: achAccount?.trim() || null,
       achAccountType: achAccountType?.trim() || null,
@@ -220,6 +232,17 @@ router.post("/register/:token", async (req, res) => {
 
   if (!tradeSpecialty || !tradeSpecialty.trim()) {
     res.status(400).json({ error: "Trade specialty is required" });
+    return;
+  }
+
+  const trimmedSpecialty = tradeSpecialty.trim();
+  const [validSpecialty] = await db
+    .select({ id: contractorSpecialtiesTable.id })
+    .from(contractorSpecialtiesTable)
+    .where(eq(contractorSpecialtiesTable.name, trimmedSpecialty))
+    .limit(1);
+  if (!validSpecialty) {
+    res.status(400).json({ error: "Invalid trade specialty" });
     return;
   }
 
@@ -279,7 +302,7 @@ router.post("/register/:token", async (req, res) => {
       passwordHash,
       role: "contractor",
       firstPaymentPending: true,
-      tradeSpecialty: tradeSpecialty.trim(),
+      tradeSpecialty: trimmedSpecialty,
       achRouting: achRouting || null,
       achAccount: achAccount || null,
       achAccountType: achAccountType || null,
