@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
+import jwt from "jsonwebtoken";
 import { db } from "@workspace/db";
 import { contractorSpecialtiesTable } from "@workspace/db/schema";
 import { eq, asc } from "drizzle-orm";
-import { authenticateToken, requireRole } from "../middlewares/auth.js";
+import { JWT_SECRET, authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
 
@@ -30,14 +31,37 @@ async function ensureDefaultSpecialties() {
   }
 }
 
-// GET /api/contractor-specialties — public (needed for registration form before auth)
+// GET /api/contractor-specialties — public for active specialties (needed for registration form before auth)
+// ?all=true is restricted to authenticated pm/owner/ops
 router.get("/", async (req, res) => {
   await ensureDefaultSpecialties();
-  const showAll = req.query.all === "true";
+
+  const wantsAll = req.query.all === "true";
+
+  if (wantsAll) {
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+    if (!token) {
+      res.status(401).json({ error: "Authentication required" });
+      return;
+    }
+    try {
+      const payload = jwt.verify(token, JWT_SECRET) as { role?: string };
+      const allowedRoles = ["pm", "owner", "ops"];
+      if (!payload.role || !allowedRoles.includes(payload.role)) {
+        res.status(403).json({ error: "Insufficient permissions" });
+        return;
+      }
+    } catch {
+      res.status(401).json({ error: "Invalid token" });
+      return;
+    }
+  }
+
   const rows = await db
     .select()
     .from(contractorSpecialtiesTable)
-    .where(showAll ? undefined : eq(contractorSpecialtiesTable.active, true))
+    .where(wantsAll ? undefined : eq(contractorSpecialtiesTable.active, true))
     .orderBy(asc(contractorSpecialtiesTable.name));
   res.json(rows);
 });

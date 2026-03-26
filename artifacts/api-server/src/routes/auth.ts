@@ -120,6 +120,11 @@ router.post("/register/portal", async (req, res) => {
     return;
   }
 
+  if (!tradeSpecialty || !tradeSpecialty.trim()) {
+    res.status(400).json({ error: "Trade specialty is required" });
+    return;
+  }
+
   if (!legalName || !taxIdType || !taxId || !w9AddressLine1 || !w9City || !w9State || !w9Zip) {
     res.status(400).json({ error: "W9 information is required" });
     return;
@@ -163,7 +168,7 @@ router.post("/register/portal", async (req, res) => {
       passwordHash,
       role: "contractor",
       firstPaymentPending: true,
-      tradeSpecialty: tradeSpecialty?.trim() || null,
+      tradeSpecialty: tradeSpecialty.trim(),
       achRouting: achRouting?.trim() || null,
       achAccount: achAccount?.trim() || null,
       achAccountType: achAccountType?.trim() || null,
@@ -210,6 +215,11 @@ router.post("/register/:token", async (req, res) => {
 
   if (!name || !email || !password) {
     res.status(400).json({ error: "name, email, and password are required" });
+    return;
+  }
+
+  if (!tradeSpecialty || !tradeSpecialty.trim()) {
+    res.status(400).json({ error: "Trade specialty is required" });
     return;
   }
 
@@ -269,7 +279,7 @@ router.post("/register/:token", async (req, res) => {
       passwordHash,
       role: "contractor",
       firstPaymentPending: true,
-      tradeSpecialty: tradeSpecialty?.trim() || null,
+      tradeSpecialty: tradeSpecialty.trim(),
       achRouting: achRouting || null,
       achAccount: achAccount || null,
       achAccountType: achAccountType || null,

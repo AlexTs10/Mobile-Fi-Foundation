@@ -326,7 +326,7 @@ export default function Team() {
   const { data: users, isLoading, error } = useUsers();
   const [tab, setTab] = useState<PageTab>("team");
 
-  const canManageTrades = user?.role === "pm" || user?.role === "owner";
+  const canManageTrades = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
