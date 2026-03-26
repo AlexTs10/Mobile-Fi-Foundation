@@ -130,10 +130,10 @@ router.post("/register/portal", async (req, res) => {
   const [validSpecialty] = await db
     .select({ id: contractorSpecialtiesTable.id })
     .from(contractorSpecialtiesTable)
-    .where(eq(contractorSpecialtiesTable.name, trimmedSpecialty))
+    .where(and(eq(contractorSpecialtiesTable.name, trimmedSpecialty), eq(contractorSpecialtiesTable.active, true)))
     .limit(1);
   if (!validSpecialty) {
-    res.status(400).json({ error: "Invalid trade specialty" });
+    res.status(400).json({ error: "Invalid or unavailable trade specialty" });
     return;
   }
 
@@ -239,10 +239,10 @@ router.post("/register/:token", async (req, res) => {
   const [validSpecialty] = await db
     .select({ id: contractorSpecialtiesTable.id })
     .from(contractorSpecialtiesTable)
-    .where(eq(contractorSpecialtiesTable.name, trimmedSpecialty))
+    .where(and(eq(contractorSpecialtiesTable.name, trimmedSpecialty), eq(contractorSpecialtiesTable.active, true)))
     .limit(1);
   if (!validSpecialty) {
-    res.status(400).json({ error: "Invalid trade specialty" });
+    res.status(400).json({ error: "Invalid or unavailable trade specialty" });
     return;
   }
 
