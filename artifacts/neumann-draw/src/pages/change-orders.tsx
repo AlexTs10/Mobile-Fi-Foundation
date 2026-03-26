@@ -801,29 +801,59 @@ function ClassifyModal({
   const { toast } = useToast();
   const classify = useClassifyContractorRequest();
 
-  const [action, setAction] = useState<ClassifyAction | "">("");
   const [lineItemId, setLineItemId] = useState(cr.lineItemId?.toString() || "");
-  const [trade, setTrade] = useState(cr.trade || cr.lineItemTrade || "");
-  const [explanation, setExplanation] = useState("");
+  const [showNewItem, setShowNewItem] = useState(false);
+  const [trade, setTrade] = useState("");
   const [adjustedAmount, setAdjustedAmount] = useState("");
+  const [explanation, setExplanation] = useState("");
 
   const requestTrade = cr.trade || cr.lineItemTrade || null;
 
-  const canSubmit = (() => {
-    if (!action || classify.isPending) return false;
-    if (action === "change_order") return !!lineItemId;
-    if (action === "missing_line_item") return trade.trim().length >= 2;
-    return true;
-  })();
+  // Infer the action from what the PM has filled in
+  const inferredAction: ClassifyAction | null = lineItemId
+    ? "change_order"
+    : trade.trim().length >= 2
+    ? "missing_line_item"
+    : null;
 
-  const handleSubmit = async () => {
-    if (!action || !canSubmit) return;
+  const canSubmit = !!inferredAction && !classify.isPending;
+
+  const handleLineItemChange = (id: string) => {
+    setLineItemId(id);
+    if (id) {
+      setShowNewItem(false);
+      setTrade("");
+      setAdjustedAmount("");
+    }
+  };
+
+  const handleOpenNewItem = () => {
+    setShowNewItem(true);
+    setLineItemId("");
+  };
+
+  const handleCloseNewItem = () => {
+    setShowNewItem(false);
+    setTrade("");
+    setAdjustedAmount("");
+  };
+
+  const handleTradeChange = (t: string) => {
+    setTrade(t);
+    if (t.trim()) setLineItemId("");
+  };
+
+  const handleSubmit = async (action: ClassifyAction) => {
     try {
       await classify.mutateAsync({
         id: cr.id,
-        action: action as ClassifyAction,
+        action,
         lineItemId: action === "change_order" ? parseInt(lineItemId) : null,
-        trade: action !== "change_order" ? trade.trim() : undefined,
+        trade: action === "missing_line_item"
+          ? trade.trim()
+          : action === "reject"
+          ? (requestTrade || undefined)
+          : undefined,
         pmExplanation: explanation.trim() || undefined,
         pmAdjustedAmount:
           action === "missing_line_item" && adjustedAmount
@@ -855,7 +885,7 @@ function ClassifyModal({
         <DialogHeader>
           <DialogTitle>Classify Request</DialogTitle>
           <DialogDescription>
-            Review this contractor request and decide how to handle it.
+            Match this request to an existing SOW line item, or add it as a new one.
           </DialogDescription>
         </DialogHeader>
 
@@ -888,48 +918,50 @@ function ClassifyModal({
           </div>
         </div>
 
-        {/* Classification options */}
-        <div className="space-y-2">
-          <Label className="text-sm font-semibold text-slate-700">How should this be handled?</Label>
-          <div className="grid grid-cols-1 gap-2">
-            {(
-              [
-                { value: "change_order", label: "Change Order", desc: "Approve as a change to an existing line item" },
-                { value: "missing_line_item", label: "Missing Line Item", desc: "Add to the SOW as a new line item" },
-                { value: "reject", label: "Reject", desc: "Deny this request" },
-              ] as { value: ClassifyAction; label: string; desc: string }[]
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => setAction(opt.value)}
-                className={[
-                  "text-left px-4 py-3 rounded-lg border-2 transition-all",
-                  action === opt.value
-                    ? opt.value === "reject"
-                      ? "border-red-500 bg-red-50"
-                      : "border-primary bg-primary/5"
-                    : "border-slate-200 hover:border-slate-300 bg-white",
-                ].join(" ")}
-              >
-                <div className="font-semibold text-sm text-slate-900">{opt.label}</div>
-                <div className="text-xs text-slate-500 mt-0.5">{opt.desc}</div>
-              </button>
-            ))}
-          </div>
+        {/* Line item picker — always shown */}
+        <div className="space-y-1.5">
+          <Label className="text-sm font-semibold text-slate-700">
+            Match to SOW line item
+            {lineItemId && (
+              <span className="ml-2 text-[11px] font-normal text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                Change order
+              </span>
+            )}
+          </Label>
+          <LineItemPicker
+            jobId={cr.jobId}
+            value={lineItemId}
+            onChange={handleLineItemChange}
+            filterTrade={requestTrade}
+          />
         </div>
 
-        {/* Conditional fields */}
-        {action === "change_order" && (
-          <div className="space-y-1.5">
-            <Label className="text-sm font-semibold text-slate-700">
-              Line Item <span className="text-destructive">*</span>
-            </Label>
-            <LineItemPicker jobId={cr.jobId} value={lineItemId} onChange={setLineItemId} filterTrade={requestTrade} />
-          </div>
-        )}
-
-        {action === "missing_line_item" && (
-          <>
+        {/* Toggle — add new line item */}
+        {!showNewItem ? (
+          <button
+            type="button"
+            onClick={handleOpenNewItem}
+            className="text-sm text-primary hover:underline text-left flex items-center gap-1"
+          >
+            <span className="text-base leading-none">+</span> Not in the SOW? Add as new line item
+          </button>
+        ) : (
+          <div className="space-y-4 p-4 bg-blue-50 border border-blue-100 rounded-xl">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-700">
+                New SOW Line Item
+                <span className="ml-2 text-[11px] font-normal text-blue-700 bg-blue-100 border border-blue-200 px-1.5 py-0.5 rounded-full">
+                  Missing line item
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={handleCloseNewItem}
+                className="text-xs text-slate-400 hover:text-slate-600"
+              >
+                Cancel
+              </button>
+            </div>
             <div className="space-y-1.5">
               <Label className="text-sm font-semibold text-slate-700">
                 Trade / Category <span className="text-destructive">*</span>
@@ -937,7 +969,8 @@ function ClassifyModal({
               <Input
                 placeholder="e.g. Electrical, Plumbing, HVAC…"
                 value={trade}
-                onChange={(e) => setTrade(e.target.value)}
+                onChange={(e) => handleTradeChange(e.target.value)}
+                autoFocus
               />
             </div>
             <div className="space-y-1.5">
@@ -958,49 +991,51 @@ function ClassifyModal({
               </div>
               <p className="text-xs text-slate-400">Leave blank to use contractor's requested amount.</p>
             </div>
-          </>
-        )}
-
-        {action && (
-          <div className="space-y-1.5">
-            <Label className="text-sm font-semibold text-slate-700">
-              Notes / Explanation{" "}
-              <span className="text-slate-400 font-normal">(optional)</span>
-            </Label>
-            <Textarea
-              placeholder={
-                action === "reject"
-                  ? "Reason for rejection…"
-                  : "Any notes for the contractor…"
-              }
-              value={explanation}
-              onChange={(e) => setExplanation(e.target.value)}
-              className="min-h-[80px] resize-none"
-            />
           </div>
         )}
 
-        <DialogFooter className="gap-2 flex-wrap">
-          <Button variant="outline" onClick={onClose} disabled={classify.isPending}>
-            Cancel
-          </Button>
+        {/* Notes — always visible */}
+        <div className="space-y-1.5">
+          <Label className="text-sm font-semibold text-slate-700">
+            Notes / Explanation{" "}
+            <span className="text-slate-400 font-normal">(optional)</span>
+          </Label>
+          <Textarea
+            placeholder="Any notes for the contractor…"
+            value={explanation}
+            onChange={(e) => setExplanation(e.target.value)}
+            className="min-h-[80px] resize-none"
+          />
+        </div>
+
+        <DialogFooter className="gap-2 flex-wrap items-center">
           <Button
-            disabled={!canSubmit}
-            variant={action === "reject" ? "destructive" : "default"}
-            onClick={handleSubmit}
+            variant="destructive"
+            size="sm"
+            onClick={() => handleSubmit("reject")}
+            disabled={classify.isPending}
           >
-            {classify.isPending ? (
-              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Processing…</>
-            ) : action === "reject" ? (
-              "Reject Request"
-            ) : action === "change_order" ? (
-              "Create Change Order"
-            ) : action === "missing_line_item" ? (
-              "Add to SOW"
-            ) : (
-              "Confirm"
-            )}
+            Reject
           </Button>
+          <div className="flex gap-2 ml-auto">
+            <Button variant="outline" onClick={onClose} disabled={classify.isPending}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!canSubmit}
+              onClick={() => inferredAction && handleSubmit(inferredAction)}
+            >
+              {classify.isPending ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Processing…</>
+              ) : inferredAction === "change_order" ? (
+                "Create Change Order"
+              ) : inferredAction === "missing_line_item" ? (
+                "Add to SOW"
+              ) : (
+                "Submit"
+              )}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
