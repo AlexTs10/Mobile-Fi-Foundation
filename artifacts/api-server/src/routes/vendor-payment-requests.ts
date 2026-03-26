@@ -603,7 +603,7 @@ router.post(
       .values({
         jobId: vpr.jobId ?? (items[0].job_id ? parseInt(String(items[0].job_id)) : null) ?? 0,
         submittedByUserId: vpr.submittedByUserId ?? user.id,
-        status: "paid",
+        status: "approved",
         workCompletedDescription: vpr.description,
         totalAmount: vpr.amountRequested,
         firstPaymentAchAttached: false,
