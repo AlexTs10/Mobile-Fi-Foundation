@@ -1083,14 +1083,11 @@ function UnclassifiedRequestsList() {
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-type PageTab = "change-orders" | "unclassified";
-
 export default function ChangeOrdersList() {
   const { user } = useAuth();
   const { data: changeOrders, isLoading, error } = useChangeOrders();
   const { data: contractorRequests } = useContractorRequests();
   const [filter, setFilter] = useState<FilterTab>("pending");
-  const [pageTab, setPageTab] = useState<PageTab>("change-orders");
 
   const isContractor = user?.role === "contractor";
   const isPrivileged = user?.role === "pm" || user?.role === "ops" || user?.role === "owner";
@@ -1100,9 +1097,6 @@ export default function ChangeOrdersList() {
     isPrivileged && filter !== "all"
       ? (changeOrders || []).filter((co) => co.status === filter)
       : (changeOrders || []);
-
-  const pendingCount = (changeOrders || []).filter((co) => co.status === "pending").length;
-  const unclassifiedCount = (contractorRequests || []).filter((cr) => cr.status === "pending").length;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -1131,68 +1125,14 @@ export default function ChangeOrdersList() {
           )}
         </div>
 
-        {/* Top-level page tabs — privileged only */}
-        {isPrivileged && (
-          <div className="flex gap-1 p-1 bg-slate-100 rounded-xl mb-6">
-            {(
-              [
-                { value: "change-orders", label: "Change Orders", count: pendingCount },
-                { value: "unclassified", label: "Unclassified Requests", count: unclassifiedCount },
-              ] as { value: PageTab; label: string; count: number }[]
-            ).map((t) => (
-              <button
-                key={t.value}
-                onClick={() => setPageTab(t.value)}
-                className={[
-                  "relative flex-1 py-2 px-3 rounded-lg text-sm font-semibold transition-all",
-                  pageTab === t.value
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-700",
-                ].join(" ")}
-              >
-                {t.label}
-                {t.count > 0 && pageTab !== t.value && (
-                  <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-yellow-400 text-yellow-900 text-[10px] font-bold">
-                    {t.count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-
         <AnimatePresence mode="wait">
-          {pageTab === "unclassified" && isPrivileged ? (
+          {isPrivileged ? (
             <motion.div key="unclassified" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <UnclassifiedRequestsList />
             </motion.div>
           ) : (
             <motion.div key="change-orders" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              {/* Filter Tabs — privileged only */}
-              {isPrivileged && (
-                <div className="flex gap-1 p-1 bg-white border border-slate-200 rounded-xl mb-6 shadow-sm">
-                  {(["pending", "all", "approved", "rejected"] as FilterTab[]).map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setFilter(tab)}
-                      className={[
-                        "flex-1 py-2 min-h-[44px] text-sm font-medium rounded-lg capitalize transition-colors relative",
-                        filter === tab
-                          ? "bg-primary text-primary-foreground shadow-sm"
-                          : "text-slate-500 hover:text-slate-700 hover:bg-slate-50",
-                      ].join(" ")}
-                    >
-                      {tab === "pending" && pendingCount > 0 && filter !== "pending" && (
-                        <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-yellow-400 text-yellow-900 text-[10px] font-bold flex items-center justify-center">
-                          {pendingCount}
-                        </span>
-                      )}
-                      {tab}
-                    </button>
-                  ))}
-                </div>
-              )}
-
+              {/* Filter Tabs — contractors see their change orders */}
               {isLoading ? (
                 <div className="flex flex-col items-center justify-center py-20 text-slate-500">
                   <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
@@ -1205,13 +1145,9 @@ export default function ChangeOrdersList() {
               ) : filtered.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-center">
                   <FileText className="w-12 h-12 text-slate-300 mb-4" />
-                  <h3 className="text-xl font-bold text-slate-900 mb-2">
-                    {isContractor ? "No change orders yet" : `No ${filter !== "all" ? filter : ""} change orders`}
-                  </h3>
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">No change orders yet</h3>
                   <p className="text-slate-500 max-w-sm">
-                    {isContractor
-                      ? "Request a change order from the payment request builder or the button above."
-                      : "Nothing to review here."}
+                    Request a change order from the payment request builder or the button above.
                   </p>
                 </div>
               ) : (
