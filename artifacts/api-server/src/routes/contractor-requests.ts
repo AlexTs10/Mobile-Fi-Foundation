@@ -9,6 +9,7 @@ import {
   jobAssignmentsTable,
   usersTable,
   auditLogTable,
+  tradesTable,
 } from "@workspace/db/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
@@ -18,6 +19,7 @@ const router: IRouter = Router();
 interface SubmitBody {
   jobId: string | number;
   lineItemId?: string | number | null;
+  trade: string;
   description: string;
   amountRequested: string | number;
 }
@@ -45,6 +47,7 @@ router.get("/", authenticateToken, async (req, res) => {
       contractorCompany: usersTable.companyName,
       lineItemId: contractorRequestsTable.lineItemId,
       lineItemTrade: lineItemsTable.trade,
+      trade: contractorRequestsTable.trade,
       description: contractorRequestsTable.description,
       amountRequested: contractorRequestsTable.amountRequested,
       status: contractorRequestsTable.status,
@@ -67,10 +70,15 @@ router.get("/", authenticateToken, async (req, res) => {
 router.post("/", authenticateToken, requireRole("contractor"), async (req, res) => {
   const user = req.user!;
   const body: SubmitBody = req.body;
-  const { jobId, lineItemId, description, amountRequested } = body;
+  const { jobId, lineItemId, trade, description, amountRequested } = body;
 
   if (!jobId || !description || amountRequested == null) {
     res.status(400).json({ error: "jobId, description, and amountRequested are required" });
+    return;
+  }
+
+  if (!trade || trade.trim().length < 2) {
+    res.status(400).json({ error: "trade is required (min 2 characters)" });
     return;
   }
 
@@ -124,6 +132,7 @@ router.post("/", authenticateToken, requireRole("contractor"), async (req, res) 
       jobId: parsedJobId,
       submittedByUserId: user.id,
       lineItemId: parsedLineItemId,
+      trade: trade.trim(),
       description: description.trim(),
       amountRequested: amount.toFixed(2),
       status: "pending",

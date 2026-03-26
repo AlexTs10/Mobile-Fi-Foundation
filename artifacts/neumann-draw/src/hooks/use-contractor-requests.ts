@@ -16,6 +16,7 @@ export interface ContractorRequest {
   contractorCompany: string | null;
   lineItemId: number | null;
   lineItemTrade: string | null;
+  trade: string | null;
   description: string;
   amountRequested: string;
   status: "pending" | "approved" | "rejected";
@@ -42,6 +43,7 @@ export function useSubmitContractorRequest() {
     mutationFn: async (body: {
       jobId: number;
       lineItemId?: number | null;
+      trade: string;
       description: string;
       amountRequested: number;
     }) => {

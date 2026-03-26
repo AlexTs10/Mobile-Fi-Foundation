@@ -1,9 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useJobs } from "@/hooks/use-jobs";
-import { useLineItemBudgets, type LineItemBudget } from "@/hooks/use-draw-requests";
-import { useCreateChangeOrder } from "@/hooks/use-change-orders";
-import { useAuth } from "@/hooks/use-auth";
+import { useTrades } from "@/hooks/use-trades";
+import { useSubmitContractorRequest } from "@/hooks/use-contractor-requests";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,102 +10,208 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Loader2, AlertCircle, CheckCircle } from "lucide-react";
+import {
+  ArrowLeft, Loader2, Plus, Trash2, CheckCircle, AlertTriangle, Send,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { motion } from "framer-motion";
-
-const CO_RETURN_FLAG = "neumann_co_submitted";
+import { motion, AnimatePresence } from "framer-motion";
 
 const formatMoney = (n: number | string) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n));
 
-function BudgetRow({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+interface DraftItem {
+  trade: string;
+  description: string;
+  amountRequested: string;
+}
+
+function ItemForm({
+  trades,
+  usedTrades,
+  onAdd,
+  onCancel,
+}: {
+  trades: string[];
+  usedTrades: string[];
+  onAdd: (item: DraftItem) => void;
+  onCancel: () => void;
+}) {
+  const [trade, setTrade] = useState("");
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+
+  const duplicateTrade = trade && usedTrades.includes(trade);
+  const descLen = description.trim().length;
+  const parsedAmount = parseFloat(amount);
+  const canAdd =
+    !!trade &&
+    !duplicateTrade &&
+    descLen >= 20 &&
+    !isNaN(parsedAmount) &&
+    parsedAmount > 0;
+
   return (
-    <div className={`flex items-center justify-between py-2 text-sm ${highlight ? "font-semibold" : ""}`}>
-      <span className="text-slate-500">{label}</span>
-      <span className={highlight ? "text-primary" : "text-slate-800"}>{value}</span>
-    </div>
+    <motion.div
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      className="border border-primary/30 bg-primary/5 rounded-xl p-4 space-y-4"
+    >
+      <h4 className="text-sm font-semibold text-slate-700">Add Item</h4>
+
+      {/* Trade */}
+      <div className="space-y-1.5">
+        <Label className="text-sm font-semibold text-slate-700">
+          Trade <span className="text-destructive">*</span>
+        </Label>
+        <Select value={trade} onValueChange={setTrade}>
+          <SelectTrigger className={duplicateTrade ? "border-orange-400" : ""}>
+            <SelectValue placeholder="Select a trade…" />
+          </SelectTrigger>
+          <SelectContent>
+            {trades.map((t) => (
+              <SelectItem key={t} value={t} disabled={usedTrades.includes(t)}>
+                {t}
+                {usedTrades.includes(t) ? " (already added)" : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {duplicateTrade && (
+          <p className="text-xs text-orange-600 flex items-center gap-1">
+            <AlertTriangle className="w-3.5 h-3.5" />
+            You already have a {trade} request in this submission. Add it to that item or submit separately.
+          </p>
+        )}
+      </div>
+
+      {/* Description */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <Label className="text-sm font-semibold text-slate-700">
+            Description <span className="text-destructive">*</span>
+          </Label>
+          <span className={`text-xs ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+            {descLen >= 20 ? (
+              <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3" /> min met</span>
+            ) : (
+              `${20 - descLen} more`
+            )}
+          </span>
+        </div>
+        <Textarea
+          placeholder="Describe what additional work is needed and why this cost is occurring…"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="min-h-[90px] resize-none"
+        />
+      </div>
+
+      {/* Amount */}
+      <div className="space-y-1.5">
+        <Label className="text-sm font-semibold text-slate-700">
+          Amount requested <span className="text-destructive">*</span>
+        </Label>
+        <div className="relative">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-sm select-none">$</span>
+          <Input
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="0.00"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="pl-7"
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 pt-1">
+        <Button
+          size="sm"
+          onClick={() => onAdd({ trade, description: description.trim(), amountRequested: amount })}
+          disabled={!canAdd}
+          className="flex-1"
+        >
+          <Plus className="w-4 h-4 mr-1.5" />
+          Add to Request
+        </Button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-sm text-slate-400 hover:text-slate-700 px-2 py-1 transition-colors"
+        >
+          Cancel
+        </button>
+      </div>
+    </motion.div>
   );
 }
 
 export default function ChangeOrderForm() {
   const [, setLocation] = useLocation();
-  const { user } = useAuth();
   const { toast } = useToast();
 
   const params = new URLSearchParams(window.location.search);
-  const preJobId = params.get("jobId") ? parseInt(params.get("jobId")!) : null;
-  const preLineItemId = params.get("lineItemId") ? parseInt(params.get("lineItemId")!) : null;
-  const preTrade = params.get("trade") || "";
   const returnTo = params.get("returnTo") || "/change-orders";
-  const isPrePopulated = !!preJobId && !!preLineItemId;
 
-  const [selectedJobId, setSelectedJobId] = useState<number | null>(preJobId);
-  const [selectedLineItemId, setSelectedLineItemId] = useState<number | null>(preLineItemId);
-  const [trade, setTrade] = useState(preTrade);
-  const [amountRequested, setAmountRequested] = useState("");
-  const [description, setDescription] = useState("");
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [items, setItems] = useState<DraftItem[]>([]);
+  const [showItemForm, setShowItemForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const { data: jobs } = useJobs();
-  const { data: budgets, isLoading: budgetsLoading } = useLineItemBudgets(selectedJobId || 0);
+  const { data: tradesData, isLoading: tradesLoading } = useTrades();
+  const submitRequest = useSubmitContractorRequest();
 
-  const selectedBudget = budgets?.find((b) => b.lineItemId === selectedLineItemId) ?? null;
+  const assignedJobs = (jobs ?? []);
+  const activeTrades = (tradesData ?? []).map((t) => t.name);
+  const usedTrades = items.map((i) => i.trade);
 
-  const createChangeOrder = useCreateChangeOrder();
+  const handleAddItem = (item: DraftItem) => {
+    setItems((prev) => [...prev, item]);
+    setShowItemForm(false);
+  };
 
-  useEffect(() => {
-    if (!isPrePopulated && selectedLineItemId && budgets) {
-      const budget = budgets.find((b) => b.lineItemId === selectedLineItemId);
-      if (budget && !trade) setTrade(budget.trade);
-    }
-  }, [selectedLineItemId, budgets, isPrePopulated, trade]);
-
-  const descLen = description.trim().length;
-  const amount = parseFloat(amountRequested);
-  const isAmountValid = !isNaN(amount) && amount > 0;
-  const isDescValid = descLen >= 20;
-
-  const canSubmit =
-    !!selectedJobId && !!selectedLineItemId && !!trade && isAmountValid && isDescValid;
-
-  const handleLineItemSelect = (id: string) => {
-    const numId = parseInt(id);
-    setSelectedLineItemId(numId);
-    if (budgets) {
-      const budget = budgets.find((b) => b.lineItemId === numId);
-      if (budget) setTrade(budget.trade);
-    }
+  const handleRemoveItem = (idx: number) => {
+    setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleSubmit = async () => {
-    if (!selectedJobId || !selectedLineItemId || !canSubmit) return;
-
-    try {
-      await createChangeOrder.mutateAsync({
-        jobId: selectedJobId,
-        lineItemId: selectedLineItemId,
-        trade,
-        amountRequested: amount,
-        description: description.trim(),
-      });
-
-      if (returnTo !== "/change-orders") {
-        sessionStorage.setItem(CO_RETURN_FLAG, "1");
-        setLocation(returnTo);
-      } else {
-        toast({ title: "Change order submitted", description: "It will appear in your change orders list." });
-        setLocation("/change-orders");
+    if (!selectedJobId || items.length === 0) return;
+    setSubmitting(true);
+    let successCount = 0;
+    let failCount = 0;
+    for (const item of items) {
+      try {
+        await submitRequest.mutateAsync({
+          jobId: selectedJobId,
+          trade: item.trade,
+          description: item.description,
+          amountRequested: parseFloat(item.amountRequested),
+        });
+        successCount++;
+      } catch {
+        failCount++;
       }
-    } catch (err: unknown) {
+    }
+    setSubmitting(false);
+    if (failCount === 0) {
       toast({
-        title: "Submission failed",
-        description: err instanceof Error ? err.message : "An error occurred",
+        title: `${successCount} request${successCount > 1 ? "s" : ""} submitted`,
+        description: "Your requests are now pending PM review.",
+      });
+      setLocation(returnTo);
+    } else {
+      toast({
+        title: `${successCount} submitted, ${failCount} failed`,
+        description: "Some requests could not be submitted. Please try again.",
         variant: "destructive",
       });
     }
   };
 
-  const selectedJob = jobs?.find((j: { id: number }) => j.id === selectedJobId);
+  const totalAmount = items.reduce((sum, i) => sum + parseFloat(i.amountRequested || "0"), 0);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 pb-24">
@@ -122,239 +227,166 @@ export default function ChangeOrderForm() {
         <div className="mb-8">
           <h1 className="text-2xl font-display font-bold text-slate-900">Request Change Order</h1>
           <p className="text-slate-500 mt-1">
-            {isPrePopulated ? `For: ${preTrade} — Job #${preJobId}` : "Submit a change order for additional scope or cost."}
+            Add one or more items by trade. Each will be reviewed separately by the PM.
           </p>
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="space-y-5"
-        >
-          {/* Job + Line Item Selection (standalone mode) */}
-          {!isPrePopulated && (
+        <div className="space-y-5">
+          {/* Job selection */}
+          <Card className="border-slate-200 shadow-sm">
+            <CardContent className="p-5">
+              <Label className="text-sm font-semibold text-slate-700 mb-2 block">
+                Job <span className="text-destructive">*</span>
+              </Label>
+              <Select
+                value={selectedJobId?.toString() || ""}
+                onValueChange={(v) => {
+                  setSelectedJobId(parseInt(v));
+                  setItems([]);
+                  setShowItemForm(false);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a job…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {assignedJobs.map((j: { id: number; address: string }) => (
+                    <SelectItem key={j.id} value={j.id.toString()}>
+                      {j.address}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
+
+          {/* Items list */}
+          {selectedJobId && (
             <Card className="border-slate-200 shadow-sm">
               <CardContent className="p-5 space-y-4">
-                <div>
-                  <Label className="text-sm font-semibold text-slate-700 mb-2 block">Job</Label>
-                  <Select
-                    value={selectedJobId?.toString() || ""}
-                    onValueChange={(v) => {
-                      setSelectedJobId(parseInt(v));
-                      setSelectedLineItemId(null);
-                      setTrade("");
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a job…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {jobs?.map((j: { id: number; address: string }) => (
-                        <SelectItem key={j.id} value={j.id.toString()}>
-                          {j.address}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-slate-700">
+                    Change Order Items
+                    {items.length > 0 && (
+                      <span className="ml-2 text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
+                        {items.length}
+                      </span>
+                    )}
+                  </h3>
                 </div>
 
-                {selectedJobId && (
-                  <div>
-                    <Label className="text-sm font-semibold text-slate-700 mb-2 block">Line Item</Label>
-                    {budgetsLoading ? (
-                      <div className="flex items-center gap-2 text-slate-400 text-sm py-2">
-                        <Loader2 className="w-4 h-4 animate-spin" /> Loading line items…
+                {/* Existing items */}
+                <AnimatePresence>
+                  {items.map((item, idx) => (
+                    <motion.div
+                      key={`${item.trade}-${idx}`}
+                      initial={{ opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: -20 }}
+                      className="flex items-start justify-between gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                            {item.trade}
+                          </span>
+                          <span className="text-sm font-semibold text-slate-900">
+                            {formatMoney(item.amountRequested)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 leading-snug line-clamp-2">
+                          {item.description}
+                        </p>
                       </div>
-                    ) : (budgets?.length ?? 0) === 0 ? (
-                      <div className="flex items-center gap-2 text-slate-400 text-sm py-2">
-                        <AlertCircle className="w-4 h-4" /> No line items assigned to you for this job.
-                      </div>
-                    ) : (
-                      <Select
-                        value={selectedLineItemId?.toString() || ""}
-                        onValueChange={handleLineItemSelect}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(idx)}
+                        className="flex-shrink-0 p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-md transition-colors"
                       >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select a line item…" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {budgets?.map((b) => (
-                            <SelectItem key={b.lineItemId} value={b.lineItemId.toString()}>
-                              {b.trade} — {formatMoney(b.totalAuthorized)} authorized
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </div>
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+
+                {/* Item form */}
+                <AnimatePresence>
+                  {showItemForm && (
+                    <ItemForm
+                      trades={activeTrades}
+                      usedTrades={usedTrades}
+                      onAdd={handleAddItem}
+                      onCancel={() => setShowItemForm(false)}
+                    />
+                  )}
+                </AnimatePresence>
+
+                {/* Add another button */}
+                {!showItemForm && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full border-dashed"
+                    onClick={() => setShowItemForm(true)}
+                    disabled={tradesLoading}
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    {items.length === 0 ? "Add Item" : "Add Another Item"}
+                  </Button>
+                )}
+
+                {items.length === 0 && !showItemForm && (
+                  <p className="text-xs text-slate-400 text-center py-2">
+                    Add at least one item to submit.
+                  </p>
                 )}
               </CardContent>
             </Card>
           )}
 
-          {/* Pre-populated context */}
-          {isPrePopulated && selectedBudget && (
-            <Card className="border-slate-200 shadow-sm bg-slate-50">
-              <CardContent className="p-5">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                  Line Item Budget
-                </div>
-                <div className="divide-y divide-slate-200">
-                  <BudgetRow label="Original budget" value={formatMoney(selectedBudget.totalBudgeted)} />
-                  <BudgetRow label="Approved change orders" value={`+${formatMoney(selectedBudget.approvedChangeOrderTotal)}`} />
-                  <BudgetRow label="Total authorized" value={formatMoney(selectedBudget.totalAuthorized)} highlight />
-                  <BudgetRow label="Drawn to date" value={`${formatMoney(selectedBudget.totalDrawn)} (${selectedBudget.percentDrawn.toFixed(0)}%)`} />
-                  <BudgetRow label="Remaining" value={formatMoney(selectedBudget.remaining)} />
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Standalone selected item context */}
-          {!isPrePopulated && selectedBudget && (
-            <Card className="border-primary/10 shadow-sm bg-primary/5">
-              <CardContent className="p-5">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                  Current Budget — {selectedBudget.trade}
-                </div>
-                <div className="divide-y divide-slate-200">
-                  <BudgetRow label="Original budget" value={formatMoney(selectedBudget.totalBudgeted)} />
-                  <BudgetRow label="Approved change orders" value={`+${formatMoney(selectedBudget.approvedChangeOrderTotal)}`} />
-                  <BudgetRow label="Total authorized" value={formatMoney(selectedBudget.totalAuthorized)} highlight />
-                  <BudgetRow label="Remaining" value={formatMoney(selectedBudget.remaining)} />
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Form fields (shown once a line item is selected) */}
-          {((isPrePopulated) || (!isPrePopulated && selectedLineItemId)) && (
-            <Card className="border-slate-200 shadow-sm">
-              <CardContent className="p-5 space-y-5">
-                {/* Trade (read-only when pre-populated) */}
-                <div>
-                  <Label className="text-sm font-semibold text-slate-700 mb-2 block">Trade</Label>
-                  {isPrePopulated ? (
-                    <div className="px-3 py-2 bg-slate-100 rounded-md text-slate-700 text-sm border border-slate-200">
-                      {trade}
+          {/* Summary + submit */}
+          {selectedJobId && items.length > 0 && (
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+              <Card className="border-slate-200 shadow-sm">
+                <CardContent className="p-5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+                    Submission Summary
+                  </div>
+                  <div className="space-y-2 text-sm mb-5">
+                    {items.map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between">
+                        <span className="text-slate-600">{item.trade}</span>
+                        <span className="font-semibold text-slate-900">{formatMoney(item.amountRequested)}</span>
+                      </div>
+                    ))}
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-2 mt-2">
+                      <span className="font-semibold text-slate-700">Total requested</span>
+                      <span className="font-bold text-primary">{formatMoney(totalAmount)}</span>
                     </div>
-                  ) : (
-                    <Input
-                      value={trade}
-                      onChange={(e) => setTrade(e.target.value)}
-                      placeholder="e.g., Framing, Electrical"
-                    />
-                  )}
-                </div>
-
-                {/* Amount */}
-                <div>
-                  <Label className="text-sm font-semibold text-slate-700 mb-2 block">
-                    Additional amount requested
-                  </Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium">$</span>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={amountRequested}
-                      onChange={(e) => setAmountRequested(e.target.value)}
-                      className="pl-7"
-                    />
                   </div>
-                  {selectedBudget && isAmountValid && (
-                    <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3 text-green-500" />
-                      New total authorized if approved:{" "}
-                      <strong>{formatMoney(selectedBudget.totalAuthorized + amount)}</strong>
-                    </p>
-                  )}
-                </div>
 
-                {/* Description */}
-                <div>
-                  <Label className="text-sm font-semibold text-slate-700 mb-2 block">
-                    Description of work <span className="text-destructive">*</span>
-                  </Label>
-                  <Textarea
-                    placeholder="Describe why this change order is needed and what additional work it covers…"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="min-h-[120px] resize-none"
-                  />
-                  <div className="flex justify-between mt-1.5">
-                    <p className={`text-xs ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
-                      {descLen >= 20 ? (
-                        <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Minimum met</span>
-                      ) : (
-                        `${20 - descLen} more characters needed`
-                      )}
-                    </p>
-                    <span className="text-xs text-slate-400">{descLen} chars</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                  <Button
+                    className="w-full h-12 font-semibold"
+                    onClick={handleSubmit}
+                    disabled={submitting}
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Submitting…
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4 mr-2" />
+                        Submit {items.length} Request{items.length > 1 ? "s" : ""}
+                      </>
+                    )}
+                  </Button>
+                </CardContent>
+              </Card>
+            </motion.div>
           )}
-
-          {/* Review summary + submit */}
-          {canSubmit && selectedBudget && (
-            <Card className="border-slate-200 shadow-sm">
-              <CardContent className="p-5">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                  Request Summary
-                </div>
-                <div className="space-y-2 text-sm text-slate-700 mb-5">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Job</span>
-                    <span className="font-medium text-right max-w-[60%]">
-                      {isPrePopulated ? `Job #${preJobId}` : (selectedJob as { address?: string } | undefined)?.address}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Trade</span>
-                    <span className="font-medium">{trade}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Amount requested</span>
-                    <span className="font-bold text-primary">{formatMoney(amount)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Current authorized</span>
-                    <span>{formatMoney(selectedBudget.totalAuthorized)}</span>
-                  </div>
-                  <div className="flex justify-between border-t border-slate-100 pt-2 mt-2">
-                    <span className="text-slate-500 font-medium">New total if approved</span>
-                    <span className="font-bold text-green-700">{formatMoney(selectedBudget.totalAuthorized + amount)}</span>
-                  </div>
-                </div>
-
-                <Button
-                  className="w-full h-12 font-semibold"
-                  onClick={handleSubmit}
-                  disabled={createChangeOrder.isPending}
-                >
-                  {createChangeOrder.isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Submitting…
-                    </>
-                  ) : (
-                    "Submit Change Order"
-                  )}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {!isPrePopulated && !selectedLineItemId && selectedJobId && !budgetsLoading && (budgets?.length ?? 0) === 0 && (
-            <div className="text-center py-10 text-slate-400 text-sm">
-              No line items are assigned to you for this job.
-            </div>
-          )}
-        </motion.div>
+        </div>
       </main>
     </div>
   );

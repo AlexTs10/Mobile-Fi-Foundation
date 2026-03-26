@@ -1,0 +1,61 @@
+Fix — Change Order Requests Require Trade, Support Multiple Per Submission, Trades Are Admin-Manageable
+
+TRADE LIST MANAGEMENT
+Add a Trades settings section under the Team page or as a sub-section of Settings (create a Settings nav item if one doesn't exist):
+
+List of all available trades: Demo, Framing, Electrical, Plumbing, HVAC, Tile, Flooring, Cabinets, Drywall, Paint, Roofing, Siding, Foundation, Windows, Doors, Landscaping, Cleaning, Other
+PM and owner can add new trades — single text field + Add button
+PM and owner can deactivate trades — soft delete, existing records keep their trade name
+Trades are global across all jobs
+
+Add new table trades:
+
+id, name, active (boolean, default true), created_by_user_id, created_at
+
+
+CHANGE ORDER REQUEST FORM — CONTRACTOR
+Replace the current single change order modal with a multi-item flow:
+When contractor taps "Something missing or need more money?" the modal shows:
+Active change order items list (starts empty):
+
+Each submitted item shows: trade name, description preview, amount — with a remove button
+"Add Another Item" button at bottom of list
+
+Add Item form (shown inline when adding):
+
+Trade — required dropdown populated from active trades list
+Description — required, minimum 20 characters
+Amount requested — required, numeric input
+"Add to Request" button — adds item to the list, clears form for next item
+"Cancel" link — collapses form without adding
+
+Submit button:
+
+Label: "Submit [X] Request(s)" — updates count as items are added
+Disabled until at least one item is in the list
+On submit: creates one contractor_request record per trade item — not one combined record
+Each record has: job_id, line_item_id (if applicable), trade, description, amount_requested
+
+Contractor cannot submit multiple items under the same trade in one session — if they try to add a second item with the same trade, show inline warning: "You already have a [trade] request in this submission. Add it to that item or submit separately."
+
+PM CLASSIFICATION — UNCLASSIFIED REQUESTS
+Since requests are now separated by trade, when Judson opens an unclassified request the trade is already known. Update the classification step:
+
+Show trade prominently at top of classification modal
+Pre-filter the line item dropdown to show only line items matching that trade group first, then show all others below a divider
+This makes matching faster since Judson doesn't have to hunt through the full SOW
+
+
+VERIFICATION
+
+Admin navigates to Trades settings, adds "Pest Control" — appears in contractor trade dropdown immediately
+Admin deactivates "Other" — no longer appears in dropdown
+Contractor opens change order modal — sees trade dropdown with all active trades
+Adds Electrical item with description and amount — appears in list
+Tries to add second Electrical item — blocked with warning
+Adds Plumbing item — allowed, now two items in list
+Submit button shows "Submit 2 Requests"
+Submits — two separate contractor_request records created, one per trade
+Judson opens Unclassified Requests — sees two separate cards, one labeled Electrical one labeled Plumbing
+Opens Electrical request — line item dropdown pre-filters to show electrical line items first
+Classifies and approves — budget updates correctly

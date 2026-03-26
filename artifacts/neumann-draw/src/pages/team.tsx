@@ -1,11 +1,16 @@
+import { useState } from "react";
 import { useUsers } from "@/hooks/use-users";
+import { useAllTrades, useCreateTrade, useToggleTrade } from "@/hooks/use-trades";
+import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Users, Loader2, Building2, Mail, Phone } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer } from "lucide-react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
+import { useToast } from "@/hooks/use-toast";
 
 const ROLE_COLORS: Record<string, string> = {
   owner: "bg-purple-100 text-purple-800 border-purple-200",
@@ -14,28 +19,217 @@ const ROLE_COLORS: Record<string, string> = {
   contractor: "bg-green-100 text-green-800 border-green-200",
 };
 
+type PageTab = "team" | "trades";
+
+function TradesSettings() {
+  const { data: trades, isLoading } = useAllTrades();
+  const createTrade = useCreateTrade();
+  const toggleTrade = useToggleTrade();
+  const { toast } = useToast();
+  const [newName, setNewName] = useState("");
+
+  const activeTrades = (trades ?? []).filter((t) => t.active);
+  const inactiveTrades = (trades ?? []).filter((t) => !t.active);
+
+  const handleAdd = async () => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    try {
+      await createTrade.mutateAsync(trimmed);
+      setNewName("");
+      toast({ title: "Trade added", description: `"${trimmed}" is now available in the dropdown.` });
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to add trade",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleToggle = async (id: number, active: boolean, name: string) => {
+    try {
+      await toggleTrade.mutateAsync({ id, active });
+      toast({
+        title: active ? "Trade activated" : "Trade deactivated",
+        description: `"${name}" is now ${active ? "visible" : "hidden"} in the contractor dropdown.`,
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to update trade",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-slate-500">
+        <Loader2 className="w-6 h-6 animate-spin mr-3" />
+        <p>Loading trades…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      {/* Add new trade */}
+      <Card className="border-slate-200 shadow-sm">
+        <CardContent className="p-5">
+          <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Trade</h3>
+          <div className="flex gap-2">
+            <Input
+              placeholder="e.g. Pest Control"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+              className="flex-1"
+            />
+            <Button
+              onClick={handleAdd}
+              disabled={!newName.trim() || createTrade.isPending}
+              className="flex-shrink-0"
+            >
+              {createTrade.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <><Plus className="w-4 h-4 mr-1.5" /> Add</>
+              )}
+            </Button>
+          </div>
+          <p className="text-xs text-slate-400 mt-2">
+            Trades are global and appear in the contractor change order dropdown.
+          </p>
+        </CardContent>
+      </Card>
+
+      {/* Active trades */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+          Active Trades ({activeTrades.length})
+        </h3>
+        <div className="space-y-2">
+          {activeTrades.map((trade) => (
+            <div
+              key={trade.id}
+              className="flex items-center justify-between px-4 py-3 bg-white rounded-lg border border-slate-200 shadow-sm"
+            >
+              <div className="flex items-center gap-3">
+                <Hammer className="w-4 h-4 text-slate-400" />
+                <span className="font-medium text-slate-800">{trade.name}</span>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-slate-400 hover:text-red-600 hover:bg-red-50 text-xs h-7"
+                onClick={() => handleToggle(trade.id, false, trade.name)}
+                disabled={toggleTrade.isPending}
+              >
+                Deactivate
+              </Button>
+            </div>
+          ))}
+          {activeTrades.length === 0 && (
+            <p className="text-sm text-slate-400 py-4 text-center">No active trades.</p>
+          )}
+        </div>
+      </div>
+
+      {/* Inactive trades */}
+      {inactiveTrades.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
+            Deactivated Trades ({inactiveTrades.length})
+          </h3>
+          <div className="space-y-2">
+            {inactiveTrades.map((trade) => (
+              <div
+                key={trade.id}
+                className="flex items-center justify-between px-4 py-3 bg-slate-50 rounded-lg border border-slate-200"
+              >
+                <div className="flex items-center gap-3">
+                  <Hammer className="w-4 h-4 text-slate-300" />
+                  <span className="text-slate-400 line-through">{trade.name}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-slate-400 hover:text-green-700 hover:bg-green-50 text-xs h-7"
+                  onClick={() => handleToggle(trade.id, true, trade.name)}
+                  disabled={toggleTrade.isPending}
+                >
+                  Reactivate
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Team() {
+  const { user } = useAuth();
   const { data: users, isLoading, error } = useUsers();
+  const [tab, setTab] = useState<PageTab>("team");
+
+  const canManageTrades = user?.role === "pm" || user?.role === "owner";
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">Team</h1>
-            <p className="mt-2 text-slate-600">All user accounts in NeumannDraw.</p>
+            <p className="mt-2 text-slate-600">
+              {tab === "team" ? "All user accounts in NeumannDraw." : "Manage available trades for change order requests."}
+            </p>
           </div>
-          <Link href="/team/new">
-            <Button className="w-full sm:w-auto shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5">
-              <Plus className="w-4 h-4 mr-2" />
-              Add Team Member
-            </Button>
-          </Link>
+          {tab === "team" && (
+            <Link href="/team/new">
+              <Button className="w-full sm:w-auto shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5">
+                <Plus className="w-4 h-4 mr-2" />
+                Add Team Member
+              </Button>
+            </Link>
+          )}
         </div>
 
-        {isLoading ? (
+        {/* Tabs */}
+        {canManageTrades && (
+          <div className="flex gap-1 mb-8 border-b border-slate-200">
+            <button
+              onClick={() => setTab("team")}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                tab === "team"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              Team Members
+            </button>
+            <button
+              onClick={() => setTab("trades")}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                tab === "trades"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <Hammer className="w-4 h-4" />
+              Trades
+            </button>
+          </div>
+        )}
+
+        {tab === "trades" ? (
+          <TradesSettings />
+        ) : isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-500">
             <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
             <p>Loading team...</p>
@@ -68,7 +262,7 @@ export default function Team() {
                   <CardContent className="p-6">
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold text-lg shadow-sm flex-shrink-0">
-                        {user.name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)}
+                        {user.name.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2)}
                       </div>
                       <Badge
                         variant="outline"

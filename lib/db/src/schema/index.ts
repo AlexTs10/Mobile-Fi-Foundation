@@ -179,12 +179,21 @@ export const contractorRequestsTable = pgTable("contractor_requests", {
   jobId: integer("job_id").notNull().references(() => jobsTable.id),
   submittedByUserId: integer("submitted_by_user_id").notNull().references(() => usersTable.id),
   lineItemId: integer("line_item_id").references(() => lineItemsTable.id),
+  trade: text("trade"),
   description: text("description").notNull(),
   amountRequested: numeric("amount_requested").notNull(),
   status: contractorRequestStatusEnum("status").notNull().default("pending"),
   classifiedAs: text("classified_as"),
   classifiedByUserId: integer("classified_by_user_id").references(() => usersTable.id),
   rejectionReason: text("rejection_reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const tradesTable = pgTable("trades", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  createdByUserId: integer("created_by_user_id").references(() => usersTable.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -330,3 +339,4 @@ export type TemplateCostAccuracyLog = typeof templateCostAccuracyLogTable.$infer
 export type MaterialsSpending = typeof materialsSpendingTable.$inferSelect;
 export type JobMilestoneDate = typeof jobMilestoneDatesTable.$inferSelect;
 export type JobCostPerSqft = typeof jobCostPerSqftTable.$inferSelect;
+export type Trade = typeof tradesTable.$inferSelect;
