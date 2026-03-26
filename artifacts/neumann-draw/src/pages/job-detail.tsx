@@ -708,7 +708,7 @@ export default function JobDetail() {
   }
 
   // ── Inline leaf row ──────────────────────────────────────────────────
-  function InlineLeafRow({ item, isChild = false }: { item: LineItemWithChildren; isChild?: boolean }) {
+  function InlineLeafRow({ item, isChild = false, index = 0 }: { item: LineItemWithChildren; isChild?: boolean; index?: number }) {
     const {
       attributes: leafAttr, listeners: leafListeners, setNodeRef: leafRef,
       transform: leafTransform, transition: leafTransition, isDragging: isLeafDragging,
@@ -726,6 +726,8 @@ export default function JobDetail() {
     const [draftDesQty, setDraftDesQty] = useState<string | null>(null);
     const [draftDesCpu, setDraftDesCpu] = useState<string | null>(null);
     const [isLeafExpanded, setIsLeafExpanded] = useState(true);
+    const [constMatOpen, setConstMatOpen] = useState(false);
+    const [desMatOpen, setDesMatOpen] = useState(false);
 
     const liveLabor = ((parseFloat(draftQty ?? item.quantity) || 0) * (parseFloat(draftPpu ?? item.pricePerUnit) || 0));
     const liveConstr = ((parseFloat(draftMatQty ?? item.materialsQuantity ?? "0") || 0) * (parseFloat(draftMatCpu ?? item.materialsCostPerUnit ?? "0") || 0));
@@ -742,9 +744,12 @@ export default function JobDetail() {
     const showMatRow = canEdit || hasConstrMaterials;
     const showDesRow = canEdit || hasDesMaterials;
 
+    const purchaserInitials = (type: string) => type === "contractor" ? "C" : "NH";
     const purchaserLabel = (type: string) => type === "contractor" ? "Contractor" : "Neumann Homes";
 
-    const headerRowBase = `transition-colors duration-700 group ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : isSelected ? "bg-primary/5" : "hover:bg-slate-50/60"}`;
+    const altBg = index % 2 === 0 ? "" : "bg-slate-50/50";
+    const headerRowBase = `transition-colors duration-700 group ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : isSelected ? "bg-primary/5" : `${altBg} hover:bg-slate-50/60`}`;
+    const subRowBg = flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : altBg;
     const subIndent = isChild ? "pl-14 pr-4" : "pl-10 pr-4";
 
     return (
@@ -848,13 +853,13 @@ export default function JobDetail() {
           <>
             {/* LABOR sub-row */}
             {showLaborRow && (
-              <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-blue-50/30"} border-t border-blue-100/60`}>
-                <td className={`py-2 align-top ${subIndent}`}>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 uppercase tracking-wide">
-                    <HardHat className="w-3 h-3" /> Labor
+              <tr className={`${subRowBg} border-t border-slate-100`}>
+                <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
+                    <HardHat className="w-3 h-3 text-blue-400" /> Labor
                   </span>
                 </td>
-                <td className="px-4 py-2 align-top hidden sm:table-cell">
+                <td className="px-4 py-1.5 align-middle hidden sm:table-cell">
                   <div className="flex items-center gap-1 flex-wrap">
                     <InlineCell value={item.quantity} type="number" placeholder="qty"
                       onSave={v => {
@@ -884,7 +889,7 @@ export default function JobDetail() {
                       className="w-20 text-blue-700" />
                   </div>
                 </td>
-                <td className="px-4 py-2 align-top text-right">
+                <td className="px-4 py-1.5 align-middle text-right">
                   {liveLabor > 0 || Number(item.totalBudgeted) > 0 ? (
                     <span className="text-sm font-semibold text-blue-700">
                       {formatMoney(liveLabor > 0 ? liveLabor : Number(item.quantity) * Number(item.pricePerUnit))}
@@ -893,7 +898,7 @@ export default function JobDetail() {
                     <span className="text-xs text-slate-300 italic">—</span>
                   )}
                 </td>
-                <td className="px-4 py-2 align-top">
+                <td className="px-4 py-1.5 align-middle">
                   <InlineAssignee item={item} />
                   {item.laborDescription && (
                     <p className="text-xs text-slate-400 mt-1 italic">{item.laborDescription}</p>
@@ -904,25 +909,42 @@ export default function JobDetail() {
 
             {/* CONST. MATERIALS sub-row */}
             {showMatRow && (
-              <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-violet-50/30"} border-t border-violet-100/60`}>
-                <td className={`py-2 align-top ${subIndent}`}>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-600 uppercase tracking-wide">
-                    <Package className="w-3 h-3" /> Const. Materials
-                  </span>
-                  {canEdit ? (
-                    <select
-                      value={item.constructionMaterialsPurchaserType ?? "neumann_homes"}
-                      onChange={e => saveField(item.id, "constructionMaterialsPurchaserType", e.target.value)}
-                      className="mt-0.5 block text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-violet-300"
-                    >
-                      <option value="neumann_homes">Neumann Homes</option>
-                      <option value="contractor">Contractor</option>
-                    </select>
-                  ) : (
-                    <div className="text-[10px] text-slate-400 mt-0.5">{purchaserLabel(item.constructionMaterialsPurchaserType ?? "neumann_homes")}</div>
-                  )}
+              <tr className={`${subRowBg} border-t border-slate-100`}>
+                <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
+                      <Package className="w-3 h-3 text-violet-400" /> Const. Mat.
+                    </span>
+                    {canEdit ? (
+                      <div className="relative">
+                        <button
+                          title={purchaserLabel(item.constructionMaterialsPurchaserType ?? "neumann_homes")}
+                          onBlur={() => setTimeout(() => setConstMatOpen(false), 150)}
+                          onClick={e => { e.stopPropagation(); setConstMatOpen(v => !v); }}
+                          className="h-5 min-w-[22px] px-1 rounded-full bg-slate-100 hover:bg-violet-100 text-slate-500 text-[9px] font-bold flex items-center justify-center transition-colors"
+                        >
+                          {purchaserInitials(item.constructionMaterialsPurchaserType ?? "neumann_homes")}
+                        </button>
+                        {constMatOpen && (
+                          <div className="absolute left-0 top-6 z-50 bg-white border border-slate-200 rounded-lg shadow-lg p-1 min-w-[130px]">
+                            {["neumann_homes", "contractor"].map(v => (
+                              <button
+                                key={v}
+                                onMouseDown={() => { saveField(item.id, "constructionMaterialsPurchaserType", v); setConstMatOpen(false); }}
+                                className={`w-full text-left px-3 py-1.5 text-xs rounded hover:bg-slate-50 ${(item.constructionMaterialsPurchaserType ?? "neumann_homes") === v ? "text-violet-700 font-medium" : "text-slate-600"}`}
+                              >
+                                {purchaserLabel(v)}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">{purchaserLabel(item.constructionMaterialsPurchaserType ?? "neumann_homes")}</span>
+                    )}
+                  </div>
                 </td>
-                <td className="px-4 py-2 align-top hidden sm:table-cell">
+                <td className="px-4 py-1.5 align-middle hidden sm:table-cell">
                   <div className="flex items-center gap-1 flex-wrap">
                     <InlineCell value={item.materialsQuantity ?? ""} type="number" placeholder="qty"
                       onSave={v => saveField(item.id, "materialsQuantity", v)}
@@ -938,7 +960,7 @@ export default function JobDetail() {
                       className="w-20 text-violet-700" />
                   </div>
                 </td>
-                <td className="px-4 py-2 align-top text-right">
+                <td className="px-4 py-1.5 align-middle text-right">
                   {hasConstrMaterials || liveConstr > 0 ? (
                     <span className="text-sm font-semibold text-violet-700">
                       {formatMoney(liveConstr > 0 ? liveConstr : parseFloat(item.materialsTotal ?? "0"))}
@@ -947,7 +969,7 @@ export default function JobDetail() {
                     <span className="text-xs text-slate-300 italic">—</span>
                   )}
                 </td>
-                <td className="px-4 py-2 align-top">
+                <td className="px-4 py-1.5 align-middle">
                   {item.constructionMaterialsDescription && (
                     <p className="text-xs text-violet-400 italic">{item.constructionMaterialsDescription}</p>
                   )}
@@ -957,25 +979,42 @@ export default function JobDetail() {
 
             {/* DESIGN MATERIALS sub-row */}
             {showDesRow && (
-              <tr className={`${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-teal-50/30"} border-t border-teal-100/60`}>
-                <td className={`py-2 align-top ${subIndent}`}>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-600 uppercase tracking-wide">
-                    <Package className="w-3 h-3" /> Design Materials
-                  </span>
-                  {canEdit ? (
-                    <select
-                      value={item.designMaterialsPurchaserType ?? "neumann_homes"}
-                      onChange={e => saveField(item.id, "designMaterialsPurchaserType", e.target.value)}
-                      className="mt-0.5 block text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1 py-0.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-300"
-                    >
-                      <option value="neumann_homes">Neumann Homes</option>
-                      <option value="contractor">Contractor</option>
-                    </select>
-                  ) : (
-                    <div className="text-[10px] text-slate-400 mt-0.5">{purchaserLabel(item.designMaterialsPurchaserType ?? "neumann_homes")}</div>
-                  )}
+              <tr className={`${subRowBg} border-t border-slate-100`}>
+                <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
+                      <Package className="w-3 h-3 text-teal-400" /> Design Mat.
+                    </span>
+                    {canEdit ? (
+                      <div className="relative">
+                        <button
+                          title={purchaserLabel(item.designMaterialsPurchaserType ?? "neumann_homes")}
+                          onBlur={() => setTimeout(() => setDesMatOpen(false), 150)}
+                          onClick={e => { e.stopPropagation(); setDesMatOpen(v => !v); }}
+                          className="h-5 min-w-[22px] px-1 rounded-full bg-slate-100 hover:bg-teal-100 text-slate-500 text-[9px] font-bold flex items-center justify-center transition-colors"
+                        >
+                          {purchaserInitials(item.designMaterialsPurchaserType ?? "neumann_homes")}
+                        </button>
+                        {desMatOpen && (
+                          <div className="absolute left-0 top-6 z-50 bg-white border border-slate-200 rounded-lg shadow-lg p-1 min-w-[130px]">
+                            {["neumann_homes", "contractor"].map(v => (
+                              <button
+                                key={v}
+                                onMouseDown={() => { saveField(item.id, "designMaterialsPurchaserType", v); setDesMatOpen(false); }}
+                                className={`w-full text-left px-3 py-1.5 text-xs rounded hover:bg-slate-50 ${(item.designMaterialsPurchaserType ?? "neumann_homes") === v ? "text-teal-700 font-medium" : "text-slate-600"}`}
+                              >
+                                {purchaserLabel(v)}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">{purchaserLabel(item.designMaterialsPurchaserType ?? "neumann_homes")}</span>
+                    )}
+                  </div>
                 </td>
-                <td className="px-4 py-2 align-top hidden sm:table-cell">
+                <td className="px-4 py-1.5 align-middle hidden sm:table-cell">
                   <div className="flex items-center gap-1 flex-wrap">
                     <InlineCell value={item.designMaterialsQuantity ?? ""} type="number" placeholder="qty"
                       onSave={v => saveField(item.id, "designMaterialsQuantity", v)}
@@ -991,7 +1030,7 @@ export default function JobDetail() {
                       className="w-20 text-teal-700" />
                   </div>
                 </td>
-                <td className="px-4 py-2 align-top text-right">
+                <td className="px-4 py-1.5 align-middle text-right">
                   {hasDesMaterials || liveDes > 0 ? (
                     <span className="text-sm font-semibold text-teal-700">
                       {formatMoney(liveDes > 0 ? liveDes : parseFloat(item.designMaterialsTotal ?? "0"))}
@@ -1000,7 +1039,7 @@ export default function JobDetail() {
                     <span className="text-xs text-slate-300 italic">—</span>
                   )}
                 </td>
-                <td className="px-4 py-2 align-top">
+                <td className="px-4 py-1.5 align-middle">
                   {item.designMaterialsDescription && (
                     <p className="text-xs text-teal-400 italic">{item.designMaterialsDescription}</p>
                   )}
@@ -1157,7 +1196,7 @@ export default function JobDetail() {
               onDragEnd={(e) => handleChildDragEnd(item.id, e)}
             >
               <SortableContext items={children.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                {children.map(child => <InlineLeafRow key={child.id} item={child} isChild />)}
+                {children.map((child, idx) => <InlineLeafRow key={child.id} item={child} isChild index={idx} />)}
               </SortableContext>
             </DndContext>
             {newRowsForThisParent.map(r => <NewChildRowForm key={r.tempId} row={r} />)}
@@ -2210,9 +2249,9 @@ export default function JobDetail() {
                 </thead>
                 <SortableContext items={localRootItems.map(i => i.id)} strategy={verticalListSortingStrategy}>
                   <tbody className="divide-y divide-slate-100">
-                    {localRootItems.map(item => {
+                    {localRootItems.map((item, i) => {
                       if (item.isGroup || item.children?.length > 0) return <InlineParentRow key={item.id} item={item} />;
-                      return <InlineLeafRow key={item.id} item={item} />;
+                      return <InlineLeafRow key={item.id} item={item} index={i} />;
                     })}
                     {/* New rows for root-level items */}
                     {newChildRows.filter(r => r.parentLineItemId === null).map(r => <NewChildRowForm key={r.tempId} row={r} />)}
