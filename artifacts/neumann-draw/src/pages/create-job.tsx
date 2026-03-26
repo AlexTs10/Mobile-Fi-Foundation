@@ -7,24 +7,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useCreateJob } from "@/hooks/use-jobs";
+import { useAllRenovationTypes } from "@/hooks/use-renovation-types";
 import { ArrowLeft, Building2, Loader2 } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
-
-const RENOVATION_TYPES = [
-  { value: "full_gut", label: "Full Gut Renovation" },
-  { value: "kitchen_bath", label: "Kitchen & Bath" },
-  { value: "addition", label: "Addition" },
-  { value: "interior_refresh", label: "Interior Refresh" },
-  { value: "exterior_only", label: "Exterior Only" },
-  { value: "structural", label: "Structural Repair" },
-  { value: "mixed", label: "Mixed / Other" },
-];
 
 export default function CreateJob() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const createJob = useCreateJob();
+  const { data: renovationTypes = [] } = useAllRenovationTypes();
   
   const [address, setAddress] = useState("");
   const [status, setStatus] = useState<"under_contract" | "active" | "complete">("under_contract");
@@ -138,8 +130,8 @@ export default function CreateJob() {
                       <SelectValue placeholder="Select type…" />
                     </SelectTrigger>
                     <SelectContent>
-                      {RENOVATION_TYPES.map(rt => (
-                        <SelectItem key={rt.value} value={rt.value}>{rt.label}</SelectItem>
+                      {renovationTypes.map(rt => (
+                        <SelectItem key={rt.name} value={rt.name}>{rt.name}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>

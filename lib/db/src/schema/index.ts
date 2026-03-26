@@ -199,6 +199,14 @@ export const tradesTable = pgTable("trades", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const renovationTypesTable = pgTable("renovation_types", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  createdByUserId: integer("created_by_user_id").references(() => usersTable.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const contractorSpecialtiesTable = pgTable("contractor_specialties", {
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(),

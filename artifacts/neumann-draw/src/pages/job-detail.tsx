@@ -16,6 +16,7 @@ import { useContractors } from "@/hooks/use-contractors";
 import { useAuth } from "@/hooks/use-auth";
 import { useLineItemBudgets } from "@/hooks/use-draw-requests";
 import { useTemplates, useLoadTemplate } from "@/hooks/use-templates";
+import { useAllRenovationTypes } from "@/hooks/use-renovation-types";
 import { Navbar } from "@/components/layout/navbar";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
@@ -112,16 +113,6 @@ interface NewChildRow {
 const formatMoney = (amount: string | number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(amount));
 
-const RENOVATION_TYPES = [
-  { value: "full_gut", label: "Full Gut Renovation" },
-  { value: "kitchen_bath", label: "Kitchen & Bath" },
-  { value: "addition", label: "Addition" },
-  { value: "interior_refresh", label: "Interior Refresh" },
-  { value: "exterior_only", label: "Exterior Only" },
-  { value: "structural", label: "Structural Repair" },
-  { value: "mixed", label: "Mixed / Other" },
-];
-
 let _tempIdCounter = 0;
 const tempId = () => `new-${++_tempIdCounter}`;
 
@@ -146,6 +137,7 @@ export default function JobDetail() {
   const sowSubmittedAt = jobTyped?.sowSubmittedAt ?? null;
   const isPostSow = jobStatus === "active" || jobStatus === "complete";
   const updateJobDetails = useUpdateJobDetails();
+  const { data: renovationTypes = [] } = useAllRenovationTypes();
 
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
   const [sqftEdit, setSqftEdit] = useState("");
@@ -2590,8 +2582,8 @@ export default function JobDetail() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="_none">None</SelectItem>
-                  {RENOVATION_TYPES.map(rt => (
-                    <SelectItem key={rt.value} value={rt.value}>{rt.label}</SelectItem>
+                  {renovationTypes.map(rt => (
+                    <SelectItem key={rt.name} value={rt.name}>{rt.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

@@ -6,13 +6,18 @@ import {
   useCreateContractorSpecialty,
   useToggleContractorSpecialty,
 } from "@/hooks/use-contractor-specialties";
+import {
+  useAllRenovationTypes,
+  useCreateRenovationType,
+  useToggleRenovationType,
+} from "@/hooks/use-renovation-types";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer, HardHat } from "lucide-react";
+import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer, HardHat, Home } from "lucide-react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
@@ -24,7 +29,7 @@ const ROLE_COLORS: Record<string, string> = {
   contractor: "bg-green-100 text-green-800 border-green-200",
 };
 
-type PageTab = "team" | "trades" | "specialties";
+type PageTab = "team" | "trades" | "specialties" | "renovation-types";
 
 function TradesSettings() {
   const { data: trades, isLoading } = useAllTrades();
@@ -321,6 +326,152 @@ function ContractorSpecialtiesSettings() {
   );
 }
 
+function RenovationTypesSettings() {
+  const { data: renovationTypes, isLoading } = useAllRenovationTypes();
+  const createRenovationType = useCreateRenovationType();
+  const toggleRenovationType = useToggleRenovationType();
+  const { toast } = useToast();
+  const [newName, setNewName] = useState("");
+
+  const activeTypes = (renovationTypes ?? []).filter((t) => t.active);
+  const inactiveTypes = (renovationTypes ?? []).filter((t) => !t.active);
+
+  const handleAdd = async () => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    try {
+      await createRenovationType.mutateAsync(trimmed);
+      setNewName("");
+      toast({ title: "Renovation type added", description: `"${trimmed}" is now available when creating projects.` });
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to add renovation type",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleToggle = async (id: number, active: boolean, name: string) => {
+    try {
+      await toggleRenovationType.mutateAsync({ id, active });
+      toast({
+        title: active ? "Renovation type activated" : "Renovation type deactivated",
+        description: `"${name}" is now ${active ? "visible" : "hidden"} in the project creation dropdown.`,
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to update renovation type",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-slate-500">
+        <Loader2 className="w-6 h-6 animate-spin mr-3" />
+        <p>Loading renovation types…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      <Card className="border-slate-200 shadow-sm">
+        <CardContent className="p-5">
+          <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Renovation Type</h3>
+          <div className="flex gap-2">
+            <Input
+              placeholder="e.g. Basement Finishing"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+              className="flex-1"
+            />
+            <Button
+              onClick={handleAdd}
+              disabled={!newName.trim() || createRenovationType.isPending}
+              className="flex-shrink-0"
+            >
+              {createRenovationType.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <><Plus className="w-4 h-4 mr-1.5" /> Add</>
+              )}
+            </Button>
+          </div>
+          <p className="text-xs text-slate-400 mt-2">
+            Renovation types appear in the project creation dropdown.
+          </p>
+        </CardContent>
+      </Card>
+
+      <div>
+        <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+          Active Renovation Types ({activeTypes.length})
+        </h3>
+        <div className="space-y-2">
+          {activeTypes.map((type) => (
+            <div
+              key={type.id}
+              className="flex items-center justify-between px-4 py-3 bg-white rounded-lg border border-slate-200 shadow-sm"
+            >
+              <div className="flex items-center gap-3">
+                <Home className="w-4 h-4 text-slate-400" />
+                <span className="font-medium text-slate-800">{type.name}</span>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-slate-400 hover:text-red-600 hover:bg-red-50 text-xs h-7"
+                onClick={() => handleToggle(type.id, false, type.name)}
+                disabled={toggleRenovationType.isPending}
+              >
+                Deactivate
+              </Button>
+            </div>
+          ))}
+          {activeTypes.length === 0 && (
+            <p className="text-sm text-slate-400 py-4 text-center">No active renovation types.</p>
+          )}
+        </div>
+      </div>
+
+      {inactiveTypes.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
+            Deactivated Renovation Types ({inactiveTypes.length})
+          </h3>
+          <div className="space-y-2">
+            {inactiveTypes.map((type) => (
+              <div
+                key={type.id}
+                className="flex items-center justify-between px-4 py-3 bg-slate-50 rounded-lg border border-slate-200"
+              >
+                <div className="flex items-center gap-3">
+                  <Home className="w-4 h-4 text-slate-300" />
+                  <span className="text-slate-400 line-through">{type.name}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-slate-400 hover:text-green-700 hover:bg-green-50 text-xs h-7"
+                  onClick={() => handleToggle(type.id, true, type.name)}
+                  disabled={toggleRenovationType.isPending}
+                >
+                  Reactivate
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Team() {
   const { user } = useAuth();
   const { data: users, isLoading, error } = useUsers();
@@ -328,7 +479,8 @@ export default function Team() {
 
   const canManageTrades = user?.role === "pm" || user?.role === "owner";
   const canManageSpecialties = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
-  const showAdminTabs = canManageTrades || canManageSpecialties;
+  const canManageRenovationTypes = user?.role === "pm" || user?.role === "owner";
+  const showAdminTabs = canManageTrades || canManageSpecialties || canManageRenovationTypes;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -396,10 +548,25 @@ export default function Team() {
                 Specialties
               </button>
             )}
+            {canManageRenovationTypes && (
+              <button
+                onClick={() => setTab("renovation-types")}
+                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                  tab === "renovation-types"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Home className="w-4 h-4" />
+                Project Types
+              </button>
+            )}
           </div>
         )}
 
-        {tab === "specialties" ? (
+        {tab === "renovation-types" ? (
+          <RenovationTypesSettings />
+        ) : tab === "specialties" ? (
           <ContractorSpecialtiesSettings />
         ) : tab === "trades" ? (
           <TradesSettings />
