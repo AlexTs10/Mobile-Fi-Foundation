@@ -152,10 +152,11 @@ export default function ChangeOrderForm() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const params = new URLSearchParams(window.location.search);
-  const returnTo = params.get("returnTo") || "/change-orders";
+  const searchParams = new URLSearchParams(window.location.search);
+  const returnTo = searchParams.get("returnTo") || "/change-orders";
+  const jobIdFromUrl = searchParams.get("jobId") ? parseInt(searchParams.get("jobId")!) : null;
 
-  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(jobIdFromUrl);
   const [items, setItems] = useState<DraftItem[]>([]);
   const [showItemForm, setShowItemForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -218,7 +219,7 @@ export default function ChangeOrderForm() {
       <Navbar />
 
       <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-8">
-        <Link href={returnTo !== "/change-orders" ? returnTo : "/change-orders"}>
+        <Link href={returnTo}>
           <Button variant="ghost" size="sm" className="-ml-2 mb-6 text-slate-600 hover:text-slate-900">
             <ArrowLeft className="w-4 h-4 mr-2" /> Back
           </Button>

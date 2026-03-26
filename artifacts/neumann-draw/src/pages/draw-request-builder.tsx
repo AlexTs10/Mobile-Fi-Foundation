@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRoute, useLocation, Link } from "wouter";
 import { useJob } from "@/hooks/use-jobs";
 import { useLineItemBudgets, type LineItemBudget } from "@/hooks/use-draw-requests";
@@ -6,26 +6,10 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { ArrowLeft, Loader2, AlertCircle, Send, PlusCircle, X, ClipboardList } from "lucide-react";
+import { ArrowLeft, Loader2, AlertCircle, PlusCircle } from "lucide-react";
 import { motion } from "framer-motion";
 
-export interface PendingAdditionalPayment {
-  description: string;
-  amount: number;
-}
-
 const DRAFT_KEY = "neumann_draw_draft";
-const CO_RETURN_FLAG = "neumann_co_submitted";
 
 const formatMoney = (n: number | string) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n));
@@ -33,86 +17,6 @@ const formatMoney = (n: number | string) =>
 interface LineItemState {
   type: "full" | "custom" | "none";
   customInput: string;
-}
-
-// ─── Additional Payment Modal ──────────────────────────────────────────────────
-function AdditionalPaymentModal({
-  onAdd,
-  onClose,
-}: {
-  onAdd: (description: string, amount: number) => void;
-  onClose: () => void;
-}) {
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-
-  const descLen = description.trim().length;
-  const amountNum = parseFloat(amount);
-  const canAdd = descLen >= 20 && !isNaN(amountNum) && amountNum > 0;
-
-  const handleAdd = () => {
-    if (!canAdd) return;
-    onAdd(description.trim(), amountNum);
-    onClose();
-  };
-
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Request a Change Order or Additional Payment</DialogTitle>
-          <DialogDescription>
-            Describe the work and the amount needed. Your PM will review and classify the request.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label className="text-sm font-semibold text-slate-700">
-                Description <span className="text-destructive">*</span>
-              </Label>
-              <span className={`text-xs ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
-                {descLen >= 20 ? "✓" : `${20 - descLen} more chars needed`}
-              </span>
-            </div>
-            <Textarea
-              placeholder="Describe the work or cost you're requesting payment for…"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="min-h-[110px] resize-none"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-sm font-semibold text-slate-700">
-              Amount Requested <span className="text-destructive">*</span>
-            </Label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">$</span>
-              <Input
-                type="number"
-                step="0.01"
-                min="0.01"
-                placeholder="0.00"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="pl-7"
-              />
-            </div>
-          </div>
-        </div>
-
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!canAdd} onClick={handleAdd}>
-            <Send className="w-4 h-4 mr-2" />
-            Add to Request
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 function resolveAmount(state: LineItemState, budget: LineItemBudget): number {
@@ -253,15 +157,7 @@ export default function DrawRequestBuilder() {
   const { data: budgets, isLoading: budgetLoading } = useLineItemBudgets(jobId);
 
   const [states, setStates] = useState<Record<number, LineItemState>>({});
-  const [showAdditionalModal, setShowAdditionalModal] = useState(false);
-  const [pendingAdditionalPayment, setPendingAdditionalPayment] = useState<PendingAdditionalPayment | null>(null);
   const [workDescription, setWorkDescription] = useState("");
-
-  useEffect(() => {
-    if (sessionStorage.getItem(CO_RETURN_FLAG)) {
-      sessionStorage.removeItem(CO_RETURN_FLAG);
-    }
-  }, []);
 
   const isLoading = jobLoading || budgetLoading;
 
@@ -282,20 +178,9 @@ export default function DrawRequestBuilder() {
     return amt > 0 && !exceedsBalance;
   });
 
-  // Any amount entered, valid or not (over-balance counts as "something selected")
-  const hasAnyPositiveAmount = (budgets || []).some((b) =>
-    resolveAmount(getState(b.lineItemId), b) > 0
-  );
-
   const descLen = workDescription.trim().length;
-  const hasPendingCO = pendingAdditionalPayment !== null;
 
-  // CO-only: truly nothing selected (not just invalid) AND a CO is queued
-  const coOnlyMode = !hasAnyPositiveAmount && hasPendingCO;
-
-  const canReview =
-    (hasValidAmount && descLen >= 20) || // standard: valid line items + description
-    coOnlyMode;                          // CO-only: zero amounts + pending CO
+  const canReview = hasValidAmount && descLen >= 20;
 
   const handleReview = () => {
     if (!job || !budgets) return;
@@ -312,7 +197,6 @@ export default function DrawRequestBuilder() {
       workCompletedDescription: workDescription.trim(),
       selections,
       budgets,
-      pendingAdditionalPayment: pendingAdditionalPayment ?? undefined,
     };
     localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     setLocation(`/jobs/${jobId}/draw-request/review`);
@@ -390,11 +274,7 @@ export default function DrawRequestBuilder() {
         {/* Work description */}
         <div className="mt-6">
           <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-            Description of Work Completed{" "}
-            {coOnlyMode
-              ? <span className="text-slate-400 font-normal text-xs">(optional when submitting only a change order)</span>
-              : <span className="text-red-500">*</span>
-            }
+            Description of Work Completed <span className="text-red-500">*</span>
           </label>
           <textarea
             value={workDescription}
@@ -403,61 +283,23 @@ export default function DrawRequestBuilder() {
             rows={4}
             className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"
           />
-          {!coOnlyMode && (
-            <p className={`text-xs mt-1 ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
-              {descLen >= 20 ? "✓ Good to go" : `${descLen} / 20 characters minimum`}
-            </p>
-          )}
+          <p className={`text-xs mt-1 ${descLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+            {descLen >= 20 ? "✓ Good to go" : `${descLen} / 20 characters minimum`}
+          </p>
         </div>
 
-        {/* Pending additional payment card */}
-        {pendingAdditionalPayment && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mt-6"
-          >
-            <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 flex items-start gap-3">
-              <ClipboardList className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
-                    Pending Additional Payment Request
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setPendingAdditionalPayment(null)}
-                    className="flex items-center gap-1 text-xs font-semibold text-amber-600 hover:text-amber-800 flex-shrink-0 transition-colors"
-                    aria-label="Remove pending additional payment"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    Remove
-                  </button>
-                </div>
-                <p className="text-sm text-amber-900 mt-1 leading-snug line-clamp-2">
-                  {pendingAdditionalPayment.description}
-                </p>
-                <p className="text-base font-bold text-amber-800 mt-1">
-                  {formatMoney(pendingAdditionalPayment.amount)}
-                </p>
-              </div>
-            </div>
-          </motion.div>
-        )}
-
-        {/* Request additional payment button */}
-        {!pendingAdditionalPayment && (
-          <div className="mt-6">
+        {/* Request change order link */}
+        <div className="mt-6">
+          <Link href={`/change-orders/new?jobId=${jobId}&returnTo=/jobs/${jobId}/draw-request/new`}>
             <Button
               variant="outline"
               className="w-full h-11 text-sm font-semibold border-slate-300 text-slate-700 hover:bg-slate-50 hover:border-slate-400"
-              onClick={() => setShowAdditionalModal(true)}
             >
               <PlusCircle className="w-4 h-4 mr-2 text-slate-500" />
               Request a Change Order or Additional Payment
             </Button>
-          </div>
-        )}
+          </Link>
+        </div>
 
         {/* Running total + submit */}
         <div className="mt-4 space-y-3">
@@ -478,22 +320,11 @@ export default function DrawRequestBuilder() {
             <p className="text-center text-sm text-slate-400">
               {hasValidAmount && descLen < 20
                 ? "Add a description of work completed (20 chars min) to continue."
-                : hasAnyPositiveAmount && !hasValidAmount
-                  ? "Fix the exceeded balance before continuing."
-                  : "Choose an amount for at least one line item, or add a change order, to continue."}
+                : "Choose an amount for at least one line item and add a description to continue."}
             </p>
           )}
         </div>
       </main>
-
-      {showAdditionalModal && (
-        <AdditionalPaymentModal
-          onAdd={(description, amount) => {
-            setPendingAdditionalPayment({ description, amount });
-          }}
-          onClose={() => setShowAdditionalModal(false)}
-        />
-      )}
     </div>
   );
 }
