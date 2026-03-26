@@ -1938,7 +1938,7 @@ export default function JobDetail() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.name || child.trade || child.description}</span>
+                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.name || child.description || child.trade}</span>
                               {child.postSowAddition && (
                                 <span className="text-xs bg-orange-100 text-orange-700 border border-orange-200 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">Post-SOW</span>
                               )}
