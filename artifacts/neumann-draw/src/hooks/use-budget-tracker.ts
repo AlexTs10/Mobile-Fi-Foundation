@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -63,6 +63,8 @@ export interface BudgetJob {
   address: string;
   status: string;
   lineItems: BudgetLineItem[];
+  constructionMaterialsActuals: number;
+  designMaterialsActuals: number;
   jobTotals: BudgetTotals;
 }
 
@@ -75,7 +77,7 @@ export function useBudgetTracker() {
   return useQuery({
     queryKey: ["/api/budget-tracker"],
     queryFn: async () => {
-      const res = await fetch(`${BASE}/api/budget-tracker`, { headers: getHeaders() });
+      const res = await fetch(`${BASE}/api/budget-tracker`, { headers: { ...getHeaders(), "Cache-Control": "no-cache" } });
       if (!res.ok) throw new Error("Failed to fetch budget tracker data");
       return res.json() as Promise<BudgetTrackerData>;
     },
@@ -91,5 +93,22 @@ export function useBudgetTrackerJob(jobId: number) {
       return res.json() as Promise<BudgetTrackerData>;
     },
     enabled: !!jobId,
+  });
+}
+
+export function useUpdateMaterialsActuals(jobId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { constructionMaterialsActuals?: number; designMaterialsActuals?: number }) => {
+      const res = await fetch(`${BASE}/api/budget-tracker/${jobId}/materials-actuals`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getHeaders() },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("Failed to update materials actuals");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+    },
   });
 }

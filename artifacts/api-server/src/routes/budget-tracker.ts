@@ -418,6 +418,8 @@ async function buildBudgetData(jobIds: number[]) {
       address: j.address,
       status: j.status,
       lineItems: items,
+      constructionMaterialsActuals: parseFloat(j.constructionMaterialsActuals ?? "0"),
+      designMaterialsActuals: parseFloat(j.designMaterialsActuals ?? "0"),
       jobTotals: buildJobTotalsWithMaterials(leafForJob, j.id),
     };
   });
@@ -476,6 +478,27 @@ router.get(
     }
     const data = await buildBudgetData([jobId]);
     res.json(data);
+  }
+);
+
+// PATCH /api/budget-tracker/:jobId/materials-actuals — update materials actuals for a job
+router.patch(
+  "/:jobId/materials-actuals",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const jobId = parseInt(req.params.jobId);
+    if (isNaN(jobId)) { res.status(400).json({ error: "Invalid job id" }); return; }
+    const { constructionMaterialsActuals, designMaterialsActuals } = req.body as {
+      constructionMaterialsActuals?: number;
+      designMaterialsActuals?: number;
+    };
+    const updates: Record<string, string> = {};
+    if (constructionMaterialsActuals !== undefined) updates.constructionMaterialsActuals = String(constructionMaterialsActuals);
+    if (designMaterialsActuals !== undefined) updates.designMaterialsActuals = String(designMaterialsActuals);
+    if (Object.keys(updates).length === 0) { res.status(400).json({ error: "No fields to update" }); return; }
+    await db.update(jobsTable).set(updates).where(eq(jobsTable.id, jobId));
+    res.json({ ok: true });
   }
 );
 

@@ -64,6 +64,8 @@ export const jobsTable = pgTable("jobs", {
   sowSubmittedBy: integer("sow_submitted_by").references(() => usersTable.id),
   sqft: integer("sqft"),
   renovationType: text("renovation_type"),
+  constructionMaterialsActuals: numeric("construction_materials_actuals").default("0"),
+  designMaterialsActuals: numeric("design_materials_actuals").default("0"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
