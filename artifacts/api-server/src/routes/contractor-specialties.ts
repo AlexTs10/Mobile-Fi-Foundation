@@ -4,32 +4,9 @@ import { db } from "@workspace/db";
 import { contractorSpecialtiesTable } from "@workspace/db/schema";
 import { eq, asc } from "drizzle-orm";
 import { JWT_SECRET, authenticateToken, requireRole } from "../middlewares/auth.js";
+import { ensureDefaultSpecialties } from "../utils/ensure-specialty-defaults.js";
 
 const router: IRouter = Router();
-
-const DEFAULT_SPECIALTIES = [
-  "Crew Lead",
-  "Electrician",
-  "Plumber",
-  "HVAC",
-  "Painting",
-  "Flooring",
-  "Tile Installer",
-  "Countertop Installer",
-  "Cabinet Installer",
-];
-
-async function ensureDefaultSpecialties() {
-  const existing = await db
-    .select({ id: contractorSpecialtiesTable.id })
-    .from(contractorSpecialtiesTable)
-    .limit(1);
-  if (existing.length === 0) {
-    await db.insert(contractorSpecialtiesTable).values(
-      DEFAULT_SPECIALTIES.map((name) => ({ name, active: true }))
-    );
-  }
-}
 
 // GET /api/contractor-specialties — public for active specialties (needed for registration form before auth)
 // ?all=true is restricted to authenticated pm/owner/ops

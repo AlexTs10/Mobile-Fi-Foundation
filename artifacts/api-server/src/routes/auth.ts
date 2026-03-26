@@ -12,6 +12,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, or, and } from "drizzle-orm";
 import { JWT_SECRET, authenticateToken } from "../middlewares/auth.js";
+import { ensureDefaultSpecialties } from "../utils/ensure-specialty-defaults.js";
 
 const router: IRouter = Router();
 
@@ -126,6 +127,8 @@ router.post("/register/portal", async (req, res) => {
     return;
   }
 
+  await ensureDefaultSpecialties();
+
   const trimmedSpecialty = tradeSpecialty.trim();
   const [validSpecialty] = await db
     .select({ id: contractorSpecialtiesTable.id })
@@ -234,6 +237,8 @@ router.post("/register/:token", async (req, res) => {
     res.status(400).json({ error: "Trade specialty is required" });
     return;
   }
+
+  await ensureDefaultSpecialties();
 
   const trimmedSpecialty = tradeSpecialty.trim();
   const [validSpecialty] = await db
