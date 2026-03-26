@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation, Link } from "wouter";
 import { useJobs } from "@/hooks/use-jobs";
 import { useTrades } from "@/hooks/use-trades";
@@ -166,6 +166,15 @@ export default function ChangeOrderForm() {
   const submitRequest = useSubmitContractorRequest();
 
   const assignedJobs = (jobs ?? []);
+
+  useEffect(() => {
+    if (!jobs || jobIdFromUrl === null) return;
+    const isAssigned = jobs.some((j) => j.id === jobIdFromUrl);
+    if (!isAssigned) {
+      setSelectedJobId(null);
+    }
+  }, [jobs, jobIdFromUrl]);
+
   const activeTrades = (tradesData ?? []).map((t) => t.name);
   const usedTrades = items.map((i) => i.trade);
 
