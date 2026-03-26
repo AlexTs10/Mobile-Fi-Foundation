@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  ArrowLeft, Loader2, Plus, Trash2, CheckCircle, AlertTriangle, Send,
+  ArrowLeft, Loader2, Plus, Trash2, CheckCircle, AlertTriangle, Send, MapPin,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
@@ -166,6 +166,9 @@ export default function ChangeOrderForm() {
   const submitRequest = useSubmitContractorRequest();
 
   const assignedJobs = (jobs ?? []);
+  const lockedJob = jobIdFromUrl !== null
+    ? assignedJobs.find((j) => j.id === jobIdFromUrl) ?? null
+    : null;
 
   useEffect(() => {
     if (!jobs || jobIdFromUrl === null) return;
@@ -242,33 +245,51 @@ export default function ChangeOrderForm() {
         </div>
 
         <div className="space-y-5">
-          {/* Job selection */}
-          <Card className="border-slate-200 shadow-sm">
-            <CardContent className="p-5">
-              <Label className="text-sm font-semibold text-slate-700 mb-2 block">
-                Job <span className="text-destructive">*</span>
-              </Label>
-              <Select
-                value={selectedJobId?.toString() || ""}
-                onValueChange={(v) => {
-                  setSelectedJobId(parseInt(v));
-                  setItems([]);
-                  setShowItemForm(false);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a job…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {assignedJobs.map((j: { id: number; address: string }) => (
-                    <SelectItem key={j.id} value={j.id.toString()}>
-                      {j.address}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </CardContent>
-          </Card>
+          {/* Job — locked read-only card (project context) or picker (direct navigation).
+              Show card when jobIdFromUrl is set and jobs are still loading OR job is confirmed valid.
+              Fall back to picker only when jobs have loaded and the jobId isn't in contractor's list. */}
+          {jobIdFromUrl !== null && (lockedJob !== null || !jobs) ? (
+            <Card className="border-slate-200 shadow-sm">
+              <CardContent className="p-5 flex items-start gap-3">
+                <MapPin className="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Job</div>
+                  {lockedJob ? (
+                    <div className="font-semibold text-slate-900">{lockedJob.address}</div>
+                  ) : (
+                    <div className="h-4 w-48 bg-slate-200 rounded animate-pulse mt-0.5" />
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="border-slate-200 shadow-sm">
+              <CardContent className="p-5">
+                <Label className="text-sm font-semibold text-slate-700 mb-2 block">
+                  Job <span className="text-destructive">*</span>
+                </Label>
+                <Select
+                  value={selectedJobId?.toString() || ""}
+                  onValueChange={(v) => {
+                    setSelectedJobId(parseInt(v));
+                    setItems([]);
+                    setShowItemForm(false);
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a job…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {assignedJobs.map((j: { id: number; address: string }) => (
+                      <SelectItem key={j.id} value={j.id.toString()}>
+                        {j.address}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Items list */}
           {selectedJobId && (
