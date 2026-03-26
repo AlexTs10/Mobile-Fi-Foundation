@@ -326,7 +326,9 @@ export default function Team() {
   const { data: users, isLoading, error } = useUsers();
   const [tab, setTab] = useState<PageTab>("team");
 
-  const canManageTrades = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
+  const canManageTrades = user?.role === "pm" || user?.role === "owner";
+  const canManageSpecialties = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
+  const showAdminTabs = canManageTrades || canManageSpecialties;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -355,7 +357,7 @@ export default function Team() {
         </div>
 
         {/* Tabs */}
-        {canManageTrades && (
+        {showAdminTabs && (
           <div className="flex gap-1 mb-8 border-b border-slate-200">
             <button
               onClick={() => setTab("team")}
@@ -368,28 +370,32 @@ export default function Team() {
               <Users className="w-4 h-4" />
               Team Members
             </button>
-            <button
-              onClick={() => setTab("trades")}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-                tab === "trades"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              <Hammer className="w-4 h-4" />
-              Trades
-            </button>
-            <button
-              onClick={() => setTab("specialties")}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-                tab === "specialties"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              <HardHat className="w-4 h-4" />
-              Specialties
-            </button>
+            {canManageTrades && (
+              <button
+                onClick={() => setTab("trades")}
+                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                  tab === "trades"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Hammer className="w-4 h-4" />
+                Trades
+              </button>
+            )}
+            {canManageSpecialties && (
+              <button
+                onClick={() => setTab("specialties")}
+                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                  tab === "specialties"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <HardHat className="w-4 h-4" />
+                Specialties
+              </button>
+            )}
           </div>
         )}
 
