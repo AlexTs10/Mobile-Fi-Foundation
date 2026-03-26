@@ -829,7 +829,6 @@ function ClassifyModal({
 
   const handleOpenNewItem = () => {
     setShowNewItem(true);
-    setLineItemId("");
   };
 
   const handleCloseNewItem = () => {
@@ -1015,7 +1014,7 @@ function ClassifyModal({
             onClick={() => handleSubmit("reject")}
             disabled={classify.isPending}
           >
-            Reject
+            Reject Request
           </Button>
           <div className="flex gap-2 ml-auto">
             <Button variant="outline" onClick={onClose} disabled={classify.isPending}>
