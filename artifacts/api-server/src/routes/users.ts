@@ -27,6 +27,7 @@ router.get(
         email: usersTable.email,
         phone: usersTable.phone,
         role: usersTable.role,
+        tradeSpecialty: usersTable.tradeSpecialty,
         createdAt: usersTable.createdAt,
       })
       .from(usersTable)

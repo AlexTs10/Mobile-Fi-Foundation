@@ -5,10 +5,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HardHat, ArrowRight, Loader2, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/use-auth";
+import { useContractorSpecialties } from "@/hooks/use-contractor-specialties";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -22,11 +24,14 @@ export default function ContractorRegister() {
   const [isLoading, setIsLoading] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
+  const { data: specialties, isLoading: specialtiesLoading } = useContractorSpecialties();
+
   const [formData, setFormData] = useState({
     name: "",
     companyName: "",
     email: "",
     phone: "",
+    tradeSpecialty: "",
     password: "",
     confirmPassword: "",
     achRouting: "",
@@ -62,7 +67,11 @@ export default function ContractorRegister() {
   };
 
   const passwordsMatch = formData.password === formData.confirmPassword;
-  const canSubmit = !isLoading && passwordsMatch && formData.confirmPassword.length > 0;
+  const canSubmit =
+    !isLoading &&
+    passwordsMatch &&
+    formData.confirmPassword.length > 0 &&
+    formData.tradeSpecialty.length > 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,6 +158,25 @@ export default function ContractorRegister() {
                 <div className="space-y-2">
                   <Label htmlFor="phone">Phone Number *</Label>
                   <Input id="phone" type="tel" value={formData.phone} onChange={handleChange} required />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="tradeSpecialty">Trade Specialty *</Label>
+                  <Select
+                    value={formData.tradeSpecialty}
+                    onValueChange={(val) => setFormData((prev) => ({ ...prev, tradeSpecialty: val }))}
+                    disabled={specialtiesLoading}
+                  >
+                    <SelectTrigger id="tradeSpecialty">
+                      <SelectValue placeholder={specialtiesLoading ? "Loading specialties…" : "Select your trade"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(specialties ?? []).map((s) => (
+                        <SelectItem key={s.id} value={s.name}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </CardContent>
             </Card>

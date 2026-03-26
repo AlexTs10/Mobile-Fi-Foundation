@@ -31,6 +31,7 @@ export const usersTable = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   role: roleEnum("role").notNull().default("contractor"),
   firstPaymentPending: boolean("first_payment_pending").notNull().default(true),
+  tradeSpecialty: text("trade_specialty"),
   achRouting: text("ach_routing"),
   achAccount: text("ach_account"),
   achAccountType: text("ach_account_type"),
@@ -194,6 +195,13 @@ export const tradesTable = pgTable("trades", {
   name: text("name").notNull().unique(),
   active: boolean("active").notNull().default(true),
   createdByUserId: integer("created_by_user_id").references(() => usersTable.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const contractorSpecialtiesTable = pgTable("contractor_specialties", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

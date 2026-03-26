@@ -109,6 +109,7 @@ router.get("/me", authenticateToken, async (req, res) => {
 router.post("/register/portal", async (req, res) => {
   const {
     name, companyName, email, phone, password,
+    tradeSpecialty,
     achRouting, achAccount, achAccountType,
     legalName, taxIdType, taxId,
     w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
@@ -162,6 +163,7 @@ router.post("/register/portal", async (req, res) => {
       passwordHash,
       role: "contractor",
       firstPaymentPending: true,
+      tradeSpecialty: tradeSpecialty?.trim() || null,
       achRouting: achRouting?.trim() || null,
       achAccount: achAccount?.trim() || null,
       achAccountType: achAccountType?.trim() || null,
@@ -200,6 +202,7 @@ router.post("/register/:token", async (req, res) => {
   const { token } = req.params;
   const {
     name, companyName, email, phone, password,
+    tradeSpecialty,
     achRouting, achAccount, achAccountType,
     legalName, taxIdType, taxId,
     w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
@@ -266,6 +269,7 @@ router.post("/register/:token", async (req, res) => {
       passwordHash,
       role: "contractor",
       firstPaymentPending: true,
+      tradeSpecialty: tradeSpecialty?.trim() || null,
       achRouting: achRouting || null,
       achAccount: achAccount || null,
       achAccountType: achAccountType || null,

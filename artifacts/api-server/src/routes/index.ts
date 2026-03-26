@@ -22,6 +22,7 @@ import templateCostAccuracyRouter from "./template-cost-accuracy.js";
 import contractorPortalRouter from "./contractor-portal.js";
 import contractorRequestsRouter from "./contractor-requests.js";
 import tradesRouter from "./trades.js";
+import contractorSpecialtiesRouter from "./contractor-specialties.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -45,6 +46,7 @@ router.use("/template-cost-accuracy", templateCostAccuracyRouter);
 router.use("/contractor-portal", contractorPortalRouter);
 router.use("/contractor-requests", contractorRequestsRouter);
 router.use("/trades", tradesRouter);
+router.use("/contractor-specialties", contractorSpecialtiesRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(
@@ -60,6 +62,7 @@ router.get(
         email: usersTable.email,
         role: usersTable.role,
         companyName: usersTable.companyName,
+        tradeSpecialty: usersTable.tradeSpecialty,
         firstPaymentPending: usersTable.firstPaymentPending,
       })
       .from(usersTable)

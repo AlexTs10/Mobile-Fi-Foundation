@@ -20,6 +20,7 @@ export function useUsers() {
         email: string | null;
         phone: string | null;
         role: string;
+        tradeSpecialty: string | null;
         createdAt: string;
       }[]>;
     },

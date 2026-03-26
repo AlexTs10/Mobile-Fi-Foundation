@@ -1,13 +1,18 @@
 import { useState } from "react";
 import { useUsers } from "@/hooks/use-users";
 import { useAllTrades, useCreateTrade, useToggleTrade } from "@/hooks/use-trades";
+import {
+  useAllContractorSpecialties,
+  useCreateContractorSpecialty,
+  useToggleContractorSpecialty,
+} from "@/hooks/use-contractor-specialties";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer } from "lucide-react";
+import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer, HardHat } from "lucide-react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
@@ -19,7 +24,7 @@ const ROLE_COLORS: Record<string, string> = {
   contractor: "bg-green-100 text-green-800 border-green-200",
 };
 
-type PageTab = "team" | "trades";
+type PageTab = "team" | "trades" | "specialties";
 
 function TradesSettings() {
   const { data: trades, isLoading } = useAllTrades();
@@ -170,6 +175,152 @@ function TradesSettings() {
   );
 }
 
+function ContractorSpecialtiesSettings() {
+  const { data: specialties, isLoading } = useAllContractorSpecialties();
+  const createSpecialty = useCreateContractorSpecialty();
+  const toggleSpecialty = useToggleContractorSpecialty();
+  const { toast } = useToast();
+  const [newName, setNewName] = useState("");
+
+  const activeSpecialties = (specialties ?? []).filter((s) => s.active);
+  const inactiveSpecialties = (specialties ?? []).filter((s) => !s.active);
+
+  const handleAdd = async () => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    try {
+      await createSpecialty.mutateAsync(trimmed);
+      setNewName("");
+      toast({ title: "Specialty added", description: `"${trimmed}" is now available for contractors to select.` });
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to add specialty",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleToggle = async (id: number, active: boolean, name: string) => {
+    try {
+      await toggleSpecialty.mutateAsync({ id, active });
+      toast({
+        title: active ? "Specialty activated" : "Specialty deactivated",
+        description: `"${name}" is now ${active ? "visible" : "hidden"} on the registration form.`,
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to update specialty",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-slate-500">
+        <Loader2 className="w-6 h-6 animate-spin mr-3" />
+        <p>Loading specialties…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      <Card className="border-slate-200 shadow-sm">
+        <CardContent className="p-5">
+          <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Specialty</h3>
+          <div className="flex gap-2">
+            <Input
+              placeholder="e.g. Drywall Installer"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+              className="flex-1"
+            />
+            <Button
+              onClick={handleAdd}
+              disabled={!newName.trim() || createSpecialty.isPending}
+              className="flex-shrink-0"
+            >
+              {createSpecialty.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <><Plus className="w-4 h-4 mr-1.5" /> Add</>
+              )}
+            </Button>
+          </div>
+          <p className="text-xs text-slate-400 mt-2">
+            Specialties appear in the contractor registration dropdown.
+          </p>
+        </CardContent>
+      </Card>
+
+      <div>
+        <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+          Active Specialties ({activeSpecialties.length})
+        </h3>
+        <div className="space-y-2">
+          {activeSpecialties.map((specialty) => (
+            <div
+              key={specialty.id}
+              className="flex items-center justify-between px-4 py-3 bg-white rounded-lg border border-slate-200 shadow-sm"
+            >
+              <div className="flex items-center gap-3">
+                <HardHat className="w-4 h-4 text-slate-400" />
+                <span className="font-medium text-slate-800">{specialty.name}</span>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-slate-400 hover:text-red-600 hover:bg-red-50 text-xs h-7"
+                onClick={() => handleToggle(specialty.id, false, specialty.name)}
+                disabled={toggleSpecialty.isPending}
+              >
+                Deactivate
+              </Button>
+            </div>
+          ))}
+          {activeSpecialties.length === 0 && (
+            <p className="text-sm text-slate-400 py-4 text-center">No active specialties.</p>
+          )}
+        </div>
+      </div>
+
+      {inactiveSpecialties.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
+            Deactivated Specialties ({inactiveSpecialties.length})
+          </h3>
+          <div className="space-y-2">
+            {inactiveSpecialties.map((specialty) => (
+              <div
+                key={specialty.id}
+                className="flex items-center justify-between px-4 py-3 bg-slate-50 rounded-lg border border-slate-200"
+              >
+                <div className="flex items-center gap-3">
+                  <HardHat className="w-4 h-4 text-slate-300" />
+                  <span className="text-slate-400 line-through">{specialty.name}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-slate-400 hover:text-green-700 hover:bg-green-50 text-xs h-7"
+                  onClick={() => handleToggle(specialty.id, true, specialty.name)}
+                  disabled={toggleSpecialty.isPending}
+                >
+                  Reactivate
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Team() {
   const { user } = useAuth();
   const { data: users, isLoading, error } = useUsers();
@@ -186,7 +337,11 @@ export default function Team() {
           <div>
             <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">Team</h1>
             <p className="mt-2 text-slate-600">
-              {tab === "team" ? "All user accounts in NeumannDraw." : "Manage available trades for change order requests."}
+              {tab === "team"
+                ? "All user accounts in NeumannDraw."
+                : tab === "trades"
+                ? "Manage available trades for change order requests."
+                : "Manage contractor specialty options on the registration form."}
             </p>
           </div>
           {tab === "team" && (
@@ -224,10 +379,23 @@ export default function Team() {
               <Hammer className="w-4 h-4" />
               Trades
             </button>
+            <button
+              onClick={() => setTab("specialties")}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                tab === "specialties"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <HardHat className="w-4 h-4" />
+              Specialties
+            </button>
           </div>
         )}
 
-        {tab === "trades" ? (
+        {tab === "specialties" ? (
+          <ContractorSpecialtiesSettings />
+        ) : tab === "trades" ? (
           <TradesSettings />
         ) : isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-500">
@@ -292,6 +460,12 @@ export default function Team() {
                         <div className="flex items-center gap-2">
                           <Phone className="w-4 h-4 text-slate-400 flex-shrink-0" />
                           <span>{user.phone}</span>
+                        </div>
+                      )}
+                      {user.role === "contractor" && user.tradeSpecialty && (
+                        <div className="flex items-center gap-2">
+                          <HardHat className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                          <span className="truncate">{user.tradeSpecialty}</span>
                         </div>
                       )}
                     </div>
