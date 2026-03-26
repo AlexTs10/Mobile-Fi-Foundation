@@ -799,7 +799,7 @@ export default function JobDetail() {
                 <div className="flex items-center gap-2 flex-wrap mb-0.5">
                   {item.name
                     ? <span className="font-semibold text-slate-900">{item.name}</span>
-                    : <InlineCell value={item.description || item.trade} placeholder="Trade name"
+                    : <InlineCell value={item.trade} placeholder="Trade name"
                         onSave={v => saveField(item.id, "trade", v)}
                         className="font-semibold text-slate-900" />
                   }
@@ -2169,7 +2169,7 @@ export default function JobDetail() {
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                          <span className="font-bold text-slate-900 text-base">{item.trade}</span>
+                          <span className="font-bold text-slate-900 text-base">{item.name || item.trade}</span>
                           {isMissing && (
                             <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
                               <AlertTriangle className="w-3 h-3" /> Missing from SOW

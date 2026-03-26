@@ -1610,7 +1610,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                     </div>
                     <div className="col-span-2">
                       <Label className="text-xs font-medium">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
-                      <Input value={newLi.description} onChange={(e) => setNewLi({ ...newLi, description: e.target.value })} placeholder="Any additional details…" className="mt-1 h-10 text-sm" />
+                      <Input value={newLi.description} onChange={(e) => setNewLi({ ...newLi, description: e.target.value })} placeholder="e.g. Install rough plumbing for all 3 bathrooms" className="mt-1 h-10 text-sm" />
                     </div>
                     <div>
                       <Label className="text-xs font-medium">Quantity <span className="text-destructive">*</span></Label>
