@@ -716,4 +716,37 @@ router.patch(
   }
 );
 
+// DELETE /api/draw-requests/:id — pm/ops/owner only (admin delete)
+router.delete("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (req, res) => {
+  const id = parseInt(req.params.id);
+  const user = req.user!;
+
+  const [drawRequest] = await db
+    .select()
+    .from(drawRequestsTable)
+    .where(eq(drawRequestsTable.id, id))
+    .limit(1);
+
+  if (!drawRequest) {
+    res.status(404).json({ error: "Draw request not found" });
+    return;
+  }
+
+  // Delete associated line items first
+  await db.delete(drawRequestLineItemsTable).where(eq(drawRequestLineItemsTable.drawRequestId, id));
+
+  // Delete the draw request
+  await db.delete(drawRequestsTable).where(eq(drawRequestsTable.id, id));
+
+  // Log the deletion
+  await db.insert(auditLogTable).values({
+    userId: user.id,
+    action: "draw_request_deleted",
+    recordType: "draw_request",
+    recordId: id,
+  });
+
+  res.json({ success: true, message: "Draw request deleted" });
+});
+
 export default router;

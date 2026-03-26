@@ -447,4 +447,34 @@ router.patch(
   }
 );
 
+// DELETE /api/change-orders/:id — pm/ops/owner only (admin delete)
+router.delete("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (req, res) => {
+  const id = parseInt(req.params.id);
+  const user = req.user!;
+
+  const [changeOrder] = await db
+    .select()
+    .from(changeOrdersTable)
+    .where(eq(changeOrdersTable.id, id))
+    .limit(1);
+
+  if (!changeOrder) {
+    res.status(404).json({ error: "Change order not found" });
+    return;
+  }
+
+  // Delete the change order
+  await db.delete(changeOrdersTable).where(eq(changeOrdersTable.id, id));
+
+  // Log the deletion
+  await db.insert(auditLogTable).values({
+    userId: user.id,
+    action: "change_order_deleted",
+    recordType: "change_order",
+    recordId: id,
+  });
+
+  res.json({ success: true, message: "Change order deleted" });
+});
+
 export default router;

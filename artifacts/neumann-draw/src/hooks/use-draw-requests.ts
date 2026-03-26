@@ -91,11 +91,7 @@ export function useDrawRequest(id: number) {
 export function useCreateDrawRequest() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: {
-      jobId: number;
-      workCompletedDescription: string;
-      lineItems: { lineItemId: number; amountRequested: number; contractorStartDate?: string; contractorEndDate?: string }[];
-    }) => {
+    mutationFn: async (body: any) => {
       const res = await fetch(`${BASE}/api/draw-requests`, {
         method: "POST",
         headers: { ...getHeaders(), "Content-Type": "application/json" },
@@ -107,8 +103,8 @@ export function useCreateDrawRequest() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
     },
   });
 }
@@ -116,10 +112,11 @@ export function useCreateDrawRequest() {
 export function useApproveDrawRequest() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: number) => {
+    mutationFn: async ({ id, lineItems }: { id: number; lineItems: any[] }) => {
       const res = await fetch(`${BASE}/api/draw-requests/${id}/approve`, {
         method: "PATCH",
-        headers: getHeaders(),
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ lineItems }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to approve");
@@ -154,11 +151,11 @@ export function useRejectDrawRequest() {
   });
 }
 
-export function usePaidDrawRequest() {
+export function useMarkDrawRequestAsPaid() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const res = await fetch(`${BASE}/api/draw-requests/${id}/paid`, {
+      const res = await fetch(`${BASE}/api/draw-requests/${id}/mark-paid`, {
         method: "PATCH",
         headers: getHeaders(),
       });
@@ -184,36 +181,6 @@ export function useOverrideDrawRequest() {
         body: JSON.stringify({ status }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to override");
-      return data as DrawRequest;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
-    },
-  });
-}
-
-export interface EditApprovalLineItem {
-  lineItemId: number;
-  approvalStatus: "approved" | "partial" | "denied";
-  approvedAmount: number;
-  approvalReason?: string;
-  pmStartDate?: string;
-  pmEndDate?: string;
-}
-
-export function useEditApprovalDrawRequest() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, lineItems }: { id: number; lineItems: EditApprovalLineItem[] }) => {
-      const res = await fetch(`${BASE}/api/draw-requests/${id}/edit-approval`, {
-        method: "PATCH",
-        headers: { ...getHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ lineItems }),
-      });
-      const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save approval");
       return data as DrawRequest;
     },
@@ -224,3 +191,27 @@ export function useEditApprovalDrawRequest() {
     },
   });
 }
+
+export function useDeleteDrawRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`${BASE}/api/draw-requests/${id}`, {
+        method: "DELETE",
+        headers: getHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete draw request");
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+  });
+}
+
+// Aliases for backwards compatibility
+export const usePaidDrawRequest = useMarkDrawRequestAsPaid;
+export const useEditApprovalDrawRequest = useOverrideDrawRequest;

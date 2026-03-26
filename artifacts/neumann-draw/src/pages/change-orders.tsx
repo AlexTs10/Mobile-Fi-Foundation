@@ -6,6 +6,7 @@ import {
   useRejectChangeOrder,
   useOverrideChangeOrder,
   useCreateChangeOrder,
+  useDeleteChangeOrder,
   type ChangeOrder,
 } from "@/hooks/use-change-orders";
 import { useAuth } from "@/hooks/use-auth";
@@ -569,6 +570,23 @@ function ChangeOrderRow({
   const [approveOpen, setApproveOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const deleteMut = useDeleteChangeOrder();
+  const { toast } = useToast();
+
+  const handleDelete = async () => {
+    try {
+      await deleteMut.mutateAsync(co.id);
+      toast({ title: "Change order deleted" });
+      setDeleteConfirmOpen(false);
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to delete",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
 
   return (
     <>
@@ -681,15 +699,26 @@ function ChangeOrderRow({
                       </>
                     )}
                     {isOwner && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 text-xs"
-                        onClick={(e) => { e.stopPropagation(); setOverrideOpen(true); }}
-                      >
-                        <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-                        Override
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs"
+                          onClick={(e) => { e.stopPropagation(); setOverrideOpen(true); }}
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                          Override
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
+                          onClick={(e) => { e.stopPropagation(); setDeleteConfirmOpen(true); }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                          Delete
+                        </Button>
+                      </>
                     )}
                   </div>
                 )}
@@ -704,6 +733,28 @@ function ChangeOrderRow({
       )}
       {rejectOpen && <RejectModal co={co} onClose={() => setRejectOpen(false)} />}
       {overrideOpen && <OverrideModal co={co} onClose={() => setOverrideOpen(false)} />}
+      {deleteConfirmOpen && (
+        <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete Change Order?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will permanently delete this change order request. This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700"
+                onClick={handleDelete}
+                disabled={deleteMut.isPending}
+              >
+                {deleteMut.isPending ? "Deleting..." : "Delete"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </>
   );
 }
