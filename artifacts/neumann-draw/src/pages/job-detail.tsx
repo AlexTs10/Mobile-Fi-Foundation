@@ -799,7 +799,7 @@ export default function JobDetail() {
                 <div className="flex items-center gap-2 flex-wrap mb-0.5">
                   {item.name
                     ? <span className="font-semibold text-slate-900">{item.name}</span>
-                    : <InlineCell value={item.trade} placeholder="Trade name"
+                    : <InlineCell value={item.description || item.trade} placeholder="Trade name"
                         onSave={v => saveField(item.id, "trade", v)}
                         className="font-semibold text-slate-900" />
                   }
