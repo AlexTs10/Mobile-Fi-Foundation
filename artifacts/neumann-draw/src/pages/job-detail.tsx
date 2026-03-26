@@ -838,6 +838,7 @@ export default function JobDetail() {
             {/* LABOR sub-row */}
             {showLaborRow && (
               <tr className={`${subRowBg} border-t border-slate-100`}>
+                {canEdit && <td className="w-7" />}
                 <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
                     <HardHat className="w-3 h-3 text-blue-400" /> Labor
@@ -894,6 +895,7 @@ export default function JobDetail() {
             {/* CONST. MATERIALS sub-row */}
             {showMatRow && (
               <tr className={`${subRowBg} border-t border-slate-100`}>
+                {canEdit && <td className="w-7" />}
                 <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
@@ -964,6 +966,7 @@ export default function JobDetail() {
             {/* DESIGN MATERIALS sub-row */}
             {showDesRow && (
               <tr className={`${subRowBg} border-t border-slate-100`}>
+                {canEdit && <td className="w-7" />}
                 <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
