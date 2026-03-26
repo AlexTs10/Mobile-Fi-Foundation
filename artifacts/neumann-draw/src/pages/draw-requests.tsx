@@ -352,12 +352,7 @@ function ActionModals({ dr, open, onClose, isOwner }: ActionModalsProps) {
 
           <div className="space-y-1 py-2 text-sm text-slate-600">
             <p><span className="font-semibold text-slate-800">Job:</span> {dr.jobAddress}</p>
-            <div className="flex items-center gap-2">
-              <span><span className="font-semibold text-slate-800">Contractor:</span> {dr.contractorName}{dr.contractorCompany ? ` · ${dr.contractorCompany}` : ""}</span>
-              <Badge className={dr.contractorW9OnFile ? "bg-green-100 text-green-800 border border-green-300" : "bg-red-100 text-red-800 border border-red-300"}>
-                {dr.contractorW9OnFile ? "✓ W9 on file" : "⚠ No W9"}
-              </Badge>
-            </div>
+            <p><span className="font-semibold text-slate-800">Contractor:</span> {dr.contractorName}{dr.contractorCompany ? ` · ${dr.contractorCompany}` : ""}</p>
             <p><span className="font-semibold text-slate-800">Requested total:</span> {formatMoney(dr.totalAmount)}</p>
           </div>
 
@@ -562,9 +557,6 @@ function DrawRequestCard({ dr, isManager, isOwner, showLinkedBadge }: { dr: Draw
                   <p className="text-xs text-slate-500">
                     {dr.contractorName}{dr.contractorCompany ? ` · ${dr.contractorCompany}` : ""}
                   </p>
-                  <Badge className={dr.contractorW9OnFile ? "bg-green-100 text-green-800 border border-green-300 text-xs" : "bg-red-100 text-red-800 border border-red-300 text-xs"}>
-                    {dr.contractorW9OnFile ? "✓ W9" : "⚠ No W9"}
-                  </Badge>
                 </div>
               )}
             </div>
