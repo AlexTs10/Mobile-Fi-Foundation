@@ -2169,15 +2169,15 @@ export default function JobDetail() {
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                          <span className="font-bold text-slate-900 text-base">{item.name || item.trade}</span>
+                          <span className="font-bold text-slate-900 text-base">{item.name || item.description || item.trade}</span>
                           {isMissing && (
                             <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
                               <AlertTriangle className="w-3 h-3" /> Missing from SOW
                             </span>
                           )}
                         </div>
-                        {(item.name || item.description) && (
-                          <div className="text-sm text-slate-500 mt-0.5">{item.name || item.description}</div>
+                        {item.name && item.description && (
+                          <div className="text-sm text-slate-500 mt-0.5">{item.description}</div>
                         )}
                       </div>
                       <div className="text-right flex-shrink-0">
