@@ -34,7 +34,7 @@ export function usePublicParentLineItems(jobId: number | null) {
 }
 
 export function usePublicChildLineItems(parentId: number | null) {
-  return useQuery<{ id: number; description: string; trade: string }[]>({
+  return useQuery<{ id: number; name: string | null; description: string; trade: string }[]>({
     queryKey: ["public-child-line-items", parentId],
     enabled: parentId !== null,
     queryFn: async () => {

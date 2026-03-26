@@ -288,7 +288,7 @@ router.get("/:id/children/public", async (req, res) => {
   }
 
   const children = await db
-    .select({ id: lineItemsTable.id, description: lineItemsTable.description, trade: lineItemsTable.trade })
+    .select({ id: lineItemsTable.id, name: lineItemsTable.name, description: lineItemsTable.description, trade: lineItemsTable.trade })
     .from(lineItemsTable)
     .where(eq(lineItemsTable.parentLineItemId, parentId))
     .orderBy(lineItemsTable.description);

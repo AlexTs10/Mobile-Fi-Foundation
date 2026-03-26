@@ -1582,7 +1582,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                     <SelectValue placeholder={childrenLoading ? "Loading…" : "Select line item"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {children?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.description}</SelectItem>)}
+                    {children?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name || c.description || c.trade}</SelectItem>)}
                     <SelectItem value="__new__">Not on SOW — add as missing line item</SelectItem>
                   </SelectContent>
                 </Select>
@@ -1649,7 +1649,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                 ? (<><DetailRow label="Action" value="Create new trade group + line item" /><DetailRow label="Trade group" value={newTradeName} /><DetailRow label="Line Item Name" value={newLi.name} />{newLi.description.trim() && <DetailRow label="Description" value={newLi.description} />}<DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
                 : childId === "__new__"
                 ? (<><DetailRow label="Action" value="Add line item to existing trade group" /><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line Item Name" value={newLi.name} />{newLi.description.trim() && <DetailRow label="Description" value={newLi.description} />}<DetailRow label="Total budget" value={newLiTotal !== null && !isNaN(newLiTotal) ? formatMoney(newLiTotal) : "—"} /></>)
-                : (<><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line item" value={selectedChild?.description ?? "—"} /></>)}
+                : (<><DetailRow label="Trade group" value={selectedParent?.trade ?? "—"} /><DetailRow label="Line item" value={selectedChild ? (selectedChild.name || selectedChild.description || selectedChild.trade) : "—"} /></>)}
             </div>
             {/* Color-coded price comparison result */}
             {priceComparison && (
