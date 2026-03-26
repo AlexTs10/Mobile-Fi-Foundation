@@ -15,6 +15,20 @@ export interface RenovationType {
   createdAt: string;
 }
 
+export function useRenovationTypes() {
+  return useQuery({
+    queryKey: ["/api/renovation-types"],
+    queryFn: async () => {
+      const res = await fetch(`${BASE}/api/renovation-types`, { headers: getHeaders() });
+      if (!res.ok) throw new Error("Failed to fetch renovation types");
+      return res.json() as Promise<RenovationType[]>;
+    },
+    staleTime: 0,
+    gcTime: 1000 * 60 * 5,
+    refetchOnMount: true,
+  });
+}
+
 export function useAllRenovationTypes() {
   return useQuery({
     queryKey: ["/api/renovation-types/all"],

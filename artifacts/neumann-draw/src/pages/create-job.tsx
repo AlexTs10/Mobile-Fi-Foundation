@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useCreateJob } from "@/hooks/use-jobs";
-import { useAllRenovationTypes } from "@/hooks/use-renovation-types";
+import { useRenovationTypes } from "@/hooks/use-renovation-types";
 import { ArrowLeft, Building2, Loader2 } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
@@ -16,7 +16,7 @@ export default function CreateJob() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const createJob = useCreateJob();
-  const { data: renovationTypes = [] } = useAllRenovationTypes();
+  const { data: renovationTypes = [] } = useRenovationTypes();
   
   const [address, setAddress] = useState("");
   const [status, setStatus] = useState<"under_contract" | "active" | "complete">("under_contract");
