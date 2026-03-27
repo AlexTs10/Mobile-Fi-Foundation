@@ -1845,6 +1845,33 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
         {/* ── Split Phase: Items entry */}
         {splitMode && splitPhase === "items" && (
           <div className="space-y-4">
+            {/* Contractor context card */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Request Details</p>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                <div>
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Contractor</span>
+                  <span className="text-slate-800 font-medium">{vpr.vendorName}{vpr.vendorCompany ? ` · ${vpr.vendorCompany}` : ""}</span>
+                </div>
+                <div>
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Amount</span>
+                  <span className="text-slate-800 font-medium">{formatMoney(amountRequested)}</span>
+                </div>
+                {matchedJobAddress && (
+                  <div className="col-span-2">
+                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Job Address</span>
+                    <span className="text-slate-800">{matchedJobAddress}</span>
+                  </div>
+                )}
+              </div>
+              {vpr.description && (
+                <div>
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">Work Description</span>
+                  <p className="text-sm text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-2 whitespace-pre-wrap">{vpr.description}</p>
+                </div>
+              )}
+            </div>
+
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
               <p className="text-sm font-medium text-amber-800">Total to allocate: <strong>{formatMoney(amountRequested)}</strong></p>
               <p className="text-xs text-amber-700 mt-1">Split this payment across 2+ budget line items. Amounts must add up exactly.</p>
