@@ -1884,7 +1884,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                     <Input
                       value={item.description}
                       onChange={(e) => { const u = [...splitItems]; u[idx] = { ...u[idx], description: e.target.value }; setSplitItems(u); }}
-                      placeholder="Description (e.g. Labor, Materials)"
+                      placeholder="e.g. Replace roof, Insulate crawlspace"
                       className="h-9 text-sm flex-1"
                     />
                     {splitItems.length > 2 && (
