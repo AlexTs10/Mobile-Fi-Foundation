@@ -216,15 +216,9 @@ function TradeGroupSection({
           <span className="font-bold text-slate-900 text-base leading-tight">{group.parentTrade}</span>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          {allDrawn ? (
-            <span className="text-xs font-semibold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full">
-              Fully drawn
-            </span>
-          ) : (
-            <span className="text-sm font-bold text-emerald-700">
-              {formatMoney(totalAvailable)} available
-            </span>
-          )}
+          <span className={`text-sm font-bold ${allDrawn ? "text-slate-400" : "text-emerald-700"}`}>
+            {formatMoney(totalAvailable)} available
+          </span>
           {groupExpanded
             ? <ChevronDown className="w-4 h-4 text-slate-400" />
             : <ChevronRight className="w-4 h-4 text-slate-400" />}
@@ -242,61 +236,50 @@ function TradeGroupSection({
             transition={{ duration: 0.22 }}
             className="overflow-hidden"
           >
-            <div className="px-4 pb-4 border-t border-slate-100 pt-3">
-              {allDrawn ? (
-                /* All items drawn — show them inline, no sub-toggle needed */
-                <div className="divide-y divide-slate-100">
-                  {drawnItems.map((b) => (
-                    <FullyDrawnRow key={b.lineItemId} budget={b} />
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {/* Active items */}
-                  {activeItems.map((b, i) => (
-                    <LineItemCard
-                      key={b.lineItemId}
-                      budget={b}
-                      state={getState(b.lineItemId)}
-                      onChange={(s) => setItemState(b.lineItemId, s)}
-                      index={i}
-                    />
-                  ))}
+            <div className="px-4 pb-4 border-t border-slate-100 pt-3 space-y-3">
+              {/* Active items */}
+              {activeItems.map((b, i) => (
+                <LineItemCard
+                  key={b.lineItemId}
+                  budget={b}
+                  state={getState(b.lineItemId)}
+                  onChange={(s) => setItemState(b.lineItemId, s)}
+                  index={i}
+                />
+              ))}
 
-                  {/* Fully drawn sub-section — collapsed by default */}
-                  {drawnItems.length > 0 && (
-                    <div className="mt-1">
-                      <button
-                        type="button"
-                        onClick={() => setDrawnExpanded((v) => !v)}
-                        className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-slate-600 transition-colors py-1"
+              {/* Fully drawn sub-section — always behind a collapsible toggle */}
+              {drawnItems.length > 0 && (
+                <div className="mt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDrawnExpanded((v) => !v)}
+                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-slate-600 transition-colors py-1"
+                  >
+                    {drawnExpanded
+                      ? <ChevronDown className="w-3.5 h-3.5" />
+                      : <ChevronRight className="w-3.5 h-3.5" />}
+                    Fully drawn ({drawnItems.length} item{drawnItems.length !== 1 ? "s" : ""})
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {drawnExpanded && (
+                      <motion.div
+                        key="drawn"
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.18 }}
+                        className="overflow-hidden"
                       >
-                        {drawnExpanded
-                          ? <ChevronDown className="w-3.5 h-3.5" />
-                          : <ChevronRight className="w-3.5 h-3.5" />}
-                        Fully drawn ({drawnItems.length} item{drawnItems.length !== 1 ? "s" : ""})
-                      </button>
-
-                      <AnimatePresence initial={false}>
-                        {drawnExpanded && (
-                          <motion.div
-                            key="drawn"
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.18 }}
-                            className="overflow-hidden"
-                          >
-                            <div className="border-l-2 border-slate-100 ml-1 pl-3 divide-y divide-slate-100">
-                              {drawnItems.map((b) => (
-                                <FullyDrawnRow key={b.lineItemId} budget={b} />
-                              ))}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  )}
+                        <div className="border-l-2 border-slate-100 ml-1 pl-3 divide-y divide-slate-100">
+                          {drawnItems.map((b) => (
+                            <FullyDrawnRow key={b.lineItemId} budget={b} />
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
             </div>
