@@ -169,7 +169,7 @@ interface TradeGroup {
 function buildTradeGroups(budgets: LineItemBudget[]): TradeGroup[] {
   const groupMap = new Map<string, TradeGroup>();
   for (const b of budgets) {
-    const key = b.parentLineItemId !== null ? String(b.parentLineItemId) : `__ungrouped__${b.lineItemId}`;
+    const key = b.parentLineItemId != null ? String(b.parentLineItemId) : `__ungrouped__${b.lineItemId}`;
     const label = b.parentTrade ?? b.trade;
     if (!groupMap.has(key)) {
       groupMap.set(key, { key, parentTrade: label, items: [] });
