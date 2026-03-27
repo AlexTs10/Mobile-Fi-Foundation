@@ -169,7 +169,8 @@ interface TradeGroup {
 function buildTradeGroups(budgets: LineItemBudget[]): TradeGroup[] {
   const groupMap = new Map<string, TradeGroup>();
   for (const b of budgets) {
-    const key = b.parentLineItemId != null ? String(b.parentLineItemId) : `__ungrouped__${b.lineItemId}`;
+    // Parentless leaves group by their own trade name so they share a header
+    const key = b.parentLineItemId != null ? String(b.parentLineItemId) : `__trade__${b.trade}`;
     const label = b.parentTrade ?? b.trade;
     if (!groupMap.has(key)) {
       groupMap.set(key, { key, parentTrade: label, items: [] });
