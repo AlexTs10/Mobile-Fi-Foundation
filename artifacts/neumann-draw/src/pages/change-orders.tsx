@@ -7,13 +7,8 @@ import {
   useOverrideChangeOrder,
   useCreateChangeOrder,
   useDeleteChangeOrder,
-  useSplitChangeOrder,
   type ChangeOrder,
 } from "@/hooks/use-change-orders";
-import {
-  usePublicParentLineItems,
-  usePublicChildLineItems,
-} from "@/hooks/use-vendor-payments";
 import { useAuth } from "@/hooks/use-auth";
 import { useJobs, useJob } from "@/hooks/use-jobs";
 import { useContractors } from "@/hooks/use-contractors";
@@ -61,10 +56,6 @@ import {
   MessageSquare,
   UserCog,
   ShieldAlert,
-  Trash2,
-  Scissors,
-  ArrowLeft,
-  ArrowRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
@@ -227,452 +218,6 @@ function ApproveModal({
             )}
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Split CO Modal ───────────────────────────────────────────────────────────
-type SplitPhase = "items" | "assign" | "confirm";
-
-interface SplitItemDraft {
-  id: string;
-  description: string;
-  amount: string;
-}
-
-interface SplitAssignment {
-  parentId: number | null;
-  childId: string;
-  parentLabel: string;
-  childLabel: string;
-  trade: string;
-}
-
-function SplitCOModal({ co, onClose }: { co: ChangeOrder; onClose: () => void }) {
-  const { toast } = useToast();
-  const split = useSplitChangeOrder();
-
-  const [phase, setPhase] = useState<SplitPhase>("items");
-  const [splitItems, setSplitItems] = useState<SplitItemDraft[]>([
-    { id: "a", description: "", amount: "" },
-    { id: "b", description: "", amount: "" },
-  ]);
-
-  const [assignIdx, setAssignIdx] = useState(0);
-  const [assignments, setAssignments] = useState<SplitAssignment[]>([]);
-  const [curParentId, setCurParentId] = useState<number | null>(null);
-  const [curChildId, setCurChildId] = useState<string>("");
-
-  const [rootCauseCategory, setRootCauseCategory] = useState("");
-  const [pmExplanation, setPmExplanation] = useState("");
-  const [stepError, setStepError] = useState("");
-
-  const amountRequested = parseFloat(co.amountRequested);
-  const splitAllocated = splitItems.reduce((sum, it) => sum + (parseFloat(it.amount) || 0), 0);
-  const splitRemaining = amountRequested - splitAllocated;
-  const splitAllocPct = Math.min(100, (splitAllocated / amountRequested) * 100);
-
-  const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(
-    phase === "assign" ? co.jobId : null
-  );
-  const { data: children, isLoading: childrenLoading } = usePublicChildLineItems(
-    phase === "assign" ? curParentId : null
-  );
-
-  const stepNum = phase === "items" ? 1 : phase === "assign" ? 2 : 3;
-  const stepLabel =
-    phase === "items"
-      ? "Split Items"
-      : phase === "assign"
-      ? `Assign Item ${assignIdx + 1} of ${splitItems.length}`
-      : "Confirm";
-
-  function validateItems(): boolean {
-    if (splitItems.length < 2) { setStepError("Add at least 2 items"); return false; }
-    for (const it of splitItems) {
-      if (!it.description.trim()) { setStepError("All items need a description"); return false; }
-      const amt = parseFloat(it.amount);
-      if (isNaN(amt) || amt <= 0) { setStepError("All items need a positive amount"); return false; }
-    }
-    if (Math.abs(splitAllocated - amountRequested) > 0.005) {
-      setStepError(`Total must equal ${formatMoney(amountRequested)} (you have ${formatMoney(splitAllocated)})`);
-      return false;
-    }
-    setStepError("");
-    return true;
-  }
-
-  function validateAssignment(): boolean {
-    if (!curParentId) { setStepError("Select a trade group"); return false; }
-    if (!curChildId) { setStepError("Select a line item"); return false; }
-    setStepError("");
-    return true;
-  }
-
-  function saveCurrentAssignment(): SplitAssignment[] {
-    const updated = [...assignments];
-    const parentLabel = parents?.find((p) => p.id === curParentId)?.trade ?? "";
-    const selectedChild = children?.find((c) => String(c.id) === curChildId);
-    const childLabel = selectedChild ? (selectedChild.name || selectedChild.description || selectedChild.trade) : "";
-    updated[assignIdx] = {
-      parentId: curParentId,
-      childId: curChildId,
-      parentLabel,
-      childLabel,
-      trade: selectedChild?.trade ?? co.trade,
-    };
-    setAssignments(updated);
-    return updated;
-  }
-
-  function loadAssignmentAt(savedAssignments: SplitAssignment[], idx: number) {
-    const a = savedAssignments[idx];
-    if (a) {
-      setCurParentId(a.parentId);
-      setCurChildId(a.childId);
-    } else {
-      setCurParentId(null);
-      setCurChildId("");
-    }
-  }
-
-  function handleContinueToAssign() {
-    if (!validateItems()) return;
-    const initial: SplitAssignment[] = splitItems.map((_, i) =>
-      assignments[i] ?? { parentId: null, childId: "", parentLabel: "", childLabel: "", trade: co.trade }
-    );
-    setAssignments(initial);
-    setAssignIdx(0);
-    loadAssignmentAt(initial, 0);
-    setPhase("assign");
-    setStepError("");
-  }
-
-  function handleNextAssign() {
-    if (!validateAssignment()) return;
-    const updated = saveCurrentAssignment();
-    if (assignIdx < splitItems.length - 1) {
-      const nextIdx = assignIdx + 1;
-      setAssignIdx(nextIdx);
-      loadAssignmentAt(updated, nextIdx);
-    } else {
-      setPhase("confirm");
-    }
-    setStepError("");
-  }
-
-  function handlePrevAssign() {
-    const updated = saveCurrentAssignment();
-    if (assignIdx > 0) {
-      const prevIdx = assignIdx - 1;
-      setAssignIdx(prevIdx);
-      loadAssignmentAt(updated, prevIdx);
-    } else {
-      setPhase("items");
-    }
-    setStepError("");
-  }
-
-  function handleBackFromConfirm() {
-    const lastIdx = splitItems.length - 1;
-    setAssignIdx(lastIdx);
-    loadAssignmentAt(assignments, lastIdx);
-    setPhase("assign");
-    setStepError("");
-  }
-
-  async function handleConfirmSplit() {
-    const explanationLen = pmExplanation.trim().length;
-    if (explanationLen < 20) {
-      setStepError(`PM explanation must be at least 20 characters (${20 - explanationLen} more needed)`);
-      return;
-    }
-    if (!rootCauseCategory) {
-      setStepError("Select a root cause category");
-      return;
-    }
-    setStepError("");
-    try {
-      const items = splitItems.map((draft, i) => {
-        const a = assignments[i];
-        return {
-          description: draft.description.trim(),
-          amountRequested: parseFloat(draft.amount),
-          lineItemId: parseInt(a.childId),
-          trade: a.trade || co.trade,
-        };
-      });
-      await split.mutateAsync({ id: co.id, items, rootCauseCategory, pmExplanation: pmExplanation.trim() });
-      toast({ title: "Change order split", description: `Split into ${items.length} approved change orders.` });
-      onClose();
-    } catch (err: unknown) {
-      setStepError(err instanceof Error ? err.message : "Split failed");
-    }
-  }
-
-  function addItem() {
-    setSplitItems((prev) => [...prev, { id: Math.random().toString(36).slice(2), description: "", amount: "" }]);
-  }
-
-  function removeItem(id: string) {
-    setSplitItems((prev) => prev.filter((it) => it.id !== id));
-  }
-
-  function updateItem(id: string, field: keyof SplitItemDraft, value: string) {
-    setSplitItems((prev) => prev.map((it) => it.id === id ? { ...it, [field]: value } : it));
-  }
-
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Scissors className="w-4 h-4 text-primary" />
-            Split Change Order
-            <span className="ml-1 text-sm font-normal text-slate-500">{stepLabel}</span>
-          </DialogTitle>
-        </DialogHeader>
-
-        {/* Progress bar */}
-        <div className="flex gap-1.5 mb-2">
-          {([1, 2, 3] as const).map((s) => (
-            <div key={s} className={`h-1.5 flex-1 rounded-full transition-colors ${stepNum >= s ? "bg-primary" : "bg-slate-200"}`} />
-          ))}
-        </div>
-
-        {/* ── Phase 1: Items ───────────────────────────────────────────────── */}
-        {phase === "items" && (
-          <div className="space-y-4">
-            {/* CO context card */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="text-sm font-semibold text-slate-800">{co.contractorName}</span>
-                  {co.contractorCompany && (
-                    <span className="text-xs text-slate-500 ml-1.5">· {co.contractorCompany}</span>
-                  )}
-                </div>
-                <span className="shrink-0 text-sm font-bold text-emerald-700">{formatMoney(co.amountRequested)}</span>
-              </div>
-              <p className="text-xs text-slate-500">{co.jobAddress}</p>
-              <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{co.description}</p>
-            </div>
-
-            {/* Allocation bar */}
-            <div className="space-y-1">
-              <div className="flex justify-between text-xs text-slate-500">
-                <span>Allocated: <strong className="text-slate-800">{formatMoney(splitAllocated)}</strong></span>
-                <span className={Math.abs(splitRemaining) < 0.005 ? "text-green-600 font-semibold" : splitRemaining < 0 ? "text-red-600 font-semibold" : "text-slate-500"}>
-                  {Math.abs(splitRemaining) < 0.005 ? "✓ Fully allocated" : splitRemaining > 0 ? `${formatMoney(splitRemaining)} remaining` : `${formatMoney(Math.abs(splitRemaining))} over`}
-                </span>
-              </div>
-              <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${Math.abs(splitRemaining) < 0.005 ? "bg-green-500" : splitAllocated > amountRequested ? "bg-red-500" : "bg-primary"}`}
-                  style={{ width: `${splitAllocPct}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Items list */}
-            <div className="space-y-3">
-              {splitItems.map((item, i) => (
-                <div key={item.id} className="border border-slate-200 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Item {i + 1}</span>
-                    {splitItems.length > 2 && (
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.id)}
-                        className="text-red-400 hover:text-red-600 transition-colors"
-                        aria-label="Remove item"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <Input
-                    placeholder="e.g. Replace roof, Insulate crawlspace"
-                    value={item.description}
-                    onChange={(e) => updateItem(item.id, "description", e.target.value)}
-                    className="h-9 text-sm"
-                  />
-                  <Input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    placeholder="Amount ($)"
-                    value={item.amount}
-                    onChange={(e) => updateItem(item.id, "amount", e.target.value)}
-                    className="h-9 text-sm"
-                  />
-                </div>
-              ))}
-            </div>
-
-            <Button variant="outline" size="sm" className="w-full" onClick={addItem}>
-              <Plus className="w-4 h-4 mr-1.5" /> Add item
-            </Button>
-
-            {stepError && <p className="text-xs text-red-600">{stepError}</p>}
-
-            <DialogFooter>
-              <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button onClick={handleContinueToAssign}>
-                Continue <ArrowRight className="w-4 h-4 ml-1.5" />
-              </Button>
-            </DialogFooter>
-          </div>
-        )}
-
-        {/* ── Phase 2: Assign ──────────────────────────────────────────────── */}
-        {phase === "assign" && (
-          <div className="space-y-4">
-            {/* Current item context */}
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-0.5">Assigning Item {assignIdx + 1}</p>
-                <p className="text-sm font-medium text-slate-800">{splitItems[assignIdx]?.description}</p>
-              </div>
-              <span className="text-sm font-bold text-emerald-700">{formatMoney(splitItems[assignIdx]?.amount || "0")}</span>
-            </div>
-
-            {/* Trade group */}
-            <div>
-              <Label className="text-sm font-medium">Trade group</Label>
-              <Select
-                value={curParentId ? String(curParentId) : ""}
-                onValueChange={(v) => { setCurParentId(Number(v)); setCurChildId(""); }}
-              >
-                <SelectTrigger className="mt-1 h-11">
-                  <SelectValue placeholder={parentsLoading ? "Loading…" : "Select trade group"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {parents?.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Line item */}
-            {curParentId && (
-              <div>
-                <Label className="text-sm font-medium">Line item</Label>
-                <Select value={curChildId} onValueChange={setCurChildId}>
-                  <SelectTrigger className="mt-1 h-11">
-                    <SelectValue placeholder={childrenLoading ? "Loading…" : "Select line item"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {children?.map((c) => (
-                      <SelectItem key={c.id} value={String(c.id)}>{c.name || c.description || c.trade}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            {stepError && <p className="text-xs text-red-600">{stepError}</p>}
-
-            <DialogFooter>
-              <Button variant="outline" onClick={handlePrevAssign}>
-                <ArrowLeft className="w-4 h-4 mr-1.5" /> Back
-              </Button>
-              <Button onClick={handleNextAssign}>
-                {assignIdx < splitItems.length - 1 ? (
-                  <>Next item <ArrowRight className="w-4 h-4 ml-1.5" /></>
-                ) : (
-                  <>Review <ArrowRight className="w-4 h-4 ml-1.5" /></>
-                )}
-              </Button>
-            </DialogFooter>
-          </div>
-        )}
-
-        {/* ── Phase 3: Confirm ─────────────────────────────────────────────── */}
-        {phase === "confirm" && (
-          <div className="space-y-4">
-            {/* Summary table */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <div className="bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wide grid grid-cols-[1fr_auto] gap-4">
-                <span>Description</span>
-                <span>Amount</span>
-              </div>
-              {splitItems.map((item, i) => {
-                const a = assignments[i];
-                const parentLabel = a?.parentLabel || "—";
-                const childLabel = a?.childLabel || "—";
-                return (
-                  <div key={item.id} className="px-3 py-2.5 border-t border-slate-100 grid grid-cols-[1fr_auto] gap-4 items-start">
-                    <div>
-                      <p className="text-sm font-medium text-slate-800">{item.description}</p>
-                      <p className="text-xs text-slate-500 mt-0.5">{parentLabel} → {childLabel}</p>
-                    </div>
-                    <span className="text-sm font-semibold text-slate-800 whitespace-nowrap">{formatMoney(item.amount)}</span>
-                  </div>
-                );
-              })}
-              <div className="px-3 py-2.5 border-t border-slate-200 bg-slate-50 grid grid-cols-[1fr_auto] gap-4">
-                <span className="text-sm font-semibold text-slate-700">Total</span>
-                <span className="text-sm font-bold text-primary">{formatMoney(splitAllocated)}</span>
-              </div>
-            </div>
-
-            {/* Root cause */}
-            <div>
-              <Label className="text-sm font-semibold text-slate-700 mb-2 block">
-                Root Cause Category <span className="text-destructive">*</span>
-              </Label>
-              <Select value={rootCauseCategory} onValueChange={setRootCauseCategory}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select root cause…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ROOT_CAUSE_CATEGORIES.map((rc) => (
-                    <SelectItem key={rc.value} value={rc.value}>{rc.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* PM Explanation */}
-            <div>
-              <Label className="text-sm font-semibold text-slate-700 mb-2 block">
-                PM Explanation <span className="text-destructive">*</span>
-              </Label>
-              <Textarea
-                placeholder="Explain why this change order is being split…"
-                value={pmExplanation}
-                onChange={(e) => setPmExplanation(e.target.value)}
-                className="min-h-[90px] resize-none"
-              />
-              <div className="flex justify-between mt-1">
-                <span className={`text-xs ${pmExplanation.trim().length >= 20 ? "text-green-600" : "text-slate-400"}`}>
-                  {pmExplanation.trim().length >= 20 ? "✓ Minimum met" : `${20 - pmExplanation.trim().length} more characters needed`}
-                </span>
-                <span className="text-xs text-slate-400">{pmExplanation.trim().length} chars</span>
-              </div>
-            </div>
-
-            {stepError && <p className="text-xs text-red-600">{stepError}</p>}
-
-            <DialogFooter>
-              <Button variant="outline" onClick={handleBackFromConfirm} disabled={split.isPending}>
-                <ArrowLeft className="w-4 h-4 mr-1.5" /> Back
-              </Button>
-              <Button
-                className="bg-primary hover:bg-primary/90 text-white"
-                onClick={handleConfirmSplit}
-                disabled={split.isPending}
-              >
-                {split.isPending ? (
-                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Splitting…</>
-                ) : (
-                  <><Scissors className="w-4 h-4 mr-2" /> Confirm Split</>
-                )}
-              </Button>
-            </DialogFooter>
-          </div>
-        )}
       </DialogContent>
     </Dialog>
   );
@@ -1024,7 +569,6 @@ function ChangeOrderRow({
   const [expanded, setExpanded] = useState(false);
   const [approveOpen, setApproveOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
-  const [splitOpen, setSplitOpen] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const deleteMut = useDeleteChangeOrder();
@@ -1145,15 +689,6 @@ function ChangeOrderRow({
                         </Button>
                         <Button
                           size="sm"
-                          variant="outline"
-                          className="h-8 text-xs border-primary text-primary hover:bg-primary/5"
-                          onClick={(e) => { e.stopPropagation(); setSplitOpen(true); }}
-                        >
-                          <Scissors className="w-3.5 h-3.5 mr-1.5" />
-                          Split CO
-                        </Button>
-                        <Button
-                          size="sm"
                           variant="destructive"
                           className="h-8 text-xs"
                           onClick={(e) => { e.stopPropagation(); setRejectOpen(true); }}
@@ -1197,7 +732,6 @@ function ChangeOrderRow({
         <ApproveModal co={co} changeOrders={allChangeOrders} onClose={() => setApproveOpen(false)} />
       )}
       {rejectOpen && <RejectModal co={co} onClose={() => setRejectOpen(false)} />}
-      {splitOpen && <SplitCOModal co={co} onClose={() => setSplitOpen(false)} />}
       {overrideOpen && <OverrideModal co={co} onClose={() => setOverrideOpen(false)} />}
       {deleteConfirmOpen && (
         <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
@@ -1709,68 +1243,12 @@ export default function ChangeOrdersList() {
           )}
         </div>
 
-        {isPrivileged ? (
-          <div className="space-y-10">
-            {/* Section 1: Unclassified contractor requests */}
-            <UnclassifiedRequestsList />
-
-            {/* Section 2: Change orders to approve/split/reject */}
-            <div>
-              <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
-                <h2 className="text-xl font-display font-bold text-slate-900">Change Orders</h2>
-                <div className="flex gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
-                  {(["all", "pending", "approved", "rejected"] as FilterTab[]).map((tab) => (
-                    <button
-                      key={tab}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${
-                        filter === tab
-                          ? "bg-primary text-white shadow-sm"
-                          : "text-slate-500 hover:text-slate-800"
-                      }`}
-                      onClick={() => setFilter(tab)}
-                    >
-                      {tab}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {isLoading ? (
-                <div className="flex flex-col items-center justify-center py-16 text-slate-500">
-                  <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
-                  <p>Loading change orders…</p>
-                </div>
-              ) : error ? (
-                <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
-                  Failed to load change orders.
-                </div>
-              ) : filtered.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-center text-slate-500">
-                  <FileText className="w-10 h-10 text-slate-300 mb-3" />
-                  <p className="text-sm">No {filter !== "all" ? filter : ""} change orders.</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {filtered.map((co, i) => (
-                    <motion.div
-                      key={co.id}
-                      initial={{ opacity: 0, y: 16 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.2, delay: i * 0.04 }}
-                    >
-                      <ChangeOrderRow
-                        co={co}
-                        allChangeOrders={changeOrders || []}
-                        isPrivileged={isPrivileged}
-                        isOwner={isOwner}
-                      />
-                    </motion.div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait">
+          {isPrivileged ? (
+            <motion.div key="unclassified" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <UnclassifiedRequestsList />
+            </motion.div>
+          ) : (
             <motion.div key="change-orders" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               {/* Filter Tabs — contractors see their change orders */}
               {isLoading ? (
@@ -1810,8 +1288,8 @@ export default function ChangeOrdersList() {
                 </div>
               )}
             </motion.div>
-          </AnimatePresence>
-        )}
+          )}
+        </AnimatePresence>
       </main>
     </div>
   );
