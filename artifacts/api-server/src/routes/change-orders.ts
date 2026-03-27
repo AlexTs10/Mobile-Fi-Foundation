@@ -447,6 +447,133 @@ router.patch(
   }
 );
 
+// POST /api/change-orders/:id/split — pm, ops, owner
+router.post(
+  "/:id/split",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id);
+    const user = req.user!;
+    const { items, rootCauseCategory, pmExplanation } = req.body as {
+      items: { description: string; amountRequested: number | string; lineItemId: number | string; trade: string }[];
+      rootCauseCategory: string;
+      pmExplanation: string;
+    };
+
+    if (!Array.isArray(items) || items.length < 2) {
+      res.status(400).json({ error: "items must be an array with at least 2 entries" });
+      return;
+    }
+
+    if (!pmExplanation || pmExplanation.trim().length < 20) {
+      res.status(400).json({ error: "pmExplanation must be at least 20 characters" });
+      return;
+    }
+
+    if (!rootCauseCategory || !ROOT_CAUSE_CATEGORIES.includes(rootCauseCategory as typeof ROOT_CAUSE_CATEGORIES[number])) {
+      res.status(400).json({ error: `rootCauseCategory must be one of: ${ROOT_CAUSE_CATEGORIES.join(", ")}` });
+      return;
+    }
+
+    const [co] = await db
+      .select()
+      .from(changeOrdersTable)
+      .where(eq(changeOrdersTable.id, id))
+      .limit(1);
+
+    if (!co) {
+      res.status(404).json({ error: "Change order not found" });
+      return;
+    }
+
+    if (co.status !== "pending") {
+      res.status(400).json({ error: "Only pending change orders can be split" });
+      return;
+    }
+
+    const originalAmount = parseFloat(co.amountRequested);
+    const itemsTotal = items.reduce((sum, item) => sum + parseFloat(String(item.amountRequested)), 0);
+    if (Math.abs(itemsTotal - originalAmount) > 0.01) {
+      res.status(400).json({
+        error: `Item amounts (${itemsTotal.toFixed(2)}) must sum to the original amount (${originalAmount.toFixed(2)})`,
+      });
+      return;
+    }
+
+    for (const item of items) {
+      if (!item.description || String(item.description).trim().length < 1) {
+        res.status(400).json({ error: "Each item must have a description" });
+        return;
+      }
+      const amount = parseFloat(String(item.amountRequested));
+      if (isNaN(amount) || amount <= 0) {
+        res.status(400).json({ error: "Each item amountRequested must be a positive number" });
+        return;
+      }
+      const parsedLineItemId = parseInt(String(item.lineItemId));
+      if (!parsedLineItemId || isNaN(parsedLineItemId)) {
+        res.status(400).json({ error: "Each item must have a valid lineItemId" });
+        return;
+      }
+      if (!item.trade || String(item.trade).trim().length < 1) {
+        res.status(400).json({ error: "Each item must have a trade" });
+        return;
+      }
+      const [lineItem] = await db
+        .select({ id: lineItemsTable.id })
+        .from(lineItemsTable)
+        .where(and(eq(lineItemsTable.id, parsedLineItemId), eq(lineItemsTable.jobId, co.jobId)))
+        .limit(1);
+      if (!lineItem) {
+        res.status(400).json({ error: `Line item ${item.lineItemId} not found for this job` });
+        return;
+      }
+    }
+
+    const created = await db.transaction(async (tx) => {
+      await tx
+        .update(changeOrdersTable)
+        .set({
+          status: "rejected",
+          pmExplanation: `Split into ${items.length} change orders by PM`,
+        })
+        .where(eq(changeOrdersTable.id, id));
+
+      const rows = await tx
+        .insert(changeOrdersTable)
+        .values(
+          items.map((item) => ({
+            jobId: co.jobId,
+            lineItemId: parseInt(String(item.lineItemId)),
+            requestedByUserId: co.requestedByUserId,
+            amountRequested: parseFloat(String(item.amountRequested)).toFixed(2),
+            trade: String(item.trade).trim(),
+            description: String(item.description).trim(),
+            status: "approved" as const,
+            pmExplanation: pmExplanation.trim(),
+            rootCauseCategory: rootCauseCategory.trim(),
+            adminInitiated: true,
+            adminInitiatedBy: user.id,
+            adminReason: `Split from change order #${id}`,
+          }))
+        )
+        .returning();
+
+      await tx.insert(auditLogTable).values({
+        userId: user.id,
+        action: "change_order_split",
+        recordType: "change_order",
+        recordId: id,
+      });
+
+      return rows;
+    });
+
+    res.status(201).json({ created, splitCount: created.length });
+  }
+);
+
 // DELETE /api/change-orders/:id — pm/ops/owner only (admin delete)
 router.delete("/:id", authenticateToken, requireRole("pm", "ops", "owner"), async (req, res) => {
   const id = parseInt(req.params.id);

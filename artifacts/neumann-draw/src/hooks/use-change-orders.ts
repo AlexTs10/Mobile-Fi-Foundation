@@ -135,6 +135,36 @@ export function useOverrideChangeOrder() {
   });
 }
 
+export function useSplitChangeOrder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      items,
+      rootCauseCategory,
+      pmExplanation,
+    }: {
+      id: number;
+      items: { description: string; amountRequested: number; lineItemId: number; trade: string }[];
+      rootCauseCategory: string;
+      pmExplanation: string;
+    }) => {
+      const res = await fetch(`${BASE}/api/change-orders/${id}/split`, {
+        method: "POST",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ items, rootCauseCategory, pmExplanation }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to split change order");
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/change-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+  });
+}
+
 export function useDeleteChangeOrder() {
   const queryClient = useQueryClient();
   return useMutation({
