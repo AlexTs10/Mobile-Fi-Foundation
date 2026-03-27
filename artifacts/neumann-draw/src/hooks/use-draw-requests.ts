@@ -9,6 +9,8 @@ const getHeaders = () => {
 
 export interface LineItemBudget {
   lineItemId: number;
+  parentLineItemId: number | null;
+  parentTrade: string | null;
   trade: string;
   description: string;
   totalBudgeted: number;

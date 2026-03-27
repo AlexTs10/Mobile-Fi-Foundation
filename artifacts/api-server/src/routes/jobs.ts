@@ -412,9 +412,14 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
         }
       }
 
+      const parentItem = li.parentLineItemId
+        ? allJobLineItems.find((p) => p.id === li.parentLineItemId) ?? null
+        : null;
+
       return {
         lineItemId: li.id,
         parentLineItemId: li.parentLineItemId,
+        parentTrade: parentItem?.trade ?? null,
         trade: li.trade,
         description: li.description,
         totalBudgeted,

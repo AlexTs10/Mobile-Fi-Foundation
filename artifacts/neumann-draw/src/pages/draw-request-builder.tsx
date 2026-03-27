@@ -6,8 +6,8 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Loader2, AlertCircle, PlusCircle } from "lucide-react";
-import { motion } from "framer-motion";
+import { ArrowLeft, Loader2, AlertCircle, PlusCircle, ChevronDown, ChevronRight } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 
 const DRAFT_KEY = "neumann_draw_draft";
 
@@ -43,7 +43,6 @@ function LineItemCard({
   const exceedsBalance = state.type === "custom" && customAmount > budget.remaining + 0.01;
   const isFullActive = state.type === "full";
   const isCustomActive = state.type === "custom";
-  const isExhausted = budget.remaining <= 0;
 
   const handleFullAmount = () => {
     if (isFullActive) {
@@ -59,91 +58,251 @@ function LineItemCard({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, delay: index * 0.06 }}
+      transition={{ duration: 0.2, delay: index * 0.04 }}
     >
       <Card className={`border-slate-200 shadow-sm transition-all ${isFullActive || (isCustomActive && customAmount > 0 && !exceedsBalance) ? "border-primary/30 shadow-primary/5" : ""}`}>
-        <CardContent className="p-5 sm:p-6">
-          <div className="mb-4">
-            <h3 className="font-bold text-slate-900 text-base leading-tight">{budget.trade}</h3>
-            <p className="text-sm text-slate-500 mt-0.5 leading-snug">{budget.description}</p>
+        <CardContent className="p-4 sm:p-5">
+          <div className="mb-3">
+            <h3 className="font-bold text-slate-900 text-sm leading-tight">{budget.trade}</h3>
+            {budget.description && (
+              <p className="text-xs text-slate-400 mt-0.5 leading-snug">{budget.description}</p>
+            )}
           </div>
 
-          <div className={`mb-5 inline-flex items-baseline gap-1.5 px-3 py-1.5 rounded-lg ${isExhausted ? "bg-slate-100" : "bg-emerald-50"}`}>
-            <span className={`text-xs font-semibold uppercase tracking-wide ${isExhausted ? "text-slate-400" : "text-emerald-700"}`}>Available</span>
-            <span className={`text-lg font-bold ${isExhausted ? "text-slate-400" : "text-emerald-700"}`}>{formatMoney(budget.remaining)}</span>
+          <div className="mb-4 inline-flex items-baseline gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50">
+            <span className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Available</span>
+            <span className="text-base font-bold text-emerald-700">{formatMoney(budget.remaining)}</span>
           </div>
 
-          {isExhausted ? (
-            <p className="text-sm text-slate-400 italic mb-4">No remaining balance to request.</p>
-          ) : (
-            <div className="mb-4">
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleFullAmount}
-                  className={[
-                    "flex-1 px-4 py-3 rounded-xl text-sm font-semibold border-2 transition-all text-center",
-                    isFullActive
-                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                      : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50",
-                  ].join(" ")}
-                >
-                  <div className="font-semibold">Request full amount</div>
-                  <div className="text-xs opacity-80 mt-0.5 font-normal">{formatMoney(budget.remaining)}</div>
-                </button>
+          <div className="mb-1">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleFullAmount}
+                className={[
+                  "flex-1 px-3 py-2.5 rounded-xl text-sm font-semibold border-2 transition-all text-center",
+                  isFullActive
+                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50",
+                ].join(" ")}
+              >
+                <div className="font-semibold text-xs">Request full amount</div>
+                <div className="text-xs opacity-80 mt-0.5 font-normal">{formatMoney(budget.remaining)}</div>
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isCustomActive) {
-                      onChange({ type: "none", customInput: "" });
-                    } else {
-                      onChange({ type: "custom", customInput: "" });
-                    }
-                  }}
-                  className={[
-                    "flex-1 px-4 py-3 rounded-xl text-sm font-semibold border-2 transition-all text-center",
-                    isCustomActive
-                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                      : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50",
-                  ].join(" ")}
-                >
-                  Enter specific amount
-                </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCustomActive) {
+                    onChange({ type: "none", customInput: "" });
+                  } else {
+                    onChange({ type: "custom", customInput: "" });
+                  }
+                }}
+                className={[
+                  "flex-1 px-3 py-2.5 rounded-xl text-sm font-semibold border-2 transition-all text-center",
+                  isCustomActive
+                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50",
+                ].join(" ")}
+              >
+                <span className="text-xs">Enter specific amount</span>
+              </button>
+            </div>
+
+            {isCustomActive && (
+              <div className="mt-3 flex flex-col gap-1">
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-sm select-none">$</span>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={state.customInput}
+                    autoFocus
+                    onChange={(e) => handleCustomChange(e.target.value)}
+                    className={[
+                      "pl-7 h-11 text-sm font-medium border-2 transition-all w-full",
+                      exceedsBalance
+                        ? "border-destructive ring-1 ring-destructive/20"
+                        : "border-primary ring-1 ring-primary/10",
+                    ].join(" ")}
+                  />
+                </div>
+                {exceedsBalance && (
+                  <p className="text-xs text-destructive font-medium">Exceeds available balance of {formatMoney(budget.remaining)}</p>
+                )}
               </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </motion.div>
+  );
+}
 
-              {isCustomActive && (
-                <div className="mt-3 flex flex-col gap-1">
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-sm select-none">$</span>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder="0.00"
-                      value={state.customInput}
-                      autoFocus
-                      onChange={(e) => handleCustomChange(e.target.value)}
-                      className={[
-                        "pl-7 h-11 text-sm font-medium border-2 transition-all w-full",
-                        exceedsBalance
-                          ? "border-destructive ring-1 ring-destructive/20"
-                          : "border-primary ring-1 ring-primary/10",
-                      ].join(" ")}
+function FullyDrawnRow({ budget }: { budget: LineItemBudget }) {
+  return (
+    <div className="flex items-start justify-between gap-3 py-2.5 px-1">
+      <div className="min-w-0">
+        <p className="font-semibold text-slate-500 text-sm leading-tight truncate">{budget.trade}</p>
+        {budget.description && (
+          <p className="text-xs text-slate-400 mt-0.5 leading-snug">{budget.description}</p>
+        )}
+      </div>
+      <span className="shrink-0 text-xs font-semibold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full whitespace-nowrap">
+        Fully drawn
+      </span>
+    </div>
+  );
+}
+
+interface TradeGroup {
+  key: string;
+  parentTrade: string;
+  items: LineItemBudget[];
+}
+
+function buildTradeGroups(budgets: LineItemBudget[]): TradeGroup[] {
+  const groupMap = new Map<string, TradeGroup>();
+  for (const b of budgets) {
+    const key = b.parentLineItemId !== null ? String(b.parentLineItemId) : `__ungrouped__${b.lineItemId}`;
+    const label = b.parentTrade ?? b.trade;
+    if (!groupMap.has(key)) {
+      groupMap.set(key, { key, parentTrade: label, items: [] });
+    }
+    groupMap.get(key)!.items.push(b);
+  }
+  return Array.from(groupMap.values());
+}
+
+function TradeGroupSection({
+  group,
+  getState,
+  setItemState,
+  groupIndex,
+}: {
+  group: TradeGroup;
+  getState: (id: number) => LineItemState;
+  setItemState: (id: number, s: LineItemState) => void;
+  groupIndex: number;
+}) {
+  const activeItems = group.items.filter((b) => b.remaining > 0);
+  const drawnItems = group.items.filter((b) => b.remaining <= 0);
+
+  const totalAvailable = group.items.reduce((sum, b) => sum + Math.max(0, b.remaining), 0);
+  const allDrawn = activeItems.length === 0;
+
+  const [groupExpanded, setGroupExpanded] = useState(!allDrawn);
+  const [drawnExpanded, setDrawnExpanded] = useState(false);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, delay: groupIndex * 0.07 }}
+      className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden"
+    >
+      {/* Group header */}
+      <button
+        type="button"
+        onClick={() => setGroupExpanded((v) => !v)}
+        className="w-full flex items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50 transition-colors text-left"
+      >
+        <div className="min-w-0">
+          <span className="font-bold text-slate-900 text-base leading-tight">{group.parentTrade}</span>
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          {allDrawn ? (
+            <span className="text-xs font-semibold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full">
+              Fully drawn
+            </span>
+          ) : (
+            <span className="text-sm font-bold text-emerald-700">
+              {formatMoney(totalAvailable)} available
+            </span>
+          )}
+          {groupExpanded
+            ? <ChevronDown className="w-4 h-4 text-slate-400" />
+            : <ChevronRight className="w-4 h-4 text-slate-400" />}
+        </div>
+      </button>
+
+      {/* Expanded content */}
+      <AnimatePresence initial={false}>
+        {groupExpanded && (
+          <motion.div
+            key="content"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="overflow-hidden"
+          >
+            <div className="px-4 pb-4 border-t border-slate-100 pt-3">
+              {allDrawn ? (
+                /* All items drawn — show them inline, no sub-toggle needed */
+                <div className="divide-y divide-slate-100">
+                  {drawnItems.map((b) => (
+                    <FullyDrawnRow key={b.lineItemId} budget={b} />
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {/* Active items */}
+                  {activeItems.map((b, i) => (
+                    <LineItemCard
+                      key={b.lineItemId}
+                      budget={b}
+                      state={getState(b.lineItemId)}
+                      onChange={(s) => setItemState(b.lineItemId, s)}
+                      index={i}
                     />
-                  </div>
-                  {exceedsBalance && (
-                    <p className="text-xs text-destructive font-medium">Exceeds available balance of {formatMoney(budget.remaining)}</p>
+                  ))}
+
+                  {/* Fully drawn sub-section — collapsed by default */}
+                  {drawnItems.length > 0 && (
+                    <div className="mt-1">
+                      <button
+                        type="button"
+                        onClick={() => setDrawnExpanded((v) => !v)}
+                        className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-slate-600 transition-colors py-1"
+                      >
+                        {drawnExpanded
+                          ? <ChevronDown className="w-3.5 h-3.5" />
+                          : <ChevronRight className="w-3.5 h-3.5" />}
+                        Fully drawn ({drawnItems.length} item{drawnItems.length !== 1 ? "s" : ""})
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {drawnExpanded && (
+                          <motion.div
+                            key="drawn"
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="border-l-2 border-slate-100 ml-1 pl-3 divide-y divide-slate-100">
+                              {drawnItems.map((b) => (
+                                <FullyDrawnRow key={b.lineItemId} budget={b} />
+                              ))}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
                   )}
                 </div>
               )}
             </div>
-          )}
-
-        </CardContent>
-      </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
@@ -242,6 +401,8 @@ export default function DrawRequestBuilder() {
     );
   }
 
+  const tradeGroups = buildTradeGroups(budgets);
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 pb-24">
       <Navbar />
@@ -258,15 +419,15 @@ export default function DrawRequestBuilder() {
           <p className="text-slate-500 mt-1">{job.address}</p>
         </div>
 
-        {/* Line item cards */}
-        <div className="space-y-4">
-          {budgets.map((budget, index) => (
-            <LineItemCard
-              key={budget.lineItemId}
-              budget={budget}
-              state={getState(budget.lineItemId)}
-              onChange={(s) => setItemState(budget.lineItemId, s)}
-              index={index}
+        {/* Trade group sections */}
+        <div className="space-y-3">
+          {tradeGroups.map((group, i) => (
+            <TradeGroupSection
+              key={group.key}
+              group={group}
+              getState={getState}
+              setItemState={setItemState}
+              groupIndex={i}
             />
           ))}
         </div>
