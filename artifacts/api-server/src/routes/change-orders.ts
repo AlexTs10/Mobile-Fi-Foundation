@@ -521,12 +521,16 @@ router.post(
       }
       const parsedLiId = parseInt(String(it.lineItemId));
       const [lineItem] = await db
-        .select({ id: lineItemsTable.id })
+        .select({ id: lineItemsTable.id, jobId: lineItemsTable.jobId })
         .from(lineItemsTable)
         .where(eq(lineItemsTable.id, parsedLiId))
         .limit(1);
       if (!lineItem) {
         res.status(400).json({ error: `Line item ${it.lineItemId} not found` });
+        return;
+      }
+      if (lineItem.jobId !== originalCO.jobId) {
+        res.status(400).json({ error: `Line item ${it.lineItemId} does not belong to the same job as the change order` });
         return;
       }
     }
