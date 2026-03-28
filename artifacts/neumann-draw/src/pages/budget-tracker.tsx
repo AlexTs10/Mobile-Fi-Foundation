@@ -466,70 +466,40 @@ function JobCard({ job }: { job: BudgetJob }) {
     <Card className={`border-slate-200 shadow-sm overflow-hidden ${borderColor}`}>
       <CardContent className="p-0">
         <button
-          className="w-full text-left p-5 flex items-start justify-between gap-4 hover:bg-slate-50/60 transition-colors"
+          className="w-full text-left p-5 hover:bg-slate-50/60 transition-colors"
           onClick={() => setExpanded((v) => !v)}
         >
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <StatusIcon totals={jobTotals} />
-              <span className="font-display font-bold text-slate-900 text-base truncate">{job.address}</span>
-              <span className="text-xs text-slate-400 capitalize flex-shrink-0 px-2 py-0.5 bg-slate-100 rounded-full">
-                {job.status.replace("_", " ")}
-              </span>
-            </div>
-            <div className="mt-2">
-              <ProgressBar pct={jobTotals.percentDrawn} />
-            </div>
-            <div className="mt-2 text-xs text-slate-500">
-              {fmt(jobTotals.totalDrawn)} drawn of {fmt(jobTotals.totalAuthorized)} authorized
-              {jobTotals.approvedChangeOrderTotal > 0 && (
-                <span className="ml-2 text-emerald-600">+{fmt(jobTotals.approvedChangeOrderTotal)} in COs</span>
-              )}
-            </div>
-            {hasMaterials && (
-              <div className="mt-2">
-                <MaterialsBar spent={jobTotals.totalMaterialsSpent} budget={jobTotals.totalMaterialsBudget} />
-                <div className="mt-1 text-xs text-slate-400">
-                  <Package className="w-3 h-3 inline mr-1 text-violet-500" />
-                  {fmt(jobTotals.totalMaterialsSpent)} of {fmt(jobTotals.totalMaterialsBudget)} materials spent
-                  <span className={`ml-2 font-medium ${jobTotals.materialsRemaining < 0 ? "text-red-600" : "text-violet-600"}`}>
-                    · {fmt(jobTotals.materialsRemaining)} remaining
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex-1 min-w-0">
+              <h3 className="font-display font-bold text-slate-900 text-base mb-3">{job.address}</h3>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Initial Budget:</span>
+                  <span className="font-semibold text-slate-900">{fmt(laborBudget)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Change Orders/Missing Items:</span>
+                  <span className={`font-semibold ${jobTotals.approvedChangeOrderTotal > 0 ? "text-emerald-600" : "text-slate-500"}`}>
+                    {jobTotals.approvedChangeOrderTotal > 0 ? `+${fmt(jobTotals.approvedChangeOrderTotal)}` : "$0"}
                   </span>
                 </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Current Budget:</span>
+                  <span className="font-semibold text-slate-900">{fmt(jobTotals.totalAuthorized)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Paid to Date:</span>
+                  <span className="font-semibold text-slate-900">{fmt(jobTotals.totalDrawn)}</span>
+                </div>
               </div>
-            )}
-          </div>
-          <div className="flex-shrink-0 flex flex-col items-end gap-1 ml-4">
-            {hasMaterials ? (
-              <>
-                <span className={`text-lg font-display font-bold ${jobTotals.trueRemaining < 0 ? "text-red-600" : "text-slate-900"}`}>
-                  {jobTotals.trueRemaining < 0 ? `Over by ${fmt(Math.abs(jobTotals.trueRemaining))}` : fmt(jobTotals.trueRemaining)}
-                </span>
-                <span className="text-xs text-slate-400">{jobTotals.trueRemaining < 0 ? "true total" : "true remaining"}</span>
-              </>
-            ) : (
-              <>
-                <span className={`text-lg font-display font-bold ${jobTotals.remaining < 0 ? "text-red-600" : "text-slate-900"}`}>
-                  {jobTotals.remaining < 0 ? `Over by ${fmt(Math.abs(jobTotals.remaining))}` : fmt(jobTotals.remaining)}
-                </span>
-                <span className="text-xs text-slate-400">{jobTotals.remaining < 0 ? "over budget" : "remaining"}</span>
-              </>
-            )}
-            <span className="text-xs text-slate-400 mt-1">
-              {totalCount} line item{totalCount !== 1 ? "s" : ""}
-            </span>
-            <Link
-              href={`/jobs/${job.id}`}
-              onClick={e => e.stopPropagation()}
-              className="text-xs text-primary hover:underline mt-1"
-            >
-              View job
-            </Link>
-            {expanded ? (
-              <ChevronUp className="w-4 h-4 text-slate-400 mt-1" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400 mt-1" />
-            )}
+            </div>
+            <div className="flex-shrink-0 flex flex-col items-end gap-2">
+              {expanded ? (
+                <ChevronUp className="w-4 h-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400" />
+              )}
+            </div>
           </div>
         </button>
 
