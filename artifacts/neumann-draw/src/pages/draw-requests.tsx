@@ -2675,35 +2675,37 @@ export default function DrawRequestsPage() {
             </div>
 
             {/* Project and Contractor filters */}
-            <div className="flex gap-3 mb-6 flex-wrap">
-              <Select value={selectedJobId?.toString() ?? "all-projects"} onValueChange={(val) => setSelectedJobId(val === "all-projects" ? null : parseInt(val))}>
-                <SelectTrigger className="w-48">
-                  <SelectValue placeholder="Filter by project" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all-projects">All Projects</SelectItem>
-                  {jobs?.map((job) => (
-                    <SelectItem key={job.id} value={job.id.toString()}>
-                      {job.address}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            {jobs && vendors && (
+              <div className="flex gap-3 mb-6 flex-wrap">
+                <Select value={selectedJobId?.toString() ?? "all-projects"} onValueChange={(val) => setSelectedJobId(val === "all-projects" ? null : parseInt(val))}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue placeholder="Filter by project" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all-projects">All Projects</SelectItem>
+                    {jobs.map((job) => (
+                      <SelectItem key={job.id} value={job.id.toString()}>
+                        {job.address}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
 
-              <Select value={selectedVendorId?.toString() ?? "all-contractors"} onValueChange={(val) => setSelectedVendorId(val === "all-contractors" ? null : parseInt(val))}>
-                <SelectTrigger className="w-48">
-                  <SelectValue placeholder="Filter by contractor" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all-contractors">All Contractors</SelectItem>
-                  {vendors?.map((vendor) => (
-                    <SelectItem key={vendor.id} value={vendor.id.toString()}>
-                      {vendor.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                <Select value={selectedVendorId?.toString() ?? "all-contractors"} onValueChange={(val) => setSelectedVendorId(val === "all-contractors" ? null : parseInt(val))}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue placeholder="Filter by contractor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all-contractors">All Contractors</SelectItem>
+                    {vendors.map((vendor) => (
+                      <SelectItem key={vendor.id} value={vendor.id.toString()}>
+                        {vendor.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-20 text-slate-500">
