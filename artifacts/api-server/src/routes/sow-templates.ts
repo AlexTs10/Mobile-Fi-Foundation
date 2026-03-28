@@ -234,26 +234,43 @@ router.patch(
     const body = req.body as {
       trade?: string;
       description?: string;
+      laborDescription?: string | null;
       quantity?: string | null;
       unit?: string | null;
       pricePerUnit?: string | null;
+      materialsQuantity?: string | null;
+      materialsUnit?: string | null;
+      materialsCostPerUnit?: string | null;
+      constructionMaterialsPurchaserType?: string;
+      constructionMaterialsDescription?: string | null;
+      designMaterialsQuantity?: string | null;
+      designMaterialsUnit?: string | null;
+      designMaterialsCostPerUnit?: string | null;
+      designMaterialsPurchaserType?: string;
+      designMaterialsDescription?: string | null;
+      placeholderName?: string | null;
       displayOrder?: number;
     };
 
-    const updates: Partial<{
-      trade: string;
-      description: string;
-      quantity: string | null;
-      unit: string | null;
-      pricePerUnit: string | null;
-      displayOrder: number;
-    }> = {};
+    const updates: Record<string, unknown> = {};
 
     if (body.trade !== undefined) updates.trade = body.trade.trim();
     if (body.description !== undefined) updates.description = body.description.trim();
+    if (body.laborDescription !== undefined) updates.laborDescription = body.laborDescription;
     if (body.quantity !== undefined) updates.quantity = body.quantity;
     if (body.unit !== undefined) updates.unit = body.unit;
     if (body.pricePerUnit !== undefined) updates.pricePerUnit = body.pricePerUnit;
+    if (body.materialsQuantity !== undefined) updates.materialsQuantity = body.materialsQuantity;
+    if (body.materialsUnit !== undefined) updates.materialsUnit = body.materialsUnit;
+    if (body.materialsCostPerUnit !== undefined) updates.materialsCostPerUnit = body.materialsCostPerUnit;
+    if (body.constructionMaterialsPurchaserType !== undefined) updates.constructionMaterialsPurchaserType = body.constructionMaterialsPurchaserType;
+    if (body.constructionMaterialsDescription !== undefined) updates.constructionMaterialsDescription = body.constructionMaterialsDescription;
+    if (body.designMaterialsQuantity !== undefined) updates.designMaterialsQuantity = body.designMaterialsQuantity;
+    if (body.designMaterialsUnit !== undefined) updates.designMaterialsUnit = body.designMaterialsUnit;
+    if (body.designMaterialsCostPerUnit !== undefined) updates.designMaterialsCostPerUnit = body.designMaterialsCostPerUnit;
+    if (body.designMaterialsPurchaserType !== undefined) updates.designMaterialsPurchaserType = body.designMaterialsPurchaserType;
+    if (body.designMaterialsDescription !== undefined) updates.designMaterialsDescription = body.designMaterialsDescription;
+    if (body.placeholderName !== undefined) updates.placeholderName = body.placeholderName;
     if (body.displayOrder !== undefined) updates.displayOrder = body.displayOrder;
 
     if (Object.keys(updates).length === 0) {

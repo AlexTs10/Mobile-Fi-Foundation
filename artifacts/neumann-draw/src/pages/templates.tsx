@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { useToast } from "@/hooks/use-toast";
 import {
   useTemplates,
@@ -25,6 +26,9 @@ import {
   Loader2,
   FileText,
   Clock,
+  HardHat,
+  Package,
+  Pencil,
 } from "lucide-react";
 
 // ── Formatters ────────────────────────────────────────────────────────────────
@@ -40,6 +44,13 @@ function fmtDate(d: string) {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+function calcChildTotal(child: TemplateLineItem) {
+  const labor = (parseFloat(child.quantity ?? "0") || 0) * (parseFloat(child.pricePerUnit ?? "0") || 0);
+  const constrMat = (parseFloat(child.materialsQuantity ?? "0") || 0) * (parseFloat(child.materialsCostPerUnit ?? "0") || 0);
+  const desMat = (parseFloat(child.designMaterialsQuantity ?? "0") || 0) * (parseFloat(child.designMaterialsCostPerUnit ?? "0") || 0);
+  return labor + constrMat + desMat;
 }
 
 // ── Inline editable cell ──────────────────────────────────────────────────────
@@ -97,6 +108,378 @@ function InlineCell({
   );
 }
 
+function SheetInput({
+  value, onChange, placeholder = "", type = "text", className = "",
+}: {
+  value: string; onChange: (v: string) => void; placeholder?: string; type?: string; className?: string;
+}) {
+  return (
+    <input
+      type={type}
+      value={value}
+      onChange={e => onChange(e.target.value)}
+      placeholder={placeholder}
+      className={`w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/40 bg-white ${className}`}
+    />
+  );
+}
+
+function SheetTextarea({ value, onChange, placeholder = "" }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <textarea
+      value={value}
+      onChange={e => onChange(e.target.value)}
+      placeholder={placeholder}
+      rows={2}
+      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/40 bg-white resize-none"
+    />
+  );
+}
+
+function PurchaserToggle({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="flex gap-2">
+      {["neumann_homes", "contractor"].map(v => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onChange(v)}
+          className={`px-3 py-1.5 text-xs rounded-full border font-medium transition-colors ${
+            value === v
+              ? "bg-primary text-white border-primary"
+              : "bg-white text-slate-500 border-slate-200 hover:border-primary/40"
+          }`}
+        >
+          {v === "neumann_homes" ? "Neumann Homes" : "Contractor"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── Edit line item sheet ──────────────────────────────────────────────────────
+function EditLineItemSheet({
+  item,
+  templateId,
+  onClose,
+  onDelete,
+}: {
+  item: TemplateLineItem;
+  templateId: number;
+  onClose: () => void;
+  onDelete: () => void;
+}) {
+  const { toast } = useToast();
+  const updateItem = useUpdateTemplateLineItem(templateId);
+  const deleteItem = useDeleteTemplateLineItem(templateId);
+
+  const [itemName, setItemName] = useState(item.description || item.trade);
+  const [laborDesc, setLaborDesc] = useState(item.laborDescription ?? "");
+  const [qty, setQty] = useState(item.quantity ?? "");
+  const [unit, setUnit] = useState(item.unit ?? "");
+  const [ppu, setPpu] = useState(item.pricePerUnit ?? "");
+  const [matQty, setMatQty] = useState(item.materialsQuantity ?? "");
+  const [matUnit, setMatUnit] = useState(item.materialsUnit ?? "");
+  const [matCpu, setMatCpu] = useState(item.materialsCostPerUnit ?? "");
+  const [constrPurchaser, setConstrPurchaser] = useState(item.constructionMaterialsPurchaserType ?? "neumann_homes");
+  const [cmDesc, setCmDesc] = useState(item.constructionMaterialsDescription ?? "");
+  const [desQty, setDesQty] = useState(item.designMaterialsQuantity ?? "");
+  const [desUnit, setDesUnit] = useState(item.designMaterialsUnit ?? "");
+  const [desCpu, setDesCpu] = useState(item.designMaterialsCostPerUnit ?? "");
+  const [desPurchaser, setDesPurchaser] = useState(item.designMaterialsPurchaserType ?? "neumann_homes");
+  const [dmDesc, setDmDesc] = useState(item.designMaterialsDescription ?? "");
+  const [placeholder, setPlaceholder] = useState(item.placeholderName ?? "");
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const laborTotal = (parseFloat(qty) || 0) * (parseFloat(ppu) || 0);
+  const matTotal = (parseFloat(matQty) || 0) * (parseFloat(matCpu) || 0);
+  const desTotal = (parseFloat(desQty) || 0) * (parseFloat(desCpu) || 0);
+  const grandTotal = laborTotal + matTotal + desTotal;
+
+  const handleSave = async () => {
+    if (!itemName.trim()) return;
+    setSaving(true);
+    try {
+      await updateItem.mutateAsync({
+        id: item.id,
+        description: itemName.trim(),
+        trade: item.trade,
+        laborDescription: laborDesc || null,
+        quantity: qty || null,
+        unit: unit || null,
+        pricePerUnit: ppu || null,
+        materialsQuantity: matQty || null,
+        materialsUnit: matUnit || null,
+        materialsCostPerUnit: matCpu || null,
+        constructionMaterialsPurchaserType: constrPurchaser,
+        constructionMaterialsDescription: cmDesc || null,
+        designMaterialsQuantity: desQty || null,
+        designMaterialsUnit: desUnit || null,
+        designMaterialsCostPerUnit: desCpu || null,
+        designMaterialsPurchaserType: desPurchaser,
+        designMaterialsDescription: dmDesc || null,
+        placeholderName: placeholder || null,
+      });
+      toast({ title: "Line item saved" });
+      onClose();
+    } catch {
+      toast({ title: "Failed to save", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteConfirm) { setDeleteConfirm(true); return; }
+    setSaving(true);
+    try {
+      await deleteItem.mutateAsync(item.id);
+      onDelete();
+    } catch {
+      toast({ title: "Failed to delete", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <BottomSheet
+      open
+      onClose={onClose}
+      title="Edit Line Item"
+      footer={
+        <div className="space-y-2">
+          {grandTotal > 0 && (
+            <div className="flex items-center justify-between px-1 mb-1">
+              <span className="text-sm text-slate-500">Estimated total</span>
+              <span className="font-bold text-slate-900">{fmtMoney(grandTotal)}</span>
+            </div>
+          )}
+          <Button className="w-full" onClick={handleSave} disabled={saving || !itemName.trim()}>
+            {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+            Save Changes
+          </Button>
+          <Button
+            variant={deleteConfirm ? "destructive" : "outline"}
+            className="w-full"
+            onClick={handleDelete}
+            disabled={saving}
+          >
+            <Trash2 className="w-4 h-4 mr-2" />
+            {deleteConfirm ? "Confirm Delete" : "Delete Line Item"}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-1">
+        {/* Name */}
+        <div className="mb-4">
+          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">Item Name</label>
+          <SheetInput value={itemName} onChange={setItemName} placeholder="e.g. Demo drywall, Install flooring" />
+        </div>
+
+        {/* LABOR SECTION */}
+        <div className="bg-blue-50/60 border border-blue-100 rounded-xl p-4 mb-3">
+          <div className="flex items-center gap-2 mb-3">
+            <HardHat className="w-4 h-4 text-blue-500" />
+            <span className="text-sm font-bold text-blue-800">Labor</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2 mb-2">
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Qty</label>
+              <SheetInput value={qty} onChange={setQty} placeholder="0" type="number" />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Unit</label>
+              <SheetInput value={unit} onChange={setUnit} placeholder="lot" />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">$/Unit</label>
+              <SheetInput value={ppu} onChange={setPpu} placeholder="0.00" type="number" />
+            </div>
+          </div>
+          {laborTotal > 0 && (
+            <div className="text-right text-sm font-semibold text-blue-700 mb-2">{fmtMoney(laborTotal)}</div>
+          )}
+          <div>
+            <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Description (optional)</label>
+            <SheetTextarea value={laborDesc} onChange={setLaborDesc} placeholder="Labor scope notes…" />
+          </div>
+        </div>
+
+        {/* CONST. MATERIALS SECTION */}
+        <div className="bg-violet-50/60 border border-violet-100 rounded-xl p-4 mb-3">
+          <div className="flex items-center gap-2 mb-3">
+            <Package className="w-4 h-4 text-violet-500" />
+            <span className="text-sm font-bold text-violet-800">Construction Materials</span>
+          </div>
+          <div className="mb-2">
+            <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Purchased by</label>
+            <PurchaserToggle value={constrPurchaser} onChange={setConstrPurchaser} />
+          </div>
+          <div className="grid grid-cols-3 gap-2 mb-2">
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Qty</label>
+              <SheetInput value={matQty} onChange={setMatQty} placeholder="0" type="number" />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Unit</label>
+              <SheetInput value={matUnit} onChange={setMatUnit} placeholder="sf" />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">$/Unit</label>
+              <SheetInput value={matCpu} onChange={setMatCpu} placeholder="0.00" type="number" />
+            </div>
+          </div>
+          {matTotal > 0 && (
+            <div className="text-right text-sm font-semibold text-violet-700 mb-2">{fmtMoney(matTotal)}</div>
+          )}
+          <div>
+            <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Description (optional)</label>
+            <SheetTextarea value={cmDesc} onChange={setCmDesc} placeholder="Materials spec notes…" />
+          </div>
+        </div>
+
+        {/* DESIGN MATERIALS SECTION */}
+        <div className="bg-teal-50/60 border border-teal-100 rounded-xl p-4 mb-3">
+          <div className="flex items-center gap-2 mb-3">
+            <Package className="w-4 h-4 text-teal-500" />
+            <span className="text-sm font-bold text-teal-800">Design Materials</span>
+          </div>
+          <div className="mb-2">
+            <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Purchased by</label>
+            <PurchaserToggle value={desPurchaser} onChange={setDesPurchaser} />
+          </div>
+          <div className="grid grid-cols-3 gap-2 mb-2">
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Qty</label>
+              <SheetInput value={desQty} onChange={setDesQty} placeholder="0" type="number" />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Unit</label>
+              <SheetInput value={desUnit} onChange={setDesUnit} placeholder="unit" />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">$/Unit</label>
+              <SheetInput value={desCpu} onChange={setDesCpu} placeholder="0.00" type="number" />
+            </div>
+          </div>
+          {desTotal > 0 && (
+            <div className="text-right text-sm font-semibold text-teal-700 mb-2">{fmtMoney(desTotal)}</div>
+          )}
+          <div>
+            <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Description (optional)</label>
+            <SheetTextarea value={dmDesc} onChange={setDmDesc} placeholder="Design materials spec…" />
+          </div>
+        </div>
+
+        {/* CONTRACTOR ASSIGNMENT */}
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <HardHat className="w-4 h-4 text-slate-500" />
+            <span className="text-sm font-bold text-slate-700">Default Contractor</span>
+          </div>
+          <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Placeholder (e.g. "TBD", "Electrician", "Sub")</label>
+          <SheetInput value={placeholder} onChange={setPlaceholder} placeholder="TBD" />
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
+// ── Add line item sheet ───────────────────────────────────────────────────────
+function AddLineItemSheet({
+  templateId,
+  parentId,
+  parentTrade,
+  onClose,
+}: {
+  templateId: number;
+  parentId: number;
+  parentTrade: string;
+  onClose: () => void;
+}) {
+  const { toast } = useToast();
+  const createItem = useCreateTemplateLineItem(templateId);
+
+  const [itemName, setItemName] = useState("");
+  const [qty, setQty] = useState("");
+  const [unit, setUnit] = useState("lot");
+  const [ppu, setPpu] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (!itemName.trim()) return;
+    setSaving(true);
+    try {
+      await createItem.mutateAsync({
+        isParent: false,
+        trade: parentTrade,
+        description: itemName.trim(),
+        quantity: qty || null,
+        unit: unit || null,
+        pricePerUnit: ppu || null,
+        parentId,
+      });
+      toast({ title: "Line item added" });
+      onClose();
+    } catch {
+      toast({ title: "Failed to add line item", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <BottomSheet
+      open
+      onClose={onClose}
+      title={`Add to ${parentTrade}`}
+      footer={
+        <Button className="w-full" onClick={handleSave} disabled={saving || !itemName.trim()}>
+          {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+          Add Line Item
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">Item Name</label>
+          <SheetInput
+            value={itemName}
+            onChange={setItemName}
+            placeholder="e.g. Demo drywall, Install flooring"
+          />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 block">Labor Estimate (optional)</label>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Qty</label>
+              <SheetInput value={qty} onChange={setQty} placeholder="0" type="number" />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Unit</label>
+              <SheetInput value={unit} onChange={setUnit} placeholder="lot" />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">$/Unit</label>
+              <SheetInput value={ppu} onChange={setPpu} placeholder="0.00" type="number" />
+            </div>
+          </div>
+          {(parseFloat(qty) || 0) * (parseFloat(ppu) || 0) > 0 && (
+            <div className="text-right text-sm font-semibold text-blue-700 mt-1">
+              {fmtMoney((parseFloat(qty) || 0) * (parseFloat(ppu) || 0))}
+            </div>
+          )}
+        </div>
+        <p className="text-xs text-slate-400 italic">You can add materials, design costs, and contractor details after saving.</p>
+      </div>
+    </BottomSheet>
+  );
+}
+
 // ── Template editor ───────────────────────────────────────────────────────────
 function TemplateEditor({
   templateId,
@@ -109,74 +492,27 @@ function TemplateEditor({
   const { data: template, isLoading } = useTemplate(templateId);
   const updateName = useUpdateTemplate(templateId);
   const createItem = useCreateTemplateLineItem(templateId);
-  const updateItem = useUpdateTemplateLineItem(templateId);
   const deleteItem = useDeleteTemplateLineItem(templateId);
 
   const [expandedParents, setExpandedParents] = useState<Set<number>>(new Set());
-  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; isParent: boolean } | null>(null);
-  const [flashRows, setFlashRows] = useState<Record<string, "success" | "error">>({});
-
-  const flashRow = (id: string, status: "success" | "error") => {
-    setFlashRows((p) => ({ ...p, [id]: status }));
-    setTimeout(() => setFlashRows((p) => { const n = { ...p }; delete n[id]; return n; }), 1500);
-  };
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
+  const [editSheet, setEditSheet] = useState<TemplateLineItem | null>(null);
+  const [addSheet, setAddSheet] = useState<{ parentId: number; parentTrade: string } | null>(null);
 
   const toggleParent = (id: number) =>
     setExpandedParents((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
-  const saveField = async (id: number, field: string, value: string) => {
-    try {
-      await updateItem.mutateAsync({ id, [field]: value });
-      flashRow(String(id), "success");
-    } catch {
-      flashRow(String(id), "error");
-      toast({ title: "Failed to save", variant: "destructive" });
-    }
-  };
-
   const handleAddTradeGroup = async () => {
     try {
       const count = (template?.lineItems?.length ?? 0);
-      await createItem.mutateAsync({ isParent: true, trade: "New Trade Group", displayOrder: count });
+      const created = await createItem.mutateAsync({ isParent: true, trade: "New Trade Group", displayOrder: count });
+      setExpandedParents(p => new Set(p).add(created.id));
     } catch {
       toast({ title: "Failed to add trade group", variant: "destructive" });
     }
   };
 
-  const handleAddChild = async (parentId: number) => {
-    try {
-      const parent = template?.lineItems?.find((p) => p.id === parentId);
-      const count = parent?.children?.length ?? 0;
-      await createItem.mutateAsync({
-        isParent: false,
-        trade: parent?.trade ?? "",
-        description: "New line item",
-        quantity: "1",
-        unit: "lot",
-        pricePerUnit: "0",
-        parentId,
-        displayOrder: count,
-      });
-      setExpandedParents((p) => { const n = new Set(p); n.add(parentId); return n; });
-    } catch {
-      toast({ title: "Failed to add line item", variant: "destructive" });
-    }
-  };
-
-  const handleDelete = async (id: number, isParent: boolean) => {
-    if (isParent) {
-      setDeleteConfirm({ id, isParent });
-      return;
-    }
-    try {
-      await deleteItem.mutateAsync(id);
-      flashRow(String(id), "success");
-    } catch {
-      toast({ title: "Failed to delete", variant: "destructive" });
-    }
-  };
-
-  const confirmDelete = async () => {
+  const handleDeleteParent = async () => {
     if (!deleteConfirm) return;
     try {
       await deleteItem.mutateAsync(deleteConfirm.id);
@@ -199,7 +535,7 @@ function TemplateEditor({
 
   const grandTotal = template.lineItems
     .flatMap((p) => p.children)
-    .reduce((s, c) => s + (parseFloat(c.quantity ?? "0") * parseFloat(c.pricePerUnit ?? "0")), 0);
+    .reduce((s, c) => s + calcChildTotal(c), 0);
 
   return (
     <div>
@@ -230,7 +566,7 @@ function TemplateEditor({
         </div>
       </div>
 
-      {/* Table */}
+      {/* Line items card */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         {template.lineItems.length === 0 ? (
           <div className="py-20 flex flex-col items-center justify-center text-center">
@@ -242,172 +578,167 @@ function TemplateEditor({
             </Button>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/60">
-                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Trade / Description</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 hidden sm:table-cell">Qty × Unit × Price</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Total</th>
-                <th className="px-4 py-3 w-16"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {template.lineItems.map((parent) => {
-                const isExpanded = expandedParents.has(parent.id);
-                const childTotal = parent.children.reduce(
-                  (s, c) => s + (parseFloat(c.quantity ?? "0") * parseFloat(c.pricePerUnit ?? "0")),
-                  0
-                );
-                const flash = flashRows[String(parent.id)];
-                return (
-                  <>
-                    {/* Parent row */}
-                    <tr
-                      key={parent.id}
-                      className={`border-b border-slate-200 cursor-pointer transition-colors duration-700 ${flash === "success" ? "bg-green-50" : flash === "error" ? "bg-red-50" : "bg-slate-50 hover:bg-slate-100/80"}`}
-                      onClick={() => toggleParent(parent.id)}
+          <>
+            {/* Column header */}
+            <div className="grid grid-cols-[1fr_auto_auto] px-5 py-2.5 border-b border-slate-200 bg-slate-50/60">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Trade / Description</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 pr-10">Total</span>
+              <span />
+            </div>
+
+            {template.lineItems.map((parent) => {
+              const isExpanded = expandedParents.has(parent.id);
+              const childTotal = parent.children.reduce((s, c) => s + calcChildTotal(c), 0);
+
+              return (
+                <div key={parent.id} className="border-b border-slate-100 last:border-b-0">
+                  {/* Parent row */}
+                  <div
+                    className="flex items-center gap-3 px-5 py-3 bg-slate-50/80 cursor-pointer hover:bg-slate-100/70 transition-colors"
+                    onClick={() => toggleParent(parent.id)}
+                  >
+                    <span onClick={e => { e.stopPropagation(); toggleParent(parent.id); }}>
+                      {isExpanded
+                        ? <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                        : <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />}
+                    </span>
+                    <GitBranch className="w-4 h-4 text-primary/60 flex-shrink-0" />
+                    <div className="flex-1 min-w-0" onClick={e => e.stopPropagation()}>
+                      <TradeGroupNameCell parent={parent} templateId={templateId} />
+                    </div>
+                    <span className="text-xs text-slate-400 bg-slate-200 px-2 py-0.5 rounded-full flex-shrink-0">
+                      {parent.children.length} item{parent.children.length !== 1 ? "s" : ""}
+                    </span>
+                    <span className="text-sm font-semibold text-slate-700 min-w-[5rem] text-right">
+                      {fmtMoney(childTotal)}
+                    </span>
+                    <button
+                      onClick={e => { e.stopPropagation(); setDeleteConfirm({ id: parent.id, name: parent.trade }); }}
+                      className="text-slate-300 hover:text-red-500 transition-colors p-1 rounded flex-shrink-0"
+                      title="Delete trade group"
                     >
-                      <td className="px-6 py-3 align-middle">
-                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                          <span onClick={() => toggleParent(parent.id)}>
-                            {isExpanded
-                              ? <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0 cursor-pointer" />
-                              : <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0 cursor-pointer" />}
-                          </span>
-                          <GitBranch className="w-4 h-4 text-primary/60 flex-shrink-0" />
-                          <InlineCell
-                            value={parent.trade}
-                            onSave={(v) => saveField(parent.id, "trade", v)}
-                            className="font-bold text-slate-900 text-base"
-                            placeholder="Trade name"
-                          />
-                          <span className="text-xs text-slate-400 bg-slate-200 px-2 py-0.5 rounded-full flex-shrink-0">
-                            {parent.children.length} item{parent.children.length !== 1 ? "s" : ""}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 align-middle text-slate-400 text-sm italic hidden sm:table-cell">— sub-items</td>
-                      <td className="px-4 py-3 align-middle text-right font-semibold text-slate-700">{fmtMoney(childTotal)}</td>
-                      <td className="px-4 py-3 align-middle">
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleDelete(parent.id, true); }}
-                          className="text-slate-400 hover:text-red-500 transition-colors p-1 rounded"
-                          title="Delete trade group"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
 
-                    {/* Children rows */}
-                    {isExpanded && parent.children.map((child) => {
-                      const lineTotal = (parseFloat(child.quantity ?? "0") * parseFloat(child.pricePerUnit ?? "0"));
-                      const cFlash = flashRows[String(child.id)];
-                      return (
-                        <tr
-                          key={child.id}
-                          className={`border-b border-slate-100 transition-colors duration-700 ${cFlash === "success" ? "bg-green-50" : cFlash === "error" ? "bg-red-50" : "hover:bg-slate-50/60"}`}
-                        >
-                          <td className="pl-10 pr-4 py-3 align-top">
-                            <span className="inline-block w-3 h-3 mr-2 border-l-2 border-b-2 border-slate-300 rounded-bl" />
-                            <InlineCell
-                              value={child.description}
-                              onSave={(v) => saveField(child.id, "description", v)}
-                              placeholder="Description"
-                              className="text-slate-700"
-                            />
-                          </td>
-                          <td className="px-4 py-3 align-top hidden sm:table-cell">
-                            <div className="flex items-center gap-1 flex-wrap">
-                              <InlineCell
-                                value={child.quantity ?? ""}
-                                type="number"
-                                onSave={(v) => saveField(child.id, "quantity", v)}
-                                placeholder="qty"
-                                className="w-14 text-slate-700"
-                              />
-                              <InlineCell
-                                value={child.unit ?? ""}
-                                onSave={(v) => saveField(child.id, "unit", v)}
-                                placeholder="unit"
-                                className="w-12 text-slate-600 text-xs"
-                              />
-                              <span className="text-slate-300 text-xs">×</span>
-                              <InlineCell
-                                value={child.pricePerUnit ?? ""}
-                                type="number"
-                                onSave={(v) => saveField(child.id, "pricePerUnit", v)}
-                                placeholder="price"
-                                className="w-20 text-slate-700"
-                              />
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 align-top text-right font-semibold text-slate-900">
-                            {fmtMoney(lineTotal)}
-                          </td>
-                          <td className="px-4 py-3 align-top">
-                            <button
-                              onClick={() => handleDelete(child.id, false)}
-                              className="text-slate-400 hover:text-red-500 transition-colors p-1 rounded"
-                              title="Delete line item"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                  {/* Children */}
+                  {isExpanded && (
+                    <div>
+                      {parent.children.map((child) => {
+                        const total = calcChildTotal(child);
+                        const hasConstr = !!(child.materialsQuantity || child.materialsCostPerUnit);
+                        const hasDes = !!(child.designMaterialsQuantity || child.designMaterialsCostPerUnit);
+                        const laborTotal = (parseFloat(child.quantity ?? "0") || 0) * (parseFloat(child.pricePerUnit ?? "0") || 0);
 
-                    {/* Add line item inside parent */}
-                    {isExpanded && (
-                      <tr key={`add-${parent.id}`} className="border-b border-slate-100 bg-slate-50/30">
-                        <td colSpan={4} className="pl-10 py-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={(e) => { e.stopPropagation(); handleAddChild(parent.id); }}
-                            disabled={createItem.isPending}
-                            className="h-7 text-xs bg-white border-primary/30 text-primary hover:bg-primary/5"
+                        return (
+                          <div
+                            key={child.id}
+                            className="flex items-start gap-3 pl-12 pr-5 py-3 border-t border-slate-100 hover:bg-slate-50/60 cursor-pointer transition-colors group"
+                            onClick={() => setEditSheet(child)}
                           >
-                            <Plus className="w-3 h-3 mr-1" /> Add Line Item
-                          </Button>
-                        </td>
-                      </tr>
-                    )}
-                  </>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+                            <span className="inline-block w-3 h-3 mt-1.5 mr-1 border-l-2 border-b-2 border-slate-300 rounded-bl flex-shrink-0" />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-medium text-slate-800 text-sm">
+                                  {child.description || child.trade || "Untitled"}
+                                </span>
+                                {child.placeholderName && (
+                                  <span className="inline-flex items-center gap-1 text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
+                                    <HardHat className="w-3 h-3" /> {child.placeholderName}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-3 mt-0.5 flex-wrap">
+                                {laborTotal > 0 && (
+                                  <span className="text-[11px] text-blue-600 flex items-center gap-1">
+                                    <HardHat className="w-3 h-3" /> Labor {fmtMoney(laborTotal)}
+                                  </span>
+                                )}
+                                {hasConstr && (
+                                  <span className="text-[11px] text-violet-600 flex items-center gap-1">
+                                    <Package className="w-3 h-3" /> Const. {fmtMoney((parseFloat(child.materialsQuantity ?? "0") || 0) * (parseFloat(child.materialsCostPerUnit ?? "0") || 0))}
+                                  </span>
+                                )}
+                                {hasDes && (
+                                  <span className="text-[11px] text-teal-600 flex items-center gap-1">
+                                    <Package className="w-3 h-3" /> Design {fmtMoney((parseFloat(child.designMaterialsQuantity ?? "0") || 0) * (parseFloat(child.designMaterialsCostPerUnit ?? "0") || 0))}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 flex-shrink-0">
+                              <span className="font-semibold text-slate-900 text-sm">{fmtMoney(total)}</span>
+                              <Pencil className="w-3.5 h-3.5 text-slate-300 group-hover:text-primary transition-colors" />
+                            </div>
+                          </div>
+                        );
+                      })}
 
-        {/* Add trade group footer */}
-        {template.lineItems.length > 0 && (
-          <div className="px-6 py-4 border-t border-slate-100">
-            <Button
-              variant="outline"
-              onClick={handleAddTradeGroup}
-              disabled={createItem.isPending}
-              className="h-9 text-sm border-dashed border-slate-300 text-slate-500 hover:text-primary hover:border-primary/40"
-            >
-              <FolderPlus className="w-4 h-4 mr-2" /> Add Trade Group
-            </Button>
-          </div>
+                      {/* Add line item */}
+                      <div className="pl-12 pr-5 py-2 border-t border-slate-100 bg-slate-50/30">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setAddSheet({ parentId: parent.id, parentTrade: parent.trade })}
+                          disabled={createItem.isPending}
+                          className="h-7 text-xs bg-white border-primary/30 text-primary hover:bg-primary/5"
+                        >
+                          <Plus className="w-3 h-3 mr-1" /> Add Line Item
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Add trade group footer */}
+            <div className="px-5 py-4 border-t border-slate-100">
+              <Button
+                variant="outline"
+                onClick={handleAddTradeGroup}
+                disabled={createItem.isPending}
+                className="h-9 text-sm border-dashed border-slate-300 text-slate-500 hover:text-primary hover:border-primary/40"
+              >
+                <FolderPlus className="w-4 h-4 mr-2" /> Add Trade Group
+              </Button>
+            </div>
+          </>
         )}
       </div>
 
-      {/* Delete confirmation modal */}
+      {/* Edit sheet */}
+      {editSheet && (
+        <EditLineItemSheet
+          item={editSheet}
+          templateId={templateId}
+          onClose={() => setEditSheet(null)}
+          onDelete={() => setEditSheet(null)}
+        />
+      )}
+
+      {/* Add sheet */}
+      {addSheet && (
+        <AddLineItemSheet
+          templateId={templateId}
+          parentId={addSheet.parentId}
+          parentTrade={addSheet.parentTrade}
+          onClose={() => setAddSheet(null)}
+        />
+      )}
+
+      {/* Delete trade group confirmation */}
       {deleteConfirm && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
-            <h3 className="text-lg font-bold text-slate-900 mb-3">Delete Trade Group?</h3>
+            <h3 className="text-lg font-bold text-slate-900 mb-3">Delete "{deleteConfirm.name}"?</h3>
             <p className="text-slate-600 text-sm mb-6">
               This will permanently delete this trade group and all its line items from the template.
               Line items already loaded onto jobs will not be affected.
             </p>
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
-              <Button variant="destructive" onClick={confirmDelete} disabled={deleteItem.isPending}>
+              <Button variant="destructive" onClick={handleDeleteParent} disabled={deleteItem.isPending}>
                 {deleteItem.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Trash2 className="w-4 h-4 mr-2" />}
                 Delete
               </Button>
@@ -416,6 +747,25 @@ function TemplateEditor({
         </div>
       )}
     </div>
+  );
+}
+
+// ── Trade group name inline cell (separate to use updateItem hook) ─────────────
+function TradeGroupNameCell({
+  parent,
+  templateId,
+}: {
+  parent: TemplateLineItem;
+  templateId: number;
+}) {
+  const updateItem = useUpdateTemplateLineItem(templateId);
+  return (
+    <InlineCell
+      value={parent.trade}
+      onSave={(v) => updateItem.mutateAsync({ id: parent.id, trade: v }).catch(() => {})}
+      className="font-bold text-slate-900 text-base"
+      placeholder="Trade name"
+    />
   );
 }
 
@@ -539,7 +889,7 @@ function TemplatesList({
         </div>
       )}
 
-      {/* Delete confirmation modal */}
+      {/* Delete template confirmation */}
       {deleteConfirm && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
@@ -571,11 +921,14 @@ export default function TemplatesPage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <Navbar />
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-4xl mx-auto px-4 py-8">
         {selectedTemplateId === null ? (
           <TemplatesList onSelect={setSelectedTemplateId} />
         ) : (
-          <TemplateEditor templateId={selectedTemplateId} onBack={() => setSelectedTemplateId(null)} />
+          <TemplateEditor
+            templateId={selectedTemplateId}
+            onBack={() => setSelectedTemplateId(null)}
+          />
         )}
       </main>
     </div>
