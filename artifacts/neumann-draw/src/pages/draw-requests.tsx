@@ -39,6 +39,7 @@ import {
   type PriceComparison,
   type SplitApproveItem,
 } from "@/hooks/use-vendor-payments";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   useContractorRequests,
   type ContractorRequest,
@@ -57,7 +58,6 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store, Copy, Check, Link2, Plus, ArrowLeft, Scissors, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
@@ -2426,10 +2426,14 @@ export default function DrawRequestsPage() {
   const { data: missingItems, isLoading: missingLoading } = useMissingLineItemRequests();
   const { data: contractorRequests, isLoading: contractorRequestsLoading } = useContractorRequests();
   const { data: vendorRequests, isLoading: vendorLoading } = useVendorPaymentRequests("all");
+  const { data: jobs } = usePublicJobs({ enabled: true });
+  const { data: vendors } = useVendorList();
   const [filter, setFilter] = useState<FilterTab>("pending");
   const [contractorTab, setContractorTab] = useState<"payment" | "change-order">("payment");
   const [paymentFilter, setPaymentFilter] = useState<FilterTab>("pending");
   const [changeOrderFilter, setChangeOrderFilter] = useState<FilterTab>("pending");
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [selectedVendorId, setSelectedVendorId] = useState<number | null>(null);
   const [guestLinkOpen, setGuestLinkOpen] = useState(false);
   const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
   const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
@@ -2450,9 +2454,28 @@ export default function DrawRequestsPage() {
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   const filtered = allItems.filter(({ kind, item }) => {
-    if (filter === "all") return true;
-    if (filter === "paid") return kind === "draw" && item.status === "paid";
-    return item.status === filter;
+    // Status filter
+    if (filter === "all") {
+      // Continue to check other filters
+    } else if (filter === "paid") {
+      if (kind !== "draw" || item.status !== "paid") return false;
+    } else {
+      if (item.status !== filter) return false;
+    }
+
+    // Job filter (manager view)
+    if (isManager && selectedJobId !== null) {
+      const itemJobId = kind === "draw" ? (item as DrawRequest).jobId : kind === "missing" ? (item as MissingLineItemRequest).jobId : (item as VendorPaymentRequest).jobId;
+      if (itemJobId !== selectedJobId) return false;
+    }
+
+    // Vendor filter (manager view)
+    if (isManager && selectedVendorId !== null) {
+      const itemVendorId = kind === "vendor" ? (item as VendorPaymentRequest).submittedByUserId : null;
+      if (itemVendorId !== selectedVendorId) return false;
+    }
+
+    return true;
   });
 
   // Contractor tab filtered lists
@@ -2649,6 +2672,37 @@ export default function DrawRequestsPage() {
                   )}
                 </button>
               ))}
+            </div>
+
+            {/* Project and Contractor filters */}
+            <div className="flex gap-3 mb-6 flex-wrap">
+              <Select value={selectedJobId?.toString() ?? "all-projects"} onValueChange={(val) => setSelectedJobId(val === "all-projects" ? null : parseInt(val))}>
+                <SelectTrigger className="w-48">
+                  <SelectValue placeholder="Filter by project" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all-projects">All Projects</SelectItem>
+                  {jobs?.map((job) => (
+                    <SelectItem key={job.id} value={job.id.toString()}>
+                      {job.address}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={selectedVendorId?.toString() ?? "all-contractors"} onValueChange={(val) => setSelectedVendorId(val === "all-contractors" ? null : parseInt(val))}>
+                <SelectTrigger className="w-48">
+                  <SelectValue placeholder="Filter by contractor" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all-contractors">All Contractors</SelectItem>
+                  {vendors?.map((vendor) => (
+                    <SelectItem key={vendor.id} value={vendor.id.toString()}>
+                      {vendor.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {isLoading ? (
