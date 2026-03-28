@@ -754,8 +754,6 @@ export default function BudgetTracker() {
               ))}
             </div>
 
-            <PortfolioSummary totals={data.portfolioTotals} />
-
             {filteredJobs.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <TrendingUp className="w-10 h-10 text-slate-300 mb-3" />
