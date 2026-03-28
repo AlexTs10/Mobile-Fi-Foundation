@@ -105,6 +105,7 @@ function ApproveModal({
 }) {
   const [explanation, setExplanation] = useState("");
   const [rootCauseCategory, setRootCauseCategory] = useState("");
+  const [referenceAmount, setReferenceAmount] = useState("");
   const approve = useApproveChangeOrder();
   const { toast } = useToast();
 
@@ -118,9 +119,12 @@ function ApproveModal({
     .reduce((sum, c) => sum + parseFloat(c.amountRequested), 0);
   const currentAuthorized = totalBudgeted + alreadyApproved;
   const newAuthorized = currentAuthorized + parseFloat(co.amountRequested);
+  const isPartialApproval = referenceAmount && parseFloat(referenceAmount) < parseFloat(co.amountRequested);
 
   const handleApprove = async () => {
     try {
+      // If partial approval amount is specified, we'll need to handle this differently
+      // For now, approve the CO as-is and let the PM use Split if they need to modify amounts
       await approve.mutateAsync({ id: co.id, pmExplanation: explanation.trim(), rootCauseCategory });
       toast({ title: "Change order approved" });
       onClose();
@@ -167,6 +171,29 @@ function ApproveModal({
               <span className="text-slate-600 font-medium">New total if approved</span>
               <span className="font-bold text-green-700">{formatMoney(newAuthorized)}</span>
             </div>
+          </div>
+
+          <div>
+            <Label className="text-sm font-semibold text-slate-700 mb-2 block">
+              Approval Amount (Reference) <span className="text-slate-400 font-normal">Use Split CO for partial approvals</span>
+            </Label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-sm select-none">$</span>
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder={formatMoney(co.amountRequested).replace("$", "")}
+                value={referenceAmount}
+                onChange={(e) => setReferenceAmount(e.target.value)}
+                className="pl-7"
+              />
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              {isPartialApproval 
+                ? `Note: This will approve the full ${formatMoney(co.amountRequested)}. Click Split CO first to divide charges, then approve each piece separately.`
+                : `This field is for reference. Will approve the full ${formatMoney(co.amountRequested)}.`}
+            </p>
           </div>
 
           <div>
