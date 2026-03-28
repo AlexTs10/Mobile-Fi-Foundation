@@ -1410,17 +1410,17 @@ function ClassifyModal({
           </div>
         )}
 
-        {/* Notes — always visible */}
-        <div className="space-y-1.5">
-          <Label className="text-sm font-semibold text-slate-700">
-            Notes / Explanation{" "}
-            <span className="text-slate-400 font-normal">(optional)</span>
+        {/* PM Explanation — highlighted for SOW changes */}
+        <div className="space-y-1.5 bg-yellow-100 border border-yellow-200 rounded-lg p-4">
+          <Label className="text-sm font-semibold text-slate-900">
+            Why wasn't this in the initial SOW?{" "}
+            <span className="text-slate-600 font-normal">(optional)</span>
           </Label>
           <Textarea
-            placeholder="Any notes for the contractor…"
+            placeholder="Explain the reason this change order is needed and why it wasn't part of the original scope of work…"
             value={explanation}
             onChange={(e) => setExplanation(e.target.value)}
-            className="min-h-[80px] resize-none"
+            className="min-h-[80px] resize-none bg-white"
           />
         </div>
 
