@@ -1029,12 +1029,23 @@ const FILTER_TABS: { key: FilterStatus; label: string }[] = [
 
 export default function VendorPayments() {
   const [filter, setFilter] = useState<FilterStatus>("pending");
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [selectedVendorId, setSelectedVendorId] = useState<number | null>(null);
   const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
   const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
 
   const { data: requests, isLoading } = useVendorPaymentRequests(filter);
+  const { data: jobs } = usePublicJobs({ enabled: true });
+  const { data: vendors } = useVendorList();
 
   const pendingCount = requests?.filter((r) => r.status === "pending").length ?? 0;
+
+  // Filter requests by selected job and vendor
+  const filteredRequests = requests?.filter((r) => {
+    const jobMatch = selectedJobId === null || r.jobId === selectedJobId;
+    const vendorMatch = selectedVendorId === null || r.submittedByUserId === selectedVendorId;
+    return jobMatch && vendorMatch;
+  }) ?? [];
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -1050,7 +1061,7 @@ export default function VendorPayments() {
           </p>
         </div>
 
-        {/* Filter tabs */}
+        {/* Status filter tabs */}
         <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
           {FILTER_TABS.map(({ key, label }) => (
             <button
@@ -1067,20 +1078,52 @@ export default function VendorPayments() {
           ))}
         </div>
 
+        {/* Project and Contractor filters */}
+        <div className="flex gap-3 mb-6 flex-wrap">
+          <Select value={selectedJobId?.toString() ?? ""} onValueChange={(val) => setSelectedJobId(val ? parseInt(val) : null)}>
+            <SelectTrigger className="w-48">
+              <SelectValue placeholder="Filter by project" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">All Projects</SelectItem>
+              {jobs?.map((job) => (
+                <SelectItem key={job.id} value={job.id.toString()}>
+                  {job.address}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={selectedVendorId?.toString() ?? ""} onValueChange={(val) => setSelectedVendorId(val ? parseInt(val) : null)}>
+            <SelectTrigger className="w-48">
+              <SelectValue placeholder="Filter by contractor" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">All Contractors</SelectItem>
+              {vendors?.map((vendor) => (
+                <SelectItem key={vendor.id} value={vendor.id.toString()}>
+                  {vendor.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         {isLoading ? (
           <div className="flex items-center justify-center py-16">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
-        ) : !requests || requests.length === 0 ? (
+        ) : !filteredRequests || filteredRequests.length === 0 ? (
           <div className="text-center py-16 text-slate-500">
             <FileText className="h-10 w-10 mx-auto mb-3 text-slate-300" />
             <p className="font-medium">
               {filter === "pending" ? "No pending requests" : `No ${filter} requests`}
+              {(selectedJobId || selectedVendorId) && " matching filters"}
             </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {requests.map((vpr) => (
+            {filteredRequests.map((vpr) => (
               <RequestCard
                 key={vpr.id}
                 vpr={vpr}
