@@ -13,11 +13,6 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useJobs, useJob } from "@/hooks/use-jobs";
 import { useContractors } from "@/hooks/use-contractors";
-import {
-  useContractorRequests,
-  useClassifyContractorRequest,
-  type ContractorRequest,
-} from "@/hooks/use-contractor-requests";
 import { useLineItemBudgets } from "@/hooks/use-draw-requests";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
@@ -1233,366 +1228,6 @@ function LineItemPicker({
   );
 }
 
-type ClassifyAction = "change_order" | "missing_line_item" | "reject";
-
-function ClassifyModal({
-  cr,
-  onClose,
-}: {
-  cr: ContractorRequest;
-  onClose: () => void;
-}) {
-  const { toast } = useToast();
-  const classify = useClassifyContractorRequest();
-
-  const [lineItemId, setLineItemId] = useState(cr.lineItemId?.toString() || "");
-  const [showNewItem, setShowNewItem] = useState(false);
-  const [trade, setTrade] = useState("");
-  const [adjustedAmount, setAdjustedAmount] = useState("");
-  const [explanation, setExplanation] = useState("");
-
-  const requestTrade = cr.trade || cr.lineItemTrade || null;
-
-  // Infer the action from what the PM has filled in
-  const inferredAction: ClassifyAction | null = lineItemId
-    ? "change_order"
-    : trade.trim().length >= 2
-    ? "missing_line_item"
-    : null;
-
-  const canSubmit = !!inferredAction && !classify.isPending;
-
-  const handleLineItemChange = (id: string) => {
-    setLineItemId(id);
-    if (id) {
-      setShowNewItem(false);
-      setTrade("");
-      setAdjustedAmount("");
-    }
-  };
-
-  const handleOpenNewItem = () => {
-    setShowNewItem(true);
-  };
-
-  const handleCloseNewItem = () => {
-    setShowNewItem(false);
-    setTrade("");
-    setAdjustedAmount("");
-  };
-
-  const handleTradeChange = (t: string) => {
-    setTrade(t);
-    if (t.trim()) setLineItemId("");
-  };
-
-  const handleSubmit = async (action: ClassifyAction) => {
-    try {
-      await classify.mutateAsync({
-        id: cr.id,
-        action,
-        lineItemId: action === "change_order" ? parseInt(lineItemId) : null,
-        trade: action === "missing_line_item"
-          ? trade.trim()
-          : action === "reject"
-          ? (requestTrade || undefined)
-          : undefined,
-        pmExplanation: explanation.trim() || undefined,
-        pmAdjustedAmount:
-          action === "missing_line_item" && adjustedAmount
-            ? parseFloat(adjustedAmount)
-            : undefined,
-      });
-      toast({
-        title:
-          action === "reject"
-            ? "Request rejected"
-            : action === "change_order"
-            ? "Classified as change order"
-            : "Classified as missing line item",
-        description: "Request has been processed.",
-      });
-      onClose();
-    } catch (err: unknown) {
-      toast({
-        title: "Classification failed",
-        description: err instanceof Error ? err.message : "An error occurred",
-        variant: "destructive",
-      });
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Classify Request</DialogTitle>
-          <DialogDescription>
-            Match this request to an existing SOW line item, or add it as a new one.
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* Trade badge — shown prominently */}
-        {requestTrade && (
-          <div className="flex items-center gap-2 px-3 py-2.5 bg-primary/5 border border-primary/20 rounded-lg">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Trade</span>
-            <span className="ml-auto text-sm font-bold text-primary px-3 py-1 bg-primary/10 rounded-full">
-              {requestTrade}
-            </span>
-          </div>
-        )}
-
-        {/* Request summary */}
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Contractor</span>
-            <span className="font-medium text-slate-900">{cr.contractorName}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Job</span>
-            <span className="text-slate-700 text-right max-w-[60%]">{cr.jobAddress}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-xs uppercase tracking-wide font-semibold">Amount</span>
-            <span className="font-bold text-slate-900">{formatMoney(cr.amountRequested)}</span>
-          </div>
-          <div className="pt-1 border-t border-slate-200">
-            <p className="text-slate-600 leading-snug">{cr.description}</p>
-          </div>
-        </div>
-
-        {/* Line item picker — always shown */}
-        <div className="space-y-1.5">
-          <Label className="text-sm font-semibold text-slate-700">
-            Match to SOW line item
-            {lineItemId && (
-              <span className="ml-2 text-[11px] font-normal text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
-                Change order
-              </span>
-            )}
-          </Label>
-          <LineItemPicker
-            jobId={cr.jobId}
-            value={lineItemId}
-            onChange={handleLineItemChange}
-            filterTrade={requestTrade}
-          />
-        </div>
-
-        {/* Toggle — add new line item */}
-        {!showNewItem ? (
-          <button
-            type="button"
-            onClick={handleOpenNewItem}
-            className="text-sm text-primary hover:underline text-left flex items-center gap-1"
-          >
-            <span className="text-base leading-none">+</span> Not in the SOW? Add as new line item
-          </button>
-        ) : (
-          <div className="space-y-4 p-4 bg-blue-50 border border-blue-100 rounded-xl">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-700">
-                New SOW Line Item
-                <span className="ml-2 text-[11px] font-normal text-blue-700 bg-blue-100 border border-blue-200 px-1.5 py-0.5 rounded-full">
-                  Missing line item
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={handleCloseNewItem}
-                className="text-xs text-slate-400 hover:text-slate-600"
-              >
-                Cancel
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-sm font-semibold text-slate-700">
-                Trade / Category <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                placeholder="e.g. Electrical, Plumbing, HVAC…"
-                value={trade}
-                onChange={(e) => handleTradeChange(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-sm font-semibold text-slate-700">
-                PM Adjusted Amount <span className="text-slate-400 font-normal">(optional)</span>
-              </Label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">$</span>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder={formatMoney(cr.amountRequested).replace("$", "")}
-                  value={adjustedAmount}
-                  onChange={(e) => setAdjustedAmount(e.target.value)}
-                  className="pl-7"
-                />
-              </div>
-              <p className="text-xs text-slate-400">Leave blank to use contractor's requested amount.</p>
-            </div>
-          </div>
-        )}
-
-        {/* PM Explanation — highlighted for SOW changes */}
-        <div className="space-y-1.5 bg-yellow-100 border border-yellow-200 rounded-lg p-4">
-          <Label className="text-sm font-semibold text-slate-900">
-            Why wasn't this in the initial SOW?{" "}
-            <span className="text-slate-600 font-normal">(optional)</span>
-          </Label>
-          <Textarea
-            placeholder="Explain the reason this change order is needed and why it wasn't part of the original scope of work…"
-            value={explanation}
-            onChange={(e) => setExplanation(e.target.value)}
-            className="min-h-[80px] resize-none bg-white"
-          />
-        </div>
-
-        <DialogFooter className="gap-2 flex-wrap items-center">
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => handleSubmit("reject")}
-            disabled={classify.isPending}
-          >
-            Reject Request
-          </Button>
-          <div className="flex gap-2 ml-auto">
-            <Button variant="outline" onClick={onClose} disabled={classify.isPending}>
-              Cancel
-            </Button>
-            <Button
-              disabled={!canSubmit}
-              onClick={() => inferredAction && handleSubmit(inferredAction)}
-            >
-              {classify.isPending ? (
-                <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Processing…</>
-              ) : inferredAction === "change_order" ? (
-                "Create Change Order"
-              ) : inferredAction === "missing_line_item" ? (
-                "Add to SOW"
-              ) : (
-                "Submit"
-              )}
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Unclassified Request Card ────────────────────────────────────────────────
-function UnclassifiedRequestCard({ cr }: { cr: ContractorRequest }) {
-  const [classifyOpen, setClassifyOpen] = useState(false);
-
-  return (
-    <>
-      <Card className="border-slate-200 shadow-sm">
-        <CardContent className="p-4 sm:p-5">
-          <div className="flex items-start gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-2 flex-wrap">
-                <Badge
-                  variant="outline"
-                  className="bg-yellow-100 text-yellow-800 border-yellow-200 capitalize text-xs font-medium"
-                >
-                  Pending
-                </Badge>
-                {(cr.trade || cr.lineItemTrade) && (
-                  <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                    {cr.trade || cr.lineItemTrade}
-                  </span>
-                )}
-                <span className="text-xs text-slate-400">{formatDate(cr.createdAt)}</span>
-                <span className="text-xs text-slate-500 font-medium">{cr.contractorName}</span>
-                {cr.contractorCompany && (
-                  <span className="text-xs text-slate-400">· {cr.contractorCompany}</span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5 mb-1">
-                <MapPin className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                <span className="text-xs text-slate-500 truncate">{cr.jobAddress}</span>
-              </div>
-              <p className="text-sm text-slate-700 leading-snug mt-1">{cr.description}</p>
-            </div>
-            <div className="flex-shrink-0 text-right">
-              <div className="text-lg font-display font-bold text-slate-900 mb-2">
-                {formatMoney(cr.amountRequested)}
-              </div>
-              <Button
-                size="sm"
-                className="text-xs h-8"
-                onClick={() => setClassifyOpen(true)}
-              >
-                <UserCog className="w-3.5 h-3.5 mr-1.5" />
-                Classify
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {classifyOpen && (
-        <ClassifyModal cr={cr} onClose={() => setClassifyOpen(false)} />
-      )}
-    </>
-  );
-}
-
-// ─── Unclassified Requests List ───────────────────────────────────────────────
-function UnclassifiedRequestsList() {
-  const { data: allRequests, isLoading, error } = useContractorRequests();
-  const pending = (allRequests || []).filter((cr) => cr.status === "pending");
-
-  if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-        <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
-        <p>Loading requests…</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
-        Failed to load contractor requests.
-      </div>
-    );
-  }
-
-  if (pending.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <CheckCircle className="w-12 h-12 text-green-200 mb-4" />
-        <h3 className="text-xl font-bold text-slate-900 mb-2">All caught up</h3>
-        <p className="text-slate-500 max-w-sm">
-          No pending contractor requests to review.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      {pending.map((cr, i) => (
-        <motion.div
-          key={cr.id}
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, delay: i * 0.04 }}
-        >
-          <UnclassifiedRequestCard cr={cr} />
-        </motion.div>
-      ))}
-    </div>
-  );
-}
-
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function ChangeOrdersList() {
   const { user } = useAuth();
@@ -1636,66 +1271,59 @@ export default function ChangeOrdersList() {
         </div>
 
         {isPrivileged ? (
-          <div className="space-y-10">
-            {/* Section 1: Contractor requests inbox */}
-            <UnclassifiedRequestsList />
-
-            {/* Section 2: Change orders list with approve/reject/split */}
-            <div>
-              <div className="flex items-center gap-3 mb-4">
-                <h2 className="text-xl font-display font-bold text-slate-800">Change Orders</h2>
-                <div className="flex gap-1">
-                  {(["pending", "approved", "rejected", "all"] as FilterTab[]).map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setFilter(tab)}
-                      className={`px-3 py-1 rounded-full text-xs font-medium capitalize transition-colors ${
-                        filter === tab
-                          ? "bg-primary text-white"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                      }`}
-                    >
-                      {tab}
-                    </button>
-                  ))}
-                </div>
+          <div>
+            <div className="flex items-center gap-3 mb-6">
+              <div className="flex gap-1">
+                {(["pending", "approved", "rejected", "all"] as FilterTab[]).map((tab) => (
+                  <button
+                    key={tab}
+                    onClick={() => setFilter(tab)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium capitalize transition-colors ${
+                      filter === tab
+                        ? "bg-primary text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
               </div>
-
-              {isLoading ? (
-                <div className="flex flex-col items-center justify-center py-16 text-slate-500">
-                  <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
-                  <p>Loading change orders…</p>
-                </div>
-              ) : error ? (
-                <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
-                  Failed to load change orders.
-                </div>
-              ) : filtered.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <FileText className="w-12 h-12 text-slate-300 mb-4" />
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">No {filter === "all" ? "" : filter} change orders</h3>
-                  <p className="text-slate-500 text-sm">Classified contractor requests will appear here.</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {filtered.map((co, i) => (
-                    <motion.div
-                      key={co.id}
-                      initial={{ opacity: 0, y: 16 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.2, delay: i * 0.04 }}
-                    >
-                      <ChangeOrderRow
-                        co={co}
-                        allChangeOrders={changeOrders || []}
-                        isPrivileged={isPrivileged}
-                        isOwner={isOwner}
-                      />
-                    </motion.div>
-                  ))}
-                </div>
-              )}
             </div>
+
+            {isLoading ? (
+              <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+                <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+                <p>Loading change orders…</p>
+              </div>
+            ) : error ? (
+              <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">
+                Failed to load change orders.
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                <FileText className="w-12 h-12 text-slate-300 mb-4" />
+                <h3 className="text-xl font-bold text-slate-900 mb-2">No {filter === "all" ? "" : filter} change orders</h3>
+                <p className="text-slate-500 text-sm">Change orders will appear here once submitted.</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filtered.map((co, i) => (
+                  <motion.div
+                    key={co.id}
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, delay: i * 0.04 }}
+                  >
+                    <ChangeOrderRow
+                      co={co}
+                      allChangeOrders={changeOrders || []}
+                      isPrivileged={isPrivileged}
+                      isOwner={isOwner}
+                    />
+                  </motion.div>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <AnimatePresence mode="wait">
