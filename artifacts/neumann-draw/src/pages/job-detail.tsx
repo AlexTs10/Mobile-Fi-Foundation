@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, type Dispatch, type SetStateAction } from "react";
 import { useRoute, Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { useJob, useUpdateJobDetails, useDeleteLineItem, useReorderLineItems } from "@/hooks/use-jobs";
@@ -112,6 +112,101 @@ const formatMoney = (amount: string | number) =>
 
 let _tempIdCounter = 0;
 const tempId = () => `new-${++_tempIdCounter}`;
+
+function NewChildRowForm({
+  row,
+  setNewChildRows,
+  createChildItem,
+}: {
+  row: NewChildRow;
+  setNewChildRows: Dispatch<SetStateAction<NewChildRow[]>>;
+  createChildItem: (data: Omit<NewChildRow, "tempId">) => Promise<void>;
+}) {
+  const { toast } = useToast();
+  const [trade, setTrade] = useState(row.trade);
+  const [description, setDescription] = useState(row.description);
+  const [quantity, setQuantity] = useState(row.quantity);
+  const [unit, setUnit] = useState(row.unit || "lot");
+  const [pricePerUnit, setPricePerUnit] = useState(row.pricePerUnit);
+  const [saving, setSaving] = useState(false);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const total = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
+
+  const discard = useCallback(() => {
+    setNewChildRows(p => p.filter(r => r.tempId !== row.tempId));
+  }, [row.tempId, setNewChildRows]);
+
+  const save = useCallback(async () => {
+    const hasData = trade.trim() || description.trim() || quantity || pricePerUnit;
+    if (!hasData) { discard(); return; }
+    setSaving(true);
+    try {
+      await createChildItem({
+        parentLineItemId: row.parentLineItemId,
+        trade, description, quantity, unit, pricePerUnit,
+      });
+      setNewChildRows(p => p.filter(r => r.tempId !== row.tempId));
+    } catch (e: unknown) {
+      setSaving(false);
+      toast({ title: "Failed to create item", description: e instanceof Error ? e.message : "", variant: "destructive" });
+    }
+  }, [trade, description, quantity, unit, pricePerUnit, row, discard, createChildItem, setNewChildRows, toast]);
+
+  const handleBlur = useCallback(() => {
+    setTimeout(() => {
+      if (rowRef.current?.contains(document.activeElement)) return;
+      save();
+    }, 150);
+  }, [save]);
+
+  return (
+    <tr ref={rowRef} className="bg-primary/5 border-l-2 border-primary/40">
+      <td className="py-2 pl-10 pr-2 align-top">
+        <div className="space-y-1">
+          <input
+            autoFocus
+            value={trade} onChange={e => setTrade(e.target.value)} onBlur={handleBlur}
+            onKeyDown={e => e.key === "Escape" && discard()}
+            placeholder="Item name" disabled={saving}
+            className="border border-primary/40 rounded px-2 py-1 text-sm w-full outline-none focus:ring-2 focus:ring-primary/20 bg-white"
+          />
+          <input
+            value={description} onChange={e => setDescription(e.target.value)} onBlur={handleBlur}
+            placeholder="Description (optional)" disabled={saving}
+            className="border border-slate-200 rounded px-2 py-0.5 text-xs w-full outline-none focus:ring-1 focus:ring-primary/20 bg-white text-slate-600"
+          />
+        </div>
+      </td>
+      <td className="px-2 py-2 align-top hidden sm:table-cell">
+        <div className="flex items-center gap-1">
+          <input value={quantity} onChange={e => setQuantity(e.target.value)} onBlur={handleBlur}
+            type="number" placeholder="Qty" disabled={saving}
+            className="border border-slate-200 rounded px-2 py-1 text-xs w-16 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
+          />
+          <input value={unit} onChange={e => setUnit(e.target.value)} onBlur={handleBlur}
+            placeholder="unit" disabled={saving}
+            className="border border-slate-200 rounded px-2 py-1 text-xs w-14 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
+          />
+          <span className="text-slate-300 text-xs">×</span>
+          <input value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} onBlur={handleBlur}
+            type="number" placeholder="Price" disabled={saving}
+            className="border border-slate-200 rounded px-2 py-1 text-xs w-20 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
+          />
+        </div>
+      </td>
+      <td className="px-4 py-2 align-top text-right font-semibold text-slate-700 text-sm">
+        {total > 0 ? formatMoney(total) : "—"}
+      </td>
+      <td className="px-4 py-2 align-top">
+        {saving ? (
+          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+        ) : (
+          <span className="text-slate-400 text-xs italic">Set after save</span>
+        )}
+      </td>
+    </tr>
+  );
+}
 
 export default function JobDetail() {
   const [, params] = useRoute("/jobs/:id");
@@ -601,93 +696,6 @@ export default function JobDetail() {
           <SelectItem value="__placeholder__"><span className="italic text-slate-500">Set placeholder…</span></SelectItem>
         </SelectContent>
       </Select>
-    );
-  }
-
-  // ── New child row form ───────────────────────────────────────────────
-  function NewChildRowForm({ row }: { row: NewChildRow }) {
-    const [trade, setTrade] = useState(row.trade);
-    const [description, setDescription] = useState(row.description);
-    const [quantity, setQuantity] = useState(row.quantity);
-    const [unit, setUnit] = useState(row.unit || "lot");
-    const [pricePerUnit, setPricePerUnit] = useState(row.pricePerUnit);
-    const [saving, setSaving] = useState(false);
-    const rowRef = useRef<HTMLTableRowElement>(null);
-    const total = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
-
-    const discard = useCallback(() => {
-      setNewChildRows(p => p.filter(r => r.tempId !== row.tempId));
-    }, [row.tempId]);
-
-    const save = useCallback(async () => {
-      const hasData = trade.trim() || description.trim() || quantity || pricePerUnit;
-      if (!hasData) { discard(); return; }
-      setSaving(true);
-      try {
-        await createChildItem({
-          parentLineItemId: row.parentLineItemId,
-          trade, description, quantity, unit, pricePerUnit,
-        });
-        setNewChildRows(p => p.filter(r => r.tempId !== row.tempId));
-      } catch (e: unknown) {
-        setSaving(false);
-        toast({ title: "Failed to create item", description: e instanceof Error ? e.message : "", variant: "destructive" });
-      }
-    }, [trade, description, quantity, unit, pricePerUnit, row, discard]);
-
-    const handleBlur = useCallback(() => {
-      setTimeout(() => {
-        if (rowRef.current?.contains(document.activeElement)) return;
-        save();
-      }, 150);
-    }, [save]);
-
-    return (
-      <tr ref={rowRef} className="bg-primary/5 border-l-2 border-primary/40">
-        <td className="py-2 pl-10 pr-2 align-top">
-          <div className="space-y-1">
-            <input
-              autoFocus
-              value={trade} onChange={e => setTrade(e.target.value)} onBlur={handleBlur}
-              onKeyDown={e => e.key === "Escape" && discard()}
-              placeholder="Item name" disabled={saving}
-              className="border border-primary/40 rounded px-2 py-1 text-sm w-full outline-none focus:ring-2 focus:ring-primary/20 bg-white"
-            />
-            <input
-              value={description} onChange={e => setDescription(e.target.value)} onBlur={handleBlur}
-              placeholder="Description (optional)" disabled={saving}
-              className="border border-slate-200 rounded px-2 py-0.5 text-xs w-full outline-none focus:ring-1 focus:ring-primary/20 bg-white text-slate-600"
-            />
-          </div>
-        </td>
-        <td className="px-2 py-2 align-top hidden sm:table-cell">
-          <div className="flex items-center gap-1">
-            <input value={quantity} onChange={e => setQuantity(e.target.value)} onBlur={handleBlur}
-              type="number" placeholder="Qty" disabled={saving}
-              className="border border-slate-200 rounded px-2 py-1 text-xs w-16 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
-            />
-            <input value={unit} onChange={e => setUnit(e.target.value)} onBlur={handleBlur}
-              placeholder="unit" disabled={saving}
-              className="border border-slate-200 rounded px-2 py-1 text-xs w-14 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
-            />
-            <span className="text-slate-300 text-xs">×</span>
-            <input value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} onBlur={handleBlur}
-              type="number" placeholder="Price" disabled={saving}
-              className="border border-slate-200 rounded px-2 py-1 text-xs w-20 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
-            />
-          </div>
-        </td>
-        <td className="px-4 py-2 align-top text-right font-semibold text-slate-700 text-sm">
-          {total > 0 ? formatMoney(total) : "—"}
-        </td>
-        <td className="px-4 py-2 align-top">
-          {saving ? (
-            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          ) : (
-            <span className="text-slate-400 text-xs italic">Set after save</span>
-          )}
-        </td>
-      </tr>
     );
   }
 
@@ -1189,7 +1197,7 @@ export default function JobDetail() {
                 {children.map((child, idx) => <InlineLeafRow key={child.id} item={child} isChild index={idx} />)}
               </SortableContext>
             </DndContext>
-            {newRowsForThisParent.map(r => <NewChildRowForm key={r.tempId} row={r} />)}
+            {newRowsForThisParent.map(r => <NewChildRowForm key={r.tempId} row={r} setNewChildRows={setNewChildRows} createChildItem={createChildItem} />)}
           </>
         )}
       </>
@@ -2345,7 +2353,7 @@ export default function JobDetail() {
                       return <InlineLeafRow key={item.id} item={item} index={i} />;
                     })}
                     {/* New rows for root-level items */}
-                    {newChildRows.filter(r => r.parentLineItemId === null).map(r => <NewChildRowForm key={r.tempId} row={r} />)}
+                    {newChildRows.filter(r => r.parentLineItemId === null).map(r => <NewChildRowForm key={r.tempId} row={r} setNewChildRows={setNewChildRows} createChildItem={createChildItem} />)}
                     {addingParent && <NewParentRowInput />}
                   </tbody>
                 </SortableContext>
