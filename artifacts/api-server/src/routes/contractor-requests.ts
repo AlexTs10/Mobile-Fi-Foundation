@@ -16,12 +16,16 @@ import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
 
+const VALID_COST_TYPES = ["general", "labor", "constructionMaterials", "designMaterials"] as const;
+type CostType = typeof VALID_COST_TYPES[number];
+
 interface SubmitBody {
   jobId: string | number;
   lineItemId?: string | number | null;
   trade: string;
   description: string;
   amountRequested: string | number;
+  costType?: string;
 }
 
 interface ClassifyBody {
@@ -70,7 +74,8 @@ router.get("/", authenticateToken, async (req, res) => {
 router.post("/", authenticateToken, requireRole("contractor"), async (req, res) => {
   const user = req.user!;
   const body: SubmitBody = req.body;
-  const { jobId, lineItemId, trade, description, amountRequested } = body;
+  const { jobId, lineItemId, trade, description, amountRequested, costType: costTypeRaw } = body;
+  const costType: CostType = costTypeRaw && VALID_COST_TYPES.includes(costTypeRaw as CostType) ? (costTypeRaw as CostType) : "general";
 
   if (!jobId || !description || amountRequested == null) {
     res.status(400).json({ error: "jobId, description, and amountRequested are required" });
@@ -136,6 +141,7 @@ router.post("/", authenticateToken, requireRole("contractor"), async (req, res) 
       description: description.trim(),
       amountRequested: amount.toFixed(2),
       status: "pending",
+      costType,
     })
     .returning();
 
@@ -226,6 +232,7 @@ router.patch(
           trade: resolvedTrade,
           description: cr.description,
           status: "approved",
+          costType: (cr.costType && VALID_COST_TYPES.includes(cr.costType as CostType) ? cr.costType : "general") as CostType,
           pmExplanation: pmExplanation?.trim() || null,
           adminInitiated: true,
           adminInitiatedBy: user.id,

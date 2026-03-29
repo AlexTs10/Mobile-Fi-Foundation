@@ -21,6 +21,7 @@ export interface ChangeOrder {
   amountRequested: string;
   description: string;
   status: "pending" | "approved" | "rejected";
+  costType: "general" | "labor" | "constructionMaterials" | "designMaterials";
   pmExplanation: string | null;
   adminInitiated: boolean;
   adminReason: string | null;
@@ -48,6 +49,7 @@ export function useCreateChangeOrder() {
       trade: string;
       amountRequested: number;
       description: string;
+      costType?: string;
       submittedOnBehalfOfUserId?: number;
       adminReason?: string;
     }) => {
@@ -70,11 +72,11 @@ export function useCreateChangeOrder() {
 export function useApproveChangeOrder() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, pmExplanation, rootCauseCategory }: { id: number; pmExplanation: string; rootCauseCategory: string }) => {
+    mutationFn: async ({ id, pmExplanation, rootCauseCategory, costType }: { id: number; pmExplanation: string; rootCauseCategory: string; costType?: string }) => {
       const res = await fetch(`${BASE}/api/change-orders/${id}/approve`, {
         method: "PATCH",
         headers: { ...getHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ pmExplanation, rootCauseCategory }),
+        body: JSON.stringify({ pmExplanation, rootCauseCategory, costType }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to approve");

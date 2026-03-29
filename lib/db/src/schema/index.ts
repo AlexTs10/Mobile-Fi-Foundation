@@ -125,6 +125,7 @@ export const changeOrdersTable = pgTable("change_orders", {
   trade: text("trade").notNull(),
   description: text("description").notNull(),
   status: changeOrderStatusEnum("status").notNull().default("pending"),
+  costType: text("cost_type").notNull().default("general"),
   asanaTaskId: text("asana_task_id"),
   pmExplanation: text("pm_explanation"),
   rootCauseCategory: text("root_cause_category"),
@@ -189,6 +190,7 @@ export const contractorRequestsTable = pgTable("contractor_requests", {
   classifiedAs: text("classified_as"),
   classifiedByUserId: integer("classified_by_user_id").references(() => usersTable.id),
   rejectionReason: text("rejection_reason"),
+  costType: text("cost_type").notNull().default("general"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
