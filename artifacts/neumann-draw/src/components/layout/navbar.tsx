@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3, LayoutTemplate, CreditCard } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3, LayoutTemplate, CreditCard, Settings } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
@@ -209,8 +209,8 @@ export function Navbar() {
           {isOwner && (
             <Link href="/team" onClick={() => setMobileOpen(false)}>
               <Button variant="ghost" className={navLinkClass(location.startsWith("/team"))}>
-                <Users className="w-4 h-4 mr-2" />
-                Team
+                <Settings className="w-4 h-4 mr-2" />
+                Settings
               </Button>
             </Link>
           )}
