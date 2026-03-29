@@ -91,12 +91,12 @@ function TradesSettings() {
   }
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="w-full space-y-6">
       {/* Add new trade */}
       <Card className="border-slate-200 shadow-sm">
-        <CardContent className="p-5">
+        <CardContent className="p-4 sm:p-5">
           <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Trade</h3>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <Input
               placeholder="e.g. Pest Control"
               value={newName}
@@ -240,11 +240,11 @@ function ContractorSpecialtiesSettings() {
   }
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="w-full space-y-6">
       <Card className="border-slate-200 shadow-sm">
-        <CardContent className="p-5">
+        <CardContent className="p-4 sm:p-5">
           <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Specialty</h3>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <Input
               placeholder="e.g. Drywall Installer"
               value={newName}
@@ -386,11 +386,11 @@ function RenovationTypesSettings() {
   }
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="w-full space-y-6">
       <Card className="border-slate-200 shadow-sm">
-        <CardContent className="p-5">
+        <CardContent className="p-4 sm:p-5">
           <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Renovation Type</h3>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <Input
               placeholder="e.g. Basement Finishing"
               value={newName}
@@ -549,57 +549,60 @@ export default function Team() {
 
         {/* Tabs */}
         {showAdminTabs && (
-          <div className="flex gap-1 mb-8 border-b border-slate-200">
-            <button
-              onClick={() => setTab("team")}
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-                tab === "team"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              Team Members
-            </button>
-            {canManageTrades && (
+          <div className="overflow-x-auto mb-8 border-b border-slate-200">
+            <div className="flex gap-1 min-w-max md:min-w-0">
               <button
-                onClick={() => setTab("trades")}
-                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-                  tab === "trades"
+                onClick={() => setTab("team")}
+                className={`flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
+                  tab === "team"
                     ? "border-primary text-primary"
                     : "border-transparent text-slate-500 hover:text-slate-700"
                 }`}
               >
-                <Hammer className="w-4 h-4" />
-                Trades
+                <Users className="w-4 h-4" />
+                <span className="hidden sm:inline">Team Members</span>
+                <span className="sm:hidden">Team</span>
               </button>
-            )}
-            {canManageSpecialties && (
-              <button
-                onClick={() => setTab("specialties")}
-                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-                  tab === "specialties"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                <HardHat className="w-4 h-4" />
-                Specialties
-              </button>
-            )}
-            {canManageRenovationTypes && (
-              <button
-                onClick={() => setTab("renovation-types")}
-                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-                  tab === "renovation-types"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                <Home className="w-4 h-4" />
-                Project Types
-              </button>
-            )}
+              {canManageTrades && (
+                <button
+                  onClick={() => setTab("trades")}
+                  className={`flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
+                    tab === "trades"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  <Hammer className="w-4 h-4" />
+                  <span className="hidden sm:inline">Trades</span>
+                </button>
+              )}
+              {canManageSpecialties && (
+                <button
+                  onClick={() => setTab("specialties")}
+                  className={`flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
+                    tab === "specialties"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  <HardHat className="w-4 h-4" />
+                  <span className="hidden sm:inline">Specialties</span>
+                </button>
+              )}
+              {canManageRenovationTypes && (
+                <button
+                  onClick={() => setTab("renovation-types")}
+                  className={`flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
+                    tab === "renovation-types"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  <Home className="w-4 h-4" />
+                  <span className="hidden sm:inline">Project Types</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
