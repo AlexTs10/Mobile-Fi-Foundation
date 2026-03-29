@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3, LayoutTemplate, CreditCard, Settings } from "lucide-react";
@@ -8,6 +8,8 @@ export function Navbar() {
   const { user, logout } = useAuth();
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const initials = user?.name
     ?.split(" ")
@@ -22,6 +24,19 @@ export function Navbar() {
 
   const navLinkClass = (active: boolean) =>
     `w-full justify-start ${active ? "bg-secondary text-secondary-foreground" : ""}`;
+
+  // Close user menu when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    }
+    if (userMenuOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => document.removeEventListener("mousedown", handleClickOutside);
+    }
+  }, [userMenuOpen]);
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md transition-all shadow-sm">
@@ -117,16 +132,37 @@ export function Navbar() {
         {/* User Info & Actions */}
         <div className="flex items-center gap-4">
           {user && (
-            <div className="hidden md:flex items-center gap-3 mr-2">
-              <div className="flex flex-col items-end">
-                <span className="text-sm font-semibold leading-none text-foreground">{user.name}</span>
-                <span className="text-xs text-muted-foreground capitalize mt-1 px-2 py-0.5 rounded-full bg-secondary font-medium">
-                  {user.role}
-                </span>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold shadow-md">
-                {initials}
-              </div>
+            <div className="hidden md:relative" ref={userMenuRef}>
+              <button
+                onClick={() => setUserMenuOpen((v) => !v)}
+                className="flex items-center gap-3 mr-2 hover:opacity-80 transition-opacity cursor-pointer"
+              >
+                <div className="flex flex-col items-end">
+                  <span className="text-sm font-semibold leading-none text-foreground">{user.name}</span>
+                  <span className="text-xs text-muted-foreground capitalize mt-1 px-2 py-0.5 rounded-full bg-secondary font-medium">
+                    {user.role}
+                  </span>
+                </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold shadow-md">
+                  {initials}
+                </div>
+              </button>
+
+              {userMenuOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-background border border-slate-200 rounded-lg shadow-lg z-50">
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      logout();
+                    }}
+                  >
+                    <LogOut className="h-4 w-4 mr-2" />
+                    Logout
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
