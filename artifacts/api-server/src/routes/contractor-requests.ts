@@ -198,20 +198,22 @@ router.patch(
     }
 
     if (action === "change_order") {
-      const parsedLineItemId = lineItemId ? parseInt(String(lineItemId)) : cr.lineItemId;
-      if (!parsedLineItemId) {
-        res.status(400).json({ error: "lineItemId is required for change order classification" });
-        return;
-      }
+      const parsedLineItemId = lineItemId
+        ? parseInt(String(lineItemId))
+        : cr.lineItemId ?? null;
 
-      const [li] = await db
-        .select()
-        .from(lineItemsTable)
-        .where(eq(lineItemsTable.id, parsedLineItemId))
-        .limit(1);
-      if (!li) {
-        res.status(404).json({ error: "Line item not found" });
-        return;
+      let resolvedTrade = trade?.trim() || cr.trade || "General";
+      if (parsedLineItemId) {
+        const [li] = await db
+          .select()
+          .from(lineItemsTable)
+          .where(eq(lineItemsTable.id, parsedLineItemId))
+          .limit(1);
+        if (!li) {
+          res.status(404).json({ error: "Line item not found" });
+          return;
+        }
+        resolvedTrade = trade?.trim() || li.trade;
       }
 
       const [co] = await db
@@ -221,7 +223,7 @@ router.patch(
           jobId: cr.jobId,
           requestedByUserId: cr.submittedByUserId,
           amountRequested: cr.amountRequested,
-          trade: trade?.trim() || li.trade,
+          trade: resolvedTrade,
           description: cr.description,
           status: "approved",
           pmExplanation: pmExplanation?.trim() || null,

@@ -10,6 +10,11 @@ import {
   useSplitChangeOrder,
   type ChangeOrder,
 } from "@/hooks/use-change-orders";
+import {
+  useContractorRequests,
+  useClassifyContractorRequest,
+  type ContractorRequest,
+} from "@/hooks/use-contractor-requests";
 import { useAuth } from "@/hooks/use-auth";
 import { useJobs, useJob } from "@/hooks/use-jobs";
 import { useContractors } from "@/hooks/use-contractors";
@@ -1229,16 +1234,135 @@ function LineItemPicker({
   );
 }
 
+// ─── Pending Contractor Requests (privileged view) ───────────────────────────
+function PendingContractorRequestCard({ req }: { req: ContractorRequest }) {
+  const classify = useClassifyContractorRequest();
+  const { toast } = useToast();
+  const [showReject, setShowReject] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+
+  const handle = async (action: "change_order" | "missing_line_item" | "reject") => {
+    try {
+      await classify.mutateAsync({
+        id: req.id,
+        action,
+        trade: req.trade ?? req.lineItemTrade ?? "",
+        lineItemId: req.lineItemId ?? null,
+        pmExplanation: action === "reject" ? rejectReason || undefined : undefined,
+      });
+      toast({
+        title:
+          action === "change_order"
+            ? "Classified as Change Order"
+            : action === "missing_line_item"
+              ? "Classified as New Line Item"
+              : "Request Rejected",
+      });
+      setShowReject(false);
+      setRejectReason("");
+    } catch (e: unknown) {
+      toast({ title: "Error", description: e instanceof Error ? e.message : "Failed", variant: "destructive" });
+    }
+  };
+
+  return (
+    <Card className="border border-yellow-200 bg-yellow-50">
+      <CardContent className="p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-800 truncate">{req.jobAddress}</p>
+            <p className="text-xs text-slate-500">
+              {req.contractorName}
+              {req.contractorCompany ? ` · ${req.contractorCompany}` : ""}
+            </p>
+          </div>
+          <span className="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-800">
+            Pending Review
+          </span>
+        </div>
+
+        <div className="text-xs text-slate-500 font-medium uppercase tracking-wide">{req.trade}</div>
+        <p className="text-sm text-slate-700 leading-relaxed">{req.description}</p>
+
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-semibold text-slate-900">{formatMoney(parseFloat(req.amountRequested))}</span>
+          <span className="text-slate-400 text-xs">{formatDate(req.createdAt)}</span>
+        </div>
+
+        {showReject ? (
+          <div className="space-y-2 border-t border-yellow-200 pt-3">
+            <Textarea
+              placeholder="Rejection reason (optional)"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              className="text-sm min-h-[64px]"
+            />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={classify.isPending}
+                onClick={() => handle("reject")}
+                className="flex-1"
+              >
+                {classify.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Confirm Reject"}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setShowReject(false)} className="flex-1">
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-2 border-t border-yellow-200 pt-3 flex-wrap">
+            <Button
+              size="sm"
+              variant="default"
+              disabled={classify.isPending}
+              onClick={() => handle("change_order")}
+              className="flex-1 text-xs"
+            >
+              {classify.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "→ Change Order"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={classify.isPending}
+              onClick={() => handle("missing_line_item")}
+              className="flex-1 text-xs"
+            >
+              {classify.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "→ New Line Item"}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={classify.isPending}
+              onClick={() => setShowReject(true)}
+              className="text-red-600 hover:text-red-700 hover:bg-red-50 text-xs"
+            >
+              Reject
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function ChangeOrdersList() {
   const { user } = useAuth();
   const { data: changeOrders, isLoading, error } = useChangeOrders();
+  const { data: contractorRequests } = useContractorRequests();
   const [filter, setFilter] = useState<FilterTab>("pending");
   const [addressSearch, setAddressSearch] = useState("");
 
   const isContractor = user?.role === "contractor";
   const isPrivileged = user?.role === "pm" || user?.role === "ops" || user?.role === "owner";
   const isOwner = user?.role === "owner";
+
+  const pendingContractorRequests = isPrivileged
+    ? (contractorRequests ?? []).filter((r) => r.status === "pending")
+    : [];
 
   const addressSearchLower = addressSearch.toLowerCase().trim();
 
@@ -1279,6 +1403,24 @@ export default function ChangeOrdersList() {
 
         {isPrivileged ? (
           <div>
+            {/* Pending contractor requests awaiting classification */}
+            {pendingContractorRequests.length > 0 && (
+              <div className="mb-8">
+                <h2 className="text-base font-semibold text-slate-800 mb-3 flex items-center gap-2">
+                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-yellow-500 text-white text-xs font-bold">
+                    {pendingContractorRequests.length}
+                  </span>
+                  Pending Contractor Requests
+                </h2>
+                <div className="space-y-4">
+                  {pendingContractorRequests.map((req) => (
+                    <PendingContractorRequestCard key={req.id} req={req} />
+                  ))}
+                </div>
+                <div className="mt-4 border-t border-slate-200" />
+              </div>
+            )}
+
             <div className="flex items-center gap-3 mb-6">
               <div className="flex gap-1">
                 {(["pending", "approved", "rejected", "all"] as FilterTab[]).map((tab) => (
