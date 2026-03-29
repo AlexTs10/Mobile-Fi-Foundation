@@ -108,4 +108,36 @@ router.post(
   }
 );
 
+// DELETE /api/users/:id — remove a user, owner only, cannot delete yourself
+router.delete(
+  "/:id",
+  authenticateToken,
+  requireRole("owner"),
+  async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      res.status(400).json({ error: "Invalid user id" });
+      return;
+    }
+
+    const currentUserId = (req as { user?: { id: number } }).user?.id;
+    if (currentUserId === id) {
+      res.status(400).json({ error: "You cannot delete your own account" });
+      return;
+    }
+
+    const [deleted] = await db
+      .delete(usersTable)
+      .where(eq(usersTable.id, id))
+      .returning({ id: usersTable.id });
+
+    if (!deleted) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    res.json({ success: true });
+  }
+);
+
 export default router;

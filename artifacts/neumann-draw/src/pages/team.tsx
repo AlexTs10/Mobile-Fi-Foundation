@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useUsers } from "@/hooks/use-users";
+import { useUsers, useDeleteUser } from "@/hooks/use-users";
 import { useAllTrades, useCreateTrade, useToggleTrade } from "@/hooks/use-trades";
 import {
   useAllContractorSpecialties,
@@ -17,7 +17,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer, HardHat, Home } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer, HardHat, Home, Search, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
@@ -475,12 +483,43 @@ function RenovationTypesSettings() {
 export default function Team() {
   const { user } = useAuth();
   const { data: users, isLoading, error } = useUsers();
+  const deleteUser = useDeleteUser();
+  const { toast } = useToast();
   const [tab, setTab] = useState<PageTab>("team");
+  const [search, setSearch] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
 
   const canManageTrades = user?.role === "pm" || user?.role === "owner";
   const canManageSpecialties = user?.role === "pm" || user?.role === "owner" || user?.role === "ops";
   const canManageRenovationTypes = user?.role === "pm" || user?.role === "owner";
   const showAdminTabs = canManageTrades || canManageSpecialties || canManageRenovationTypes;
+  const isOwner = user?.role === "owner";
+
+  const filteredUsers = (users ?? []).filter((u) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      u.name.toLowerCase().includes(q) ||
+      (u.email ?? "").toLowerCase().includes(q) ||
+      (u.companyName ?? "").toLowerCase().includes(q) ||
+      u.role.toLowerCase().includes(q)
+    );
+  });
+
+  const handleDelete = async () => {
+    if (!deleteConfirm) return;
+    try {
+      await deleteUser.mutateAsync(deleteConfirm.id);
+      toast({ title: "Team member removed", description: `${deleteConfirm.name} has been deleted.` });
+      setDeleteConfirm(null);
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to delete",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -591,62 +630,117 @@ export default function Team() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {users?.map((user, index) => (
-              <motion.div
-                key={user.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: index * 0.04 }}
-              >
-                <Card className="border-slate-200 shadow-md h-full">
-                  <CardContent className="p-6">
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold text-lg shadow-sm flex-shrink-0">
-                        {user.name.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2)}
-                      </div>
-                      <Badge
-                        variant="outline"
-                        className={`${ROLE_COLORS[user.role] ?? "bg-slate-100 text-slate-700"} font-medium border capitalize`}
-                      >
-                        {user.role}
-                      </Badge>
-                    </div>
+          <>
+            {/* Search bar */}
+            <div className="relative mb-6 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+              <Input
+                placeholder="Search by name, email, role…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
 
-                    <h3 className="text-lg font-bold text-slate-900 mb-1">{user.name}</h3>
-                    {user.email && <p className="text-sm text-slate-500 mb-4 truncate">{user.email}</p>}
+            {filteredUsers.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-20 text-center text-slate-500">
+                <Users className="w-10 h-10 text-slate-300 mb-3" />
+                <p className="text-sm">No team members match your search.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {filteredUsers.map((member, index) => (
+                  <motion.div
+                    key={member.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: index * 0.04 }}
+                  >
+                    <Card className="border-slate-200 shadow-md h-full">
+                      <CardContent className="p-6">
+                        <div className="flex items-start justify-between mb-4">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold text-lg shadow-sm flex-shrink-0">
+                            {member.name.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2)}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge
+                              variant="outline"
+                              className={`${ROLE_COLORS[member.role] ?? "bg-slate-100 text-slate-700"} font-medium border capitalize`}
+                            >
+                              {member.role}
+                            </Badge>
+                            {isOwner && member.id !== user?.id && (
+                              <button
+                                onClick={() => setDeleteConfirm({ id: member.id, name: member.name })}
+                                className="p-1.5 rounded-md text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+                                title="Remove team member"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
 
-                    <div className="space-y-2 text-sm text-slate-600">
-                      {user.companyName && (
-                        <div className="flex items-center gap-2">
-                          <Building2 className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                          <span className="truncate">{user.companyName}</span>
+                        <h3 className="text-lg font-bold text-slate-900 mb-1">{member.name}</h3>
+                        {member.email && <p className="text-sm text-slate-500 mb-4 truncate">{member.email}</p>}
+
+                        <div className="space-y-2 text-sm text-slate-600">
+                          {member.companyName && (
+                            <div className="flex items-center gap-2">
+                              <Building2 className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                              <span className="truncate">{member.companyName}</span>
+                            </div>
+                          )}
+                          {member.email && (
+                            <div className="flex items-center gap-2">
+                              <Mail className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                              <span className="truncate">{member.email}</span>
+                            </div>
+                          )}
+                          {member.phone && (
+                            <div className="flex items-center gap-2">
+                              <Phone className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                              <span>{member.phone}</span>
+                            </div>
+                          )}
+                          {member.role === "contractor" && member.tradeSpecialty && (
+                            <div className="flex items-center gap-2">
+                              <HardHat className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                              <span className="truncate">{member.tradeSpecialty}</span>
+                            </div>
+                          )}
                         </div>
-                      )}
-                      {user.email && (
-                        <div className="flex items-center gap-2">
-                          <Mail className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                          <span className="truncate">{user.email}</span>
-                        </div>
-                      )}
-                      {user.phone && (
-                        <div className="flex items-center gap-2">
-                          <Phone className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                          <span>{user.phone}</span>
-                        </div>
-                      )}
-                      {user.role === "contractor" && user.tradeSpecialty && (
-                        <div className="flex items-center gap-2">
-                          <HardHat className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                          <span className="truncate">{user.tradeSpecialty}</span>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            ))}
-          </div>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+
+            {/* Delete confirmation dialog */}
+            <Dialog open={!!deleteConfirm} onOpenChange={(open) => { if (!open) setDeleteConfirm(null); }}>
+              <DialogContent className="max-w-sm">
+                <DialogHeader>
+                  <DialogTitle>Remove Team Member</DialogTitle>
+                  <DialogDescription>
+                    Are you sure you want to permanently delete <strong>{deleteConfirm?.name}</strong>? This action cannot be undone.
+                  </DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setDeleteConfirm(null)} disabled={deleteUser.isPending}>
+                    Cancel
+                  </Button>
+                  <Button variant="destructive" onClick={handleDelete} disabled={deleteUser.isPending}>
+                    {deleteUser.isPending ? (
+                      <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Deleting…</>
+                    ) : (
+                      <><Trash2 className="w-4 h-4 mr-2" /> Delete</>
+                    )}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </>
         )}
       </main>
     </div>
