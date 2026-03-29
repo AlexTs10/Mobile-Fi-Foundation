@@ -25,6 +25,8 @@ import { Badge } from "@/components/ui/badge";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from "@/components/ui/command";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
@@ -34,7 +36,7 @@ import {
   ArrowLeft, Plus, HardHat, FileSpreadsheet, Building, Loader2,
   TrendingUp, ChevronDown, ChevronRight, ChevronUp, GitBranch, AlertTriangle,
   Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2, LayoutTemplate, Trash2,
-  Package, DollarSign, Pencil, Ruler, GripVertical,
+  Package, DollarSign, Pencil, Ruler, GripVertical, Check,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
@@ -1257,6 +1259,7 @@ export default function JobDetail() {
     const [saving, setSavingLocal] = useState(false);
     const [localReason, setLocalReason] = useState("");
     const [contractorTouched, setContractorTouched] = useState(false);
+    const [contractorOpen, setContractorOpen] = useState(false);
 
     const qtyChanged = quantity !== item.quantity;
     const contractorError = contractorTouched && contractorVal === "";
@@ -1432,16 +1435,45 @@ export default function JobDetail() {
             </div>
             <div className="px-4 pb-3 border-t border-blue-100 pt-3">
               <Label className="text-xs font-medium text-blue-700">Contractor (Labor) <span className="text-red-500">*</span></Label>
-              <Select value={contractorVal} onValueChange={v => { setContractorVal(v); setContractorTouched(true); if (v === "__placeholder__") setPlaceholderInput(item.placeholderName || ""); }}>
-                <SelectTrigger className={`mt-1 h-11 ${contractorError ? "border-red-400" : ""}`}>
-                  <SelectValue placeholder="Assign contractor…" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__clear__">— TBD / Unassigned —</SelectItem>
-                  {contractors?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                  <SelectItem value="__placeholder__">Set placeholder name…</SelectItem>
-                </SelectContent>
-              </Select>
+              <Popover open={contractorOpen} onOpenChange={setContractorOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={`mt-1 h-11 w-full flex items-center justify-between px-3 border rounded-md text-sm bg-white hover:bg-slate-50 transition-colors ${contractorError ? "border-red-400" : "border-input"}`}
+                  >
+                    <span className={!contractorVal || contractorVal === "__clear__" ? "text-slate-400" : "text-slate-900"}>
+                      {!contractorVal || contractorVal === "__clear__"
+                        ? "Assign contractor…"
+                        : contractorVal === "__placeholder__"
+                          ? "Set placeholder name…"
+                          : contractors?.find(c => String(c.id) === contractorVal)?.name ?? "Assign contractor…"}
+                    </span>
+                    <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent className="p-0" style={{ width: "var(--radix-popover-trigger-width)" }} align="start">
+                  <Command>
+                    <CommandInput placeholder="Search contractor…" />
+                    <CommandList>
+                      <CommandEmpty>No contractor found.</CommandEmpty>
+                      <CommandItem value="__clear__" onSelect={() => { setContractorVal("__clear__"); setContractorTouched(true); setContractorOpen(false); }}>
+                        — TBD / Unassigned —
+                        {contractorVal === "__clear__" && <Check className="ml-auto h-4 w-4 text-primary" />}
+                      </CommandItem>
+                      {contractors?.map(c => (
+                        <CommandItem key={c.id} value={c.name ?? ""} onSelect={() => { setContractorVal(String(c.id)); setContractorTouched(true); setContractorOpen(false); }}>
+                          {c.name}
+                          {String(c.id) === contractorVal && <Check className="ml-auto h-4 w-4 text-primary" />}
+                        </CommandItem>
+                      ))}
+                      <CommandItem value="set-placeholder" onSelect={() => { setContractorVal("__placeholder__"); setContractorTouched(true); setPlaceholderInput(item.placeholderName || ""); setContractorOpen(false); }}>
+                        Set placeholder name…
+                        {contractorVal === "__placeholder__" && <Check className="ml-auto h-4 w-4 text-primary" />}
+                      </CommandItem>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
               {contractorError && <p className="mt-1 text-xs text-red-500 font-medium">Contractor is required</p>}
               {contractorVal === "__placeholder__" && (
                 <Input value={placeholderInput} onChange={e => setPlaceholderInput(e.target.value)} placeholder="e.g. TBD Plumber" className="mt-2 h-10 text-sm" />
@@ -1590,6 +1622,7 @@ export default function JobDetail() {
     const [localReason, setLocalReason] = useState("");
     const [saving, setSavingLocal] = useState(false);
     const [contractorTouched, setContractorTouched] = useState(false);
+    const [contractorOpen, setContractorOpen] = useState(false);
 
     const laborTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
     const contractorError = contractorTouched && contractorVal === "";
@@ -1805,15 +1838,41 @@ export default function JobDetail() {
           )}
           <div>
             <Label className="text-sm font-medium text-slate-700">Contractor <span className="text-red-500">*</span></Label>
-            <Select value={contractorVal} onValueChange={v => { setContractorVal(v); setContractorTouched(true); if (v !== "__placeholder__") setPlaceholderInput(""); }}>
-              <SelectTrigger className={`mt-1 h-11 ${contractorError ? "border-red-400" : ""}`}>
-                <SelectValue placeholder="Assign contractor…" />
-              </SelectTrigger>
-              <SelectContent>
-                {contractors?.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-                <SelectItem value="__placeholder__">Set placeholder name (TBD)…</SelectItem>
-              </SelectContent>
-            </Select>
+            <Popover open={contractorOpen} onOpenChange={setContractorOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className={`mt-1 h-11 w-full flex items-center justify-between px-3 border rounded-md text-sm bg-white hover:bg-slate-50 transition-colors ${contractorError ? "border-red-400" : "border-input"}`}
+                >
+                  <span className={!contractorVal ? "text-slate-400" : "text-slate-900"}>
+                    {!contractorVal
+                      ? "Assign contractor…"
+                      : contractorVal === "__placeholder__"
+                        ? "Set placeholder name…"
+                        : contractors?.find(c => String(c.id) === contractorVal)?.name ?? "Assign contractor…"}
+                  </span>
+                  <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent className="p-0" style={{ width: "var(--radix-popover-trigger-width)" }} align="start">
+                <Command>
+                  <CommandInput placeholder="Search contractor…" />
+                  <CommandList>
+                    <CommandEmpty>No contractor found.</CommandEmpty>
+                    {contractors?.map(c => (
+                      <CommandItem key={c.id} value={c.name ?? ""} onSelect={() => { setContractorVal(String(c.id)); setContractorTouched(true); setPlaceholderInput(""); setContractorOpen(false); }}>
+                        {c.name}
+                        {String(c.id) === contractorVal && <Check className="ml-auto h-4 w-4 text-primary" />}
+                      </CommandItem>
+                    ))}
+                    <CommandItem value="set-placeholder" onSelect={() => { setContractorVal("__placeholder__"); setContractorTouched(true); setContractorOpen(false); }}>
+                      Set placeholder name (TBD)…
+                      {contractorVal === "__placeholder__" && <Check className="ml-auto h-4 w-4 text-primary" />}
+                    </CommandItem>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
             {contractorError && <p className="mt-1 text-xs text-red-500 font-medium">Contractor is required</p>}
             {contractorVal === "__placeholder__" && (
               <Input value={placeholderInput} onChange={e => setPlaceholderInput(e.target.value)} placeholder="e.g. TBD Plumber" className="mt-2 h-10 text-sm" />
