@@ -24,6 +24,7 @@ import contractorRequestsRouter from "./contractor-requests.js";
 import tradesRouter from "./trades.js";
 import contractorSpecialtiesRouter from "./contractor-specialties.js";
 import renovationTypesRouter from "./renovation-types.js";
+import jobStatusesRouter from "./job-statuses.js";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -49,6 +50,7 @@ router.use("/contractor-requests", contractorRequestsRouter);
 router.use("/trades", tradesRouter);
 router.use("/contractor-specialties", contractorSpecialtiesRouter);
 router.use("/renovation-types", renovationTypesRouter);
+router.use("/job-statuses", jobStatusesRouter);
 
 // GET /api/contractors — list all contractors (pm/ops/owner only)
 router.get(

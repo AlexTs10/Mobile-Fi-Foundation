@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useUsers, useDeleteUser } from "@/hooks/use-users";
-import { useJobs, useUpdateJobStatus } from "@/hooks/use-jobs";
+import { useJobStatuses, useToggleJobStatus } from "@/hooks/use-job-statuses";
 import { useAllTrades, useCreateTrade, useToggleTrade } from "@/hooks/use-trades";
 import {
   useAllContractorSpecialties,
@@ -18,13 +18,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -501,140 +494,101 @@ function RenovationTypesSettings() {
   );
 }
 
-function JobsSettings() {
-  const { data: jobs, isLoading, error } = useJobs();
-  const updateStatus = useUpdateJobStatus();
+function JobStatusesSettings() {
+  const { data: statuses, isLoading } = useJobStatuses(true);
+  const toggleStatus = useToggleJobStatus();
   const { toast } = useToast();
-  const [pending, setPending] = useState<{ id: number; address: string; status: string } | null>(null);
-  const [milestoneDate, setMilestoneDate] = useState("");
-  const [search, setSearch] = useState("");
 
-  const filtered = (jobs ?? []).filter((j) =>
-    !search.trim() || j.address.toLowerCase().includes(search.toLowerCase())
-  );
+  const activeStatuses = (statuses ?? []).filter((s) => s.active);
+  const inactiveStatuses = (statuses ?? []).filter((s) => !s.active);
 
-  const confirm = async () => {
-    if (!pending) return;
+  const handleToggle = async (id: number, active: boolean, label: string) => {
     try {
-      await updateStatus.mutateAsync({ id: pending.id, status: pending.status, stageDate: milestoneDate });
-      toast({ title: "Status updated" });
+      await toggleStatus.mutateAsync({ id, active });
+      toast({
+        title: active ? "Status activated" : "Status deactivated",
+        description: `"${label}" is now ${active ? "visible" : "hidden"} in the status dropdown.`,
+      });
     } catch (err: unknown) {
-      toast({ title: "Failed to update status", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+      toast({
+        title: "Failed to update status",
+        description: err instanceof Error ? err.message : "An error occurred",
+        variant: "destructive",
+      });
     }
-    setPending(null);
-    setMilestoneDate("");
   };
 
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="w-8 h-8 animate-spin text-primary mr-3" />
-        <span>Loading jobs…</span>
+        <Loader2 className="w-6 h-6 animate-spin mr-3" />
+        <p>Loading job statuses…</p>
       </div>
     );
   }
 
-  if (error) {
-    return <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-red-700 text-center">Failed to load jobs.</div>;
-  }
-
   return (
-    <div className="space-y-4">
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-        <Input
-          placeholder="Search projects…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-9 bg-white shadow-sm"
-        />
+    <div className="w-full space-y-6">
+      <div>
+        <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+          Active Statuses ({activeStatuses.length})
+        </h3>
+        <div className="space-y-2">
+          {activeStatuses.map((status) => (
+            <div
+              key={status.id}
+              className="flex items-center justify-between px-4 py-3 bg-white rounded-lg border border-slate-200 shadow-sm"
+            >
+              <div className="flex items-center gap-3">
+                <div className={`w-2.5 h-2.5 rounded-full ${STATUS_CONFIG[status.name as JobStatus]?.color?.match(/bg-\S+/)?.[0] ?? "bg-slate-400"}`} />
+                <span className="font-medium text-slate-800">{status.label}</span>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-slate-400 hover:text-red-600 hover:bg-red-50 text-xs h-7"
+                onClick={() => handleToggle(status.id, false, status.label)}
+                disabled={toggleStatus.isPending}
+              >
+                Deactivate
+              </Button>
+            </div>
+          ))}
+          {activeStatuses.length === 0 && (
+            <p className="text-sm text-slate-400 py-4 text-center">No active statuses.</p>
+          )}
+        </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="text-center py-16 text-slate-500">No projects found.</div>
-      ) : (
-        <div className="space-y-2">
-          {filtered.map((job) => {
-            const cfg = STATUS_CONFIG[job.status as JobStatus] ?? { label: job.status, color: "bg-slate-100 text-slate-700 border-slate-200" };
-            return (
-              <motion.div
-                key={job.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.15 }}
+      {inactiveStatuses.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
+            Deactivated Statuses ({inactiveStatuses.length})
+          </h3>
+          <div className="space-y-2">
+            {inactiveStatuses.map((status) => (
+              <div
+                key={status.id}
+                className="flex items-center justify-between px-4 py-3 bg-slate-50 rounded-lg border border-slate-200"
               >
-                <Card className="border-slate-200 shadow-sm">
-                  <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center">
-                        <Building2 className="w-4 h-4 text-slate-500" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-900 truncate">{job.address}</p>
-                        <p className="text-xs text-slate-400">Job #{job.id}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                      <Badge variant="outline" className={`text-xs ${cfg.color}`}>
-                        {cfg.label}
-                      </Badge>
-                      <Select
-                        value={job.status}
-                        onValueChange={(val) => {
-                          if (val === job.status) return;
-                          setPending({ id: job.id, address: job.address, status: val });
-                          setMilestoneDate("");
-                        }}
-                      >
-                        <SelectTrigger className="w-44 h-8 text-sm bg-white shadow-sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {JOB_STATUSES.map((s) => (
-                            <SelectItem key={s} value={s}>
-                              {STATUS_CONFIG[s].label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            );
-          })}
+                <div className="flex items-center gap-3">
+                  <div className="w-2.5 h-2.5 rounded-full bg-slate-200" />
+                  <span className="text-slate-400 line-through">{status.label}</span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-slate-400 hover:text-green-700 hover:bg-green-50 text-xs h-7"
+                  onClick={() => handleToggle(status.id, true, status.label)}
+                  disabled={toggleStatus.isPending}
+                >
+                  Reactivate
+                </Button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
-
-      <Dialog open={!!pending} onOpenChange={(open) => { if (!open) { setPending(null); setMilestoneDate(""); } }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirm Status Change</DialogTitle>
-            <DialogDescription>
-              When did <strong>{pending?.address}</strong> transition to{" "}
-              <strong>{STATUS_CONFIG[pending?.status as JobStatus]?.label ?? pending?.status}</strong>?
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-2">
-            <label className="text-sm font-medium text-slate-700 block mb-1">Milestone Date</label>
-            <input
-              type="date"
-              value={milestoneDate}
-              onChange={(e) => setMilestoneDate(e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setPending(null); setMilestoneDate(""); }} disabled={updateStatus.isPending}>
-              Cancel
-            </Button>
-            <Button onClick={confirm} disabled={updateStatus.isPending || !milestoneDate}>
-              {updateStatus.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-              Confirm
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
@@ -706,7 +660,7 @@ export default function Team() {
                 : tab === "specialties"
                 ? "Manage contractor specialty options on the registration form."
                 : tab === "jobs"
-                ? "Edit the status of any project in the portfolio."
+                ? "Choose which statuses are available in the job status dropdown."
                 : "Manage project type options available when creating jobs."}
             </p>
           </div>
@@ -786,7 +740,7 @@ export default function Team() {
         )}
 
         {tab === "jobs" ? (
-          <JobsSettings />
+          <JobStatusesSettings />
         ) : tab === "renovation-types" ? (
           <RenovationTypesSettings />
         ) : tab === "specialties" ? (

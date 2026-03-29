@@ -217,6 +217,14 @@ export const contractorSpecialtiesTable = pgTable("contractor_specialties", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const jobStatusesTable = pgTable("job_statuses", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  label: text("label").notNull(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
 export const oneTimeVendorsTable = pgTable("one_time_vendors", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useJobs, useUpdateJobStatus, useDeleteJob } from "@/hooks/use-jobs";
+import { useJobStatuses } from "@/hooks/use-job-statuses";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,9 @@ export default function JobsList() {
   const { data: jobs, isLoading, error } = useJobs();
   const updateStatus = useUpdateJobStatus();
   const deleteJob = useDeleteJob();
+  const { data: activeStatusConfigs } = useJobStatuses(false);
+  const activeStatusNames = (activeStatusConfigs ?? []).map((s) => s.name) as JobStatus[];
+  const dropdownStatuses = activeStatusNames.length > 0 ? activeStatusNames : ALL_STATUSES;
   const isContractor = user?.role === "contractor";
 
   useEffect(() => {
@@ -134,7 +138,7 @@ export default function JobsList() {
 
         {isPrivileged && (
           <div className="flex flex-wrap gap-2 mb-6">
-            {ALL_STATUSES.map(s => {
+            {dropdownStatuses.map(s => {
               const cfg = STATUS_CONFIG[s];
               const active = visibleStatuses.has(s);
               return (
@@ -238,9 +242,9 @@ export default function JobsList() {
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                {ALL_STATUSES.map(s => (
+                                {dropdownStatuses.map(s => (
                                   <SelectItem key={s} value={s}>
-                                    {STATUS_CONFIG[s].label}
+                                    {STATUS_CONFIG[s]?.label ?? s}
                                   </SelectItem>
                                 ))}
                               </SelectContent>
