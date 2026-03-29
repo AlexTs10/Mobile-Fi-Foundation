@@ -6,7 +6,7 @@ import {
   changeOrdersTable,
   usersTable,
 } from "@workspace/db/schema";
-import { eq, inArray, sql, and } from "drizzle-orm";
+import { eq, inArray, sql, and, ne } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -34,6 +34,7 @@ type VarianceChangeOrder = {
 type JobVariance = {
   jobId: number;
   jobAddress: string;
+  jobStatus: string;
   originalSowTotal: number;
   approvedChangeOrdersTotal: number;
   missingLineItemsTotal: number;
@@ -48,9 +49,12 @@ async function buildVarianceForJobs(jobIds: number[]): Promise<JobVariance[]> {
   if (jobIds.length === 0) return [];
 
   const jobs = await db
-    .select()
+    .select({ id: jobsTable.id, address: jobsTable.address, status: jobsTable.status })
     .from(jobsTable)
-    .where(inArray(jobsTable.id, jobIds))
+    .where(and(
+      inArray(jobsTable.id, jobIds),
+      sql`${jobsTable.status} != 'deleted'`
+    ))
     .orderBy(jobsTable.id);
 
   const allLineItems = await db
@@ -143,6 +147,7 @@ async function buildVarianceForJobs(jobIds: number[]): Promise<JobVariance[]> {
     return {
       jobId: job.id,
       jobAddress: job.address,
+      jobStatus: job.status,
       originalSowTotal,
       approvedChangeOrdersTotal,
       missingLineItemsTotal,
@@ -163,7 +168,10 @@ router.get(
   authenticateToken,
   requireRole("pm", "ops", "owner"),
   async (_req, res) => {
-    const allJobs = await db.select({ id: jobsTable.id }).from(jobsTable);
+    const allJobs = await db
+      .select({ id: jobsTable.id })
+      .from(jobsTable)
+      .where(sql`${jobsTable.status} != 'deleted'`);
     const result = await buildVarianceForJobs(allJobs.map((j) => j.id));
     res.json(result);
   }

@@ -387,8 +387,8 @@ router.get(
     const status = (req.query.status as string) ?? undefined;
     const since = periodStart(period);
 
-    // Build conditions array
-    const conditions: any[] = [];
+    // Build conditions array — always exclude 'deleted' jobs
+    const conditions: any[] = [sql`${jobsTable.status} != 'deleted'`];
     if (since) {
       conditions.push(gte(jobsTable.createdAt, since));
     }
@@ -397,14 +397,10 @@ router.get(
     }
 
     // All jobs (optionally filtered by date and status)
-    const jobs = conditions.length > 0
-      ? await db
-          .select({ id: jobsTable.id, address: jobsTable.address, createdAt: jobsTable.createdAt })
-          .from(jobsTable)
-          .where(and(...conditions))
-      : await db
-          .select({ id: jobsTable.id, address: jobsTable.address, createdAt: jobsTable.createdAt })
-          .from(jobsTable);
+    const jobs = await db
+      .select({ id: jobsTable.id, address: jobsTable.address, createdAt: jobsTable.createdAt })
+      .from(jobsTable)
+      .where(and(...conditions));
 
     if (jobs.length === 0) {
       res.json({

@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { motion } from "framer-motion";
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { useVariance, type JobVariance } from "@/hooks/use-variance";
 import {
   Loader2,
@@ -15,8 +17,21 @@ import {
   ShieldAlert,
   CheckCircle2,
   UserCog,
+  Search,
 } from "lucide-react";
-import { motion } from "framer-motion";
+
+const ALL_JOB_STATUSES = ["active", "under_contract", "under_renovation", "listed", "complete", "closed", "archived"] as const;
+type JobStatus = typeof ALL_JOB_STATUSES[number];
+
+const STATUS_LABELS: Record<JobStatus, string> = {
+  active: "Active",
+  under_contract: "Under Contract",
+  under_renovation: "Under Renovation",
+  listed: "Listed",
+  complete: "Complete",
+  closed: "Closed",
+  archived: "Archived",
+};
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -319,20 +334,42 @@ function PortfolioVarianceSummary({ data }: { data: JobVariance[] }) {
 
 export function SowGapsContent() {
   const { data, isLoading, error } = useVariance();
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<Set<JobStatus>>(
+    new Set(ALL_JOB_STATUSES.filter((s) => s !== "archived"))
+  );
 
-  const jobsWithVariance = (data || []).filter((j) => j.variance > 0);
-  const jobsOnBudget = (data || []).filter((j) => j.variance === 0);
+  const toggleStatus = (status: JobStatus) => {
+    setSelectedStatuses((prev) => {
+      const next = new Set(prev);
+      if (next.has(status)) {
+        next.delete(status);
+      } else {
+        next.add(status);
+      }
+      return next;
+    });
+  };
+
+  const filtered = (data || []).filter((j) => {
+    const matchesSearch = searchTerm === "" || j.jobAddress.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = selectedStatuses.has(j.jobStatus as JobStatus);
+    return matchesSearch && matchesStatus;
+  });
+
+  const jobsWithVariance = filtered.filter((j) => j.variance > 0);
+  const jobsOnBudget = filtered.filter((j) => j.variance === 0);
 
   return (
     <>
-      <div className="flex items-start justify-between mb-6 gap-4">
+      <div className="flex items-start justify-between mb-5 gap-4">
         <p className="text-slate-600">
           Track variance between original scope of work and total authorized amounts across all jobs.
         </p>
         {data && data.length > 0 && (
           <Button
             variant="outline"
-            onClick={() => exportCsv(data)}
+            onClick={() => exportCsv(filtered)}
             className="flex-shrink-0 shadow-sm"
           >
             <Download className="w-4 h-4 mr-2" />
@@ -340,6 +377,35 @@ export function SowGapsContent() {
           </Button>
         )}
       </div>
+
+      {data && data.length > 0 && (
+        <div className="flex flex-col sm:flex-row gap-3 mb-6">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <Input
+              placeholder="Search by project address…"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9 h-9 text-sm bg-white shadow-sm"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {ALL_JOB_STATUSES.map((status) => (
+              <button
+                key={status}
+                onClick={() => toggleStatus(status)}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                  selectedStatuses.has(status)
+                    ? "bg-slate-800 text-white border-slate-800"
+                    : "bg-white text-slate-500 border-slate-200 hover:border-slate-400"
+                }`}
+              >
+                {STATUS_LABELS[status]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-20 text-slate-500">
@@ -356,9 +422,15 @@ export function SowGapsContent() {
           <h3 className="text-xl font-bold text-slate-900 mb-2">No jobs yet</h3>
           <p className="text-slate-500 max-w-sm">Create jobs and add line items to start tracking SOW variance.</p>
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <Search className="w-10 h-10 text-slate-300 mb-3" />
+          <h3 className="text-lg font-bold text-slate-900 mb-1">No matching projects</h3>
+          <p className="text-slate-500 text-sm">Try adjusting your search or status filters.</p>
+        </div>
       ) : (
         <>
-          <PortfolioVarianceSummary data={data} />
+          <PortfolioVarianceSummary data={filtered} />
 
           {jobsWithVariance.length > 0 && (
             <div className="mb-8">

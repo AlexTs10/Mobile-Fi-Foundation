@@ -30,6 +30,7 @@ export interface VarianceChangeOrder {
 export interface JobVariance {
   jobId: number;
   jobAddress: string;
+  jobStatus: string;
   originalSowTotal: number;
   approvedChangeOrdersTotal: number;
   missingLineItemsTotal: number;
