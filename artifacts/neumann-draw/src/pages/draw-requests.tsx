@@ -2525,8 +2525,8 @@ export default function DrawRequestsPage() {
               onClick={() => setGuestLinkOpen(true)}
             >
               <Link2 className="h-4 w-4" />
-              <span className="hidden sm:inline">Get Guest Request Link</span>
-              <span className="sm:hidden">Guest Link</span>
+              <span className="hidden sm:inline">Get Payment Link</span>
+              <span className="sm:hidden">Payment Link</span>
             </Button>
           )}
         </div>
