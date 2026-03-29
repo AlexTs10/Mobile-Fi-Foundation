@@ -131,6 +131,7 @@ export const changeOrdersTable = pgTable("change_orders", {
   adminInitiated: boolean("admin_initiated").notNull().default(false),
   adminInitiatedBy: integer("admin_initiated_by").references(() => usersTable.id),
   adminReason: text("admin_reason"),
+  costType: text("cost_type").notNull().default("general"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -189,6 +190,7 @@ export const contractorRequestsTable = pgTable("contractor_requests", {
   classifiedAs: text("classified_as"),
   classifiedByUserId: integer("classified_by_user_id").references(() => usersTable.id),
   rejectionReason: text("rejection_reason"),
+  costType: text("cost_type").notNull().default("general"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
