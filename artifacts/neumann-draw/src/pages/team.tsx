@@ -528,13 +528,23 @@ export default function Team() {
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">Team</h1>
+            <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">
+              {tab === "team"
+                ? "Team Members"
+                : tab === "trades"
+                ? "Trades"
+                : tab === "specialties"
+                ? "Specialties"
+                : "Project Types"}
+            </h1>
             <p className="mt-2 text-slate-600">
               {tab === "team"
                 ? "All user accounts in NeumannDraw."
                 : tab === "trades"
                 ? "Manage available trades for change order requests."
-                : "Manage contractor specialty options on the registration form."}
+                : tab === "specialties"
+                ? "Manage contractor specialty options on the registration form."
+                : "Manage project type options available when creating jobs."}
             </p>
           </div>
           {tab === "team" && (
