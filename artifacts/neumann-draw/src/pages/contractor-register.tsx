@@ -11,6 +11,8 @@ import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/use-auth";
 import { useContractorSpecialties } from "@/hooks/use-contractor-specialties";
+import { LanguageToggle } from "@/components/ui/language-toggle";
+import { useLanguage } from "@/hooks/use-language";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -20,6 +22,7 @@ export default function ContractorRegister() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { setSession } = useAuth();
+  const { language, setLanguage } = useLanguage();
 
   const [isLoading, setIsLoading] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -32,6 +35,7 @@ export default function ContractorRegister() {
     email: "",
     phone: "",
     tradeSpecialty: "",
+    languagePreference: language as "en" | "es",
     password: "",
     confirmPassword: "",
     achRouting: "",
@@ -122,6 +126,10 @@ export default function ContractorRegister() {
           alt="Construction site"
           className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-20"
         />
+        {/* Language toggle — top right of header */}
+        <div className="absolute top-4 right-4 z-10">
+          <LanguageToggle language={language} onChange={setLanguage} />
+        </div>
         <div className="relative z-10 max-w-3xl mx-auto">
           <div className="w-16 h-16 bg-white/10 backdrop-blur-md rounded-2xl flex items-center justify-center mx-auto mb-6 border border-white/20">
             <HardHat className="w-8 h-8" />
@@ -158,6 +166,24 @@ export default function ContractorRegister() {
                 <div className="space-y-2">
                   <Label htmlFor="phone">Phone Number *</Label>
                   <Input id="phone" type="tel" value={formData.phone} onChange={handleChange} required />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="languagePreference">Preferred Language</Label>
+                  <Select
+                    value={formData.languagePreference}
+                    onValueChange={(val) => {
+                      setFormData((prev) => ({ ...prev, languagePreference: val as "en" | "es" }));
+                      setLanguage(val as "en" | "es");
+                    }}
+                  >
+                    <SelectTrigger id="languagePreference">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="en">English</SelectItem>
+                      <SelectItem value="es">Español</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor="tradeSpecialty">Trade Specialty *</Label>

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3, LayoutTemplate, CreditCard, Settings } from "lucide-react";
+import { HardHat, LogOut, Menu, Briefcase, Users, ClipboardList, RefreshCw, TrendingUp, FileText, BarChart3, LayoutTemplate, CreditCard, Settings, UserCircle } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export function Navbar() {
@@ -77,6 +77,12 @@ export function Navbar() {
                     <Button variant={location.startsWith("/draw-requests") ? "secondary" : "ghost"} size="sm" className="font-medium">
                       <ClipboardList className="w-4 h-4 mr-2" />
                       My Requests
+                    </Button>
+                  </Link>
+                  <Link href="/contractor-profile">
+                    <Button variant={location.startsWith("/contractor-profile") ? "secondary" : "ghost"} size="sm" className="font-medium">
+                      <UserCircle className="w-4 h-4 mr-2" />
+                      Profile
                     </Button>
                   </Link>
                 </>
@@ -202,6 +208,12 @@ export function Navbar() {
                 <Button variant="ghost" className={navLinkClass(location.startsWith("/draw-requests"))}>
                   <ClipboardList className="w-4 h-4 mr-2" />
                   My Requests
+                </Button>
+              </Link>
+              <Link href="/contractor-profile" onClick={() => setMobileOpen(false)}>
+                <Button variant="ghost" className={navLinkClass(location.startsWith("/contractor-profile"))}>
+                  <UserCircle className="w-4 h-4 mr-2" />
+                  Profile
                 </Button>
               </Link>
             </>

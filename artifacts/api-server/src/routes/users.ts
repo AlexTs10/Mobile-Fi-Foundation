@@ -108,6 +108,33 @@ router.post(
   }
 );
 
+// PATCH /api/users/me — update current user's language preference (any authenticated user)
+router.patch(
+  "/me",
+  authenticateToken,
+  async (req, res) => {
+    const currentUserId = (req as { user?: { id: number } }).user?.id;
+    if (!currentUserId) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const { languagePreference } = req.body;
+    if (!languagePreference || !["en", "es"].includes(languagePreference)) {
+      res.status(400).json({ error: "languagePreference must be 'en' or 'es'" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(usersTable)
+      .set({ languagePreference })
+      .where(eq(usersTable.id, currentUserId))
+      .returning({ id: usersTable.id, languagePreference: usersTable.languagePreference });
+
+    res.json(updated);
+  }
+);
+
 // DELETE /api/users/:id — remove a user, owner only, cannot delete yourself
 router.delete(
   "/:id",

@@ -32,6 +32,7 @@ export const usersTable = pgTable("users", {
   role: roleEnum("role").notNull().default("contractor"),
   firstPaymentPending: boolean("first_payment_pending").notNull().default(true),
   tradeSpecialty: text("trade_specialty"),
+  languagePreference: text("language_preference").notNull().default("en"),
   achRouting: text("ach_routing"),
   achAccount: text("ach_account"),
   achAccountType: text("ach_account_type"),

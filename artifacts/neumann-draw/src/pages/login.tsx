@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LanguageToggle } from "@/components/ui/language-toggle";
+import { useLanguage } from "@/hooks/use-language";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -150,7 +153,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   );
 }
 
-function RegisterForm({ onSwitch }: { onSwitch: () => void }) {
+function RegisterForm({ onSwitch, language }: { onSwitch: () => void; language: "en" | "es" }) {
   const { setSession } = useAuth();
   const [, setLocation] = useLocation();
 
@@ -159,6 +162,7 @@ function RegisterForm({ onSwitch }: { onSwitch: () => void }) {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [taxIdType, setTaxIdType] = useState<"ssn" | "ein">("ssn");
   const [showTaxId, setShowTaxId] = useState(false);
+  const [preferredLanguage, setPreferredLanguage] = useState<"en" | "es">(language);
 
   const [form, setForm] = useState({
     name: "",
@@ -225,6 +229,7 @@ function RegisterForm({ onSwitch }: { onSwitch: () => void }) {
           w9State: form.w9State,
           w9Zip: form.w9Zip,
           password: form.password,
+          languagePreference: preferredLanguage,
         }),
       });
 
@@ -289,6 +294,18 @@ function RegisterForm({ onSwitch }: { onSwitch: () => void }) {
               <div className="space-y-1.5">
                 <Label htmlFor="reg-phone">Phone <span className="text-destructive">*</span></Label>
                 <Input id="reg-phone" type="tel" value={form.phone} onChange={set("phone")} required />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="reg-language">Preferred Language</Label>
+                <Select value={preferredLanguage} onValueChange={(v) => setPreferredLanguage(v as "en" | "es")}>
+                  <SelectTrigger id="reg-language">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="en">English</SelectItem>
+                    <SelectItem value="es">Español</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>
@@ -454,6 +471,7 @@ function RegisterForm({ onSwitch }: { onSwitch: () => void }) {
 
 export default function Login() {
   const [view, setView] = useState<"login" | "register">("login");
+  const { language, setLanguage } = useLanguage();
 
   return (
     <div className="min-h-screen w-full flex bg-muted/30">
@@ -501,6 +519,11 @@ export default function Login() {
           />
         </div>
 
+        {/* Language toggle — top right */}
+        <div className="absolute top-4 right-4 z-20">
+          <LanguageToggle language={language} onChange={setLanguage} />
+        </div>
+
         <div className="w-full max-w-lg relative z-10 py-8">
           <div className="mb-10 text-center lg:hidden">
             <div className="mx-auto h-16 w-16 mb-4 rounded-2xl bg-primary flex items-center justify-center shadow-lg">
@@ -528,7 +551,7 @@ export default function Login() {
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.25 }}
               >
-                <RegisterForm onSwitch={() => setView("login")} />
+                <RegisterForm onSwitch={() => setView("login")} language={language} />
               </motion.div>
             )}
           </AnimatePresence>

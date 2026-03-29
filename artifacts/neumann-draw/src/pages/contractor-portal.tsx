@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { LanguageToggle } from "@/components/ui/language-toggle";
+import { useLanguage } from "@/hooks/use-language";
 import {
   useCheckPortalEmail,
   usePortalRegister,
@@ -48,6 +50,7 @@ export default function ContractorPortal() {
   const search = useSearch();
   const params = new URLSearchParams(search);
   const preselectedJobId = params.get("job_id") ?? null;
+  const { language, setLanguage } = useLanguage();
 
   const [step, setStep] = useState<PortalStep>("email");
   const [email, setEmail] = useState("");
@@ -230,7 +233,12 @@ export default function ContractorPortal() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-start py-10 px-4">
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-start py-10 px-4 relative">
+      {/* Language toggle — top right */}
+      <div className="absolute top-4 right-4 z-20">
+        <LanguageToggle language={language} onChange={setLanguage} />
+      </div>
+
       <div className="w-full max-w-md">
         {/* Branding */}
         <div className="flex flex-col items-center mb-8 text-center">

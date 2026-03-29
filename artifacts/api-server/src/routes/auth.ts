@@ -115,6 +115,7 @@ router.post("/register/portal", async (req, res) => {
     achRouting, achAccount, achAccountType,
     legalName, taxIdType, taxId,
     w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
+    languagePreference,
   } = req.body as Record<string, string>;
 
   if (!name || !password || !email || !phone) {
@@ -184,6 +185,7 @@ router.post("/register/portal", async (req, res) => {
       role: "contractor",
       firstPaymentPending: true,
       tradeSpecialty: trimmedSpecialty,
+      languagePreference: (languagePreference === "es" ? "es" : "en"),
       achRouting: achRouting?.trim() || null,
       achAccount: achAccount?.trim() || null,
       achAccountType: achAccountType?.trim() || null,
@@ -226,6 +228,7 @@ router.post("/register/:token", async (req, res) => {
     achRouting, achAccount, achAccountType,
     legalName, taxIdType, taxId,
     w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
+    languagePreference,
   } = req.body as Record<string, string>;
 
   if (!name || !email || !password) {
@@ -308,6 +311,7 @@ router.post("/register/:token", async (req, res) => {
       role: "contractor",
       firstPaymentPending: true,
       tradeSpecialty: trimmedSpecialty,
+      languagePreference: (languagePreference === "es" ? "es" : "en"),
       achRouting: achRouting || null,
       achAccount: achAccount || null,
       achAccountType: achAccountType || null,
