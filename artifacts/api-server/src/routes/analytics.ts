@@ -671,7 +671,8 @@ router.get(
     // Map from parent item id → trade name so we can attribute child budgets to the right trade
     const parentTradeMap = new Map(tradeGroups.map((p) => [p.id, p.trade]));
 
-    // All change orders
+    // All change orders — include the child line item's parentLineItemId so we can
+    // resolve COs to their canonical trade group (not the raw item name)
     const changeOrders = await db
       .select({
         id: changeOrdersTable.id,
@@ -685,10 +686,21 @@ router.get(
         contractorName: usersTable.name,
         requestedByUserId: changeOrdersTable.requestedByUserId,
         createdAt: changeOrdersTable.createdAt,
+        childParentId: lineItemsTable.parentLineItemId,
       })
       .from(changeOrdersTable)
       .innerJoin(jobsTable, eq(jobsTable.id, changeOrdersTable.jobId))
-      .innerJoin(usersTable, eq(usersTable.id, changeOrdersTable.requestedByUserId));
+      .innerJoin(usersTable, eq(usersTable.id, changeOrdersTable.requestedByUserId))
+      .leftJoin(lineItemsTable, eq(lineItemsTable.id, changeOrdersTable.lineItemId));
+
+    // Resolve each CO to the canonical trade group name
+    // CO → child line item → parent line item's trade name
+    const resolvedCoTrade = (co: { childParentId: number | null; trade: string }) => {
+      if (co.childParentId !== null) {
+        return parentTradeMap.get(co.childParentId) ?? co.trade;
+      }
+      return co.trade;
+    };
 
     // All missing line item requests
     const missingRequests = await db
@@ -708,13 +720,9 @@ router.get(
       .innerJoin(jobsTable, eq(jobsTable.id, missingLineItemRequestsTable.jobId))
       .innerJoin(usersTable, eq(usersTable.id, missingLineItemRequestsTable.requestedByUserId));
 
-    // Trade set is built from trade group names only (canonical, no duplicates)
-    // COs and MRs are also included in case a trade has those but no SOW line items
-    const tradeSet = new Set([
-      ...tradeGroups.map((p) => p.trade),
-      ...changeOrders.map((co) => co.trade),
-      ...missingRequests.map((mr) => mr.trade),
-    ]);
+    // Trade set is built exclusively from canonical trade groups.
+    // COs and MRs are resolved into existing trade groups — they never add new rows.
+    const tradeSet = new Set(tradeGroups.map((p) => p.trade));
 
     const tradeRows = Array.from(tradeSet).map((trade) => {
       // Jobs that have a trade group with this trade name
@@ -731,7 +739,7 @@ router.get(
         0
       );
 
-      const tradeCOs = changeOrders.filter((co) => co.trade === trade);
+      const tradeCOs = changeOrders.filter((co) => resolvedCoTrade(co) === trade);
       const approvedCOs = tradeCOs.filter((co) => co.status === "approved");
       const totalCoValue = approvedCOs.reduce(
         (s, co) => s + parseFloat(co.amountRequested),
