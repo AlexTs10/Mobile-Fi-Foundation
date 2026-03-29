@@ -54,6 +54,7 @@ import {
   ShieldAlert,
   Trash2,
   Scissors,
+  Search,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
@@ -1233,15 +1234,21 @@ export default function ChangeOrdersList() {
   const { user } = useAuth();
   const { data: changeOrders, isLoading, error } = useChangeOrders();
   const [filter, setFilter] = useState<FilterTab>("pending");
+  const [addressSearch, setAddressSearch] = useState("");
 
   const isContractor = user?.role === "contractor";
   const isPrivileged = user?.role === "pm" || user?.role === "ops" || user?.role === "owner";
   const isOwner = user?.role === "owner";
 
-  const filtered =
-    isPrivileged && filter !== "all"
-      ? (changeOrders || []).filter((co) => co.status === filter)
-      : (changeOrders || []);
+  const addressSearchLower = addressSearch.toLowerCase().trim();
+
+  const filtered = isPrivileged
+    ? (changeOrders || []).filter((co) => filter === "all" || co.status === filter)
+    : (changeOrders || [])
+        .filter((co) =>
+          !addressSearchLower || co.jobAddress.toLowerCase().includes(addressSearchLower)
+        )
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -1328,6 +1335,17 @@ export default function ChangeOrdersList() {
         ) : (
           <AnimatePresence mode="wait">
             <motion.div key="change-orders" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              {/* Address search for contractors */}
+              <div className="relative mb-5">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={addressSearch}
+                  onChange={(e) => setAddressSearch(e.target.value)}
+                  placeholder="Search by address…"
+                  className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-sm"
+                />
+              </div>
               {isLoading ? (
                 <div className="flex flex-col items-center justify-center py-20 text-slate-500">
                   <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
@@ -1340,9 +1358,13 @@ export default function ChangeOrdersList() {
               ) : filtered.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-center">
                   <FileText className="w-12 h-12 text-slate-300 mb-4" />
-                  <h3 className="text-xl font-bold text-slate-900 mb-2">No change orders yet</h3>
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">
+                    {addressSearchLower ? "No matching change orders" : "No change orders yet"}
+                  </h3>
                   <p className="text-slate-500 max-w-sm">
-                    Request a change order from the payment request builder or the button above.
+                    {addressSearchLower
+                      ? "Try a different address."
+                      : "Request a change order from the payment request builder or the button above."}
                   </p>
                 </div>
               ) : (

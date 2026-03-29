@@ -60,7 +60,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store, Copy, Check, Link2, Plus, ArrowLeft, Scissors, Trash2 } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, FileText, MapPin, CheckCircle, XCircle, DollarSign, RotateCcw, SlidersHorizontal, AlertCircle, AlertTriangle, Building2, Calendar, Users, Store, Copy, Check, Link2, Plus, ArrowLeft, Scissors, Trash2, Search } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 
@@ -2434,6 +2434,7 @@ export default function DrawRequestsPage() {
   const [contractorTab, setContractorTab] = useState<"payment" | "change-order">("payment");
   const [paymentFilter, setPaymentFilter] = useState<FilterTab>("pending");
   const [changeOrderFilter, setChangeOrderFilter] = useState<FilterTab>("pending");
+  const [contractorSearch, setContractorSearch] = useState("");
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [selectedVendorId, setSelectedVendorId] = useState<number | null>(null);
   const [projectPopoverOpen, setProjectPopoverOpen] = useState(false);
@@ -2482,15 +2483,22 @@ export default function DrawRequestsPage() {
     return true;
   });
 
-  // Contractor tab filtered lists
-  const filteredPayments = (requests ?? []).filter((r) => {
-    if (paymentFilter === "all") return true;
-    return r.status === paymentFilter;
-  });
-  const filteredChangeOrders = (contractorRequests ?? []).filter((r) => {
-    if (changeOrderFilter === "all") return true;
-    return r.status === changeOrderFilter;
-  });
+  // Contractor tab filtered lists — newest first, with optional address search
+  const contractorSearchLower = contractorSearch.toLowerCase().trim();
+  const filteredPayments = (requests ?? [])
+    .filter((r) => {
+      if (paymentFilter !== "all" && r.status !== paymentFilter) return false;
+      if (contractorSearchLower && !r.jobAddress.toLowerCase().includes(contractorSearchLower)) return false;
+      return true;
+    })
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const filteredChangeOrders = (contractorRequests ?? [])
+    .filter((r) => {
+      if (changeOrderFilter !== "all" && r.status !== changeOrderFilter) return false;
+      if (contractorSearchLower && !r.jobAddress.toLowerCase().includes(contractorSearchLower)) return false;
+      return true;
+    })
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const pendingCount =
     (requests?.filter((r) => r.status === "pending").length ?? 0) +
@@ -2557,6 +2565,18 @@ export default function DrawRequestsPage() {
                   </button>
                 );
               })}
+            </div>
+
+            {/* Address search */}
+            <div className="relative mb-4">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="text"
+                value={contractorSearch}
+                onChange={(e) => setContractorSearch(e.target.value)}
+                placeholder="Search by address…"
+                className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-sm"
+              />
             </div>
 
             {/* Filter pills */}
