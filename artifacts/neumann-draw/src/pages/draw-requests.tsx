@@ -2201,25 +2201,23 @@ const VENDOR_FILTER_TABS: { key: VendorFilterStatus; label: string }[] = [
 ];
 
 function GuestLinkModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { data: jobs } = usePublicJobs();
   const createGuestRequestLink = useCreateGuestRequestLink();
-  const [selectedJobId, setSelectedJobId] = useState<string>("none");
   const [generatedLink, setGeneratedLink] = useState("");
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    if (open && !generatedLink && !createGuestRequestLink.isPending) {
+      createGuestRequestLink.mutateAsync({ jobId: null }).then(result => {
+        setGeneratedLink(result.link);
+      });
+    }
+  }, [open]);
+
   const handleClose = () => {
-    setSelectedJobId("none");
     setGeneratedLink("");
     setCopied(false);
     createGuestRequestLink.reset();
     onClose();
-  };
-
-  const handleGenerate = async () => {
-    const jobId = selectedJobId !== "none" ? parseInt(selectedJobId) : null;
-    const result = await createGuestRequestLink.mutateAsync({ jobId });
-    setGeneratedLink(result.link);
-    setCopied(false);
   };
 
   const handleCopy = async () => {
@@ -2237,42 +2235,17 @@ function GuestLinkModal({ open, onClose }: { open: boolean; onClose: () => void 
             Guest request link
           </DialogTitle>
           <DialogDescription>
-            Generate a link to send to guests so they can submit a payment request. Optionally pre-select a job.
+            Send this link to a guest so they can submit a payment request.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {/* Optional job selector */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-slate-700">Job (optional)</label>
-            <Select value={selectedJobId} onValueChange={setSelectedJobId}>
-              <SelectTrigger>
-                <SelectValue placeholder="No specific job — guest will choose" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">No specific job — guest will choose</SelectItem>
-                {jobs?.map((j) => (
-                  <SelectItem key={j.id} value={String(j.id)}>{j.address}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Generate button — shown until link is generated */}
-          {!generatedLink && (
-            <Button
-              className="w-full"
-              onClick={handleGenerate}
-              disabled={createGuestRequestLink.isPending}
-            >
-              {createGuestRequestLink.isPending
-                ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Generating…</>
-                : "Generate Link"
-              }
-            </Button>
+          {createGuestRequestLink.isPending && (
+            <div className="flex items-center justify-center py-6 text-slate-400">
+              <Loader2 className="h-5 w-5 animate-spin mr-2" /> Generating link…
+            </div>
           )}
 
-          {/* Link display + copy — shown once generated */}
           {generatedLink && (
             <div className="space-y-3">
               <div className="flex items-center gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg">
@@ -2292,9 +2265,6 @@ function GuestLinkModal({ open, onClose }: { open: boolean; onClose: () => void 
                   ? <><Check className="h-4 w-4 mr-2 text-emerald-600" /><span className="text-emerald-600">Copied to clipboard!</span></>
                   : <><Copy className="h-4 w-4 mr-2" />Copy link</>
                 }
-              </Button>
-              <Button variant="ghost" size="sm" className="w-full text-slate-500" onClick={() => { setGeneratedLink(""); createGuestRequestLink.reset(); }}>
-                Generate a different link
               </Button>
             </div>
           )}
