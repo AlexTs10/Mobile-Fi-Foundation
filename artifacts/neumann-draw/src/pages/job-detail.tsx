@@ -105,6 +105,7 @@ interface NewChildRow {
   quantity: string;
   unit: string;
   pricePerUnit: string;
+  postSowReason?: string;
 }
 
 const formatMoney = (amount: string | number) =>
@@ -144,6 +145,7 @@ function NewChildRowForm({
       await createChildItem({
         parentLineItemId: row.parentLineItemId,
         trade, description, quantity, unit, pricePerUnit,
+        ...(row.postSowReason ? { postSowReason: row.postSowReason } : {}),
       });
       setNewChildRows(p => p.filter(r => r.tempId !== row.tempId));
     } catch (e: unknown) {
@@ -2132,6 +2134,7 @@ export default function JobDetail() {
         tempId: tempId(),
         parentLineItemId: postSowDialog.parentLineItemId,
         trade: "", description: "", quantity: "", unit: "lot", pricePerUnit: "",
+        postSowReason: postSowReason.trim(),
       };
       setNewChildRows(p => [...p, newRow]);
       const pid = postSowDialog.parentLineItemId;
