@@ -1758,7 +1758,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
                   <SelectValue placeholder="Select a project…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {(allJobs ?? []).map((j) => (
+                  {(allJobs ?? []).filter((j) => j.status !== "archived").map((j) => (
                     <SelectItem key={j.id} value={String(j.id)}>{j.address}</SelectItem>
                   ))}
                 </SelectContent>

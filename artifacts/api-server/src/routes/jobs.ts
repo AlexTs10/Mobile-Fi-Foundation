@@ -22,7 +22,7 @@ import {
   templateCostAccuracyLogTable,
   invitesTable,
 } from "@workspace/db/schema";
-import { eq, inArray, sql, and, isNotNull } from "drizzle-orm";
+import { eq, inArray, sql, and, isNotNull, ne } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 import materialsSpendingRouter from "./materials-spending.js";
 
@@ -606,11 +606,12 @@ router.get("/:id/sow", authenticateToken, requireRole("pm", "ops", "owner"), asy
 // Materials spending sub-router — must be before /:id
 router.use("/:id/materials-spending", materialsSpendingRouter);
 
-// GET /api/jobs/public — no auth, all jobs for PM approval matching and guest link creation
+// GET /api/jobs/public — no auth, all non-archived jobs for PM approval matching and guest link creation
 router.get("/public", async (_req, res) => {
   const jobs = await db
     .select({ id: jobsTable.id, address: jobsTable.address })
     .from(jobsTable)
+    .where(ne(jobsTable.status, "archived"))
     .orderBy(jobsTable.address);
 
   res.json(jobs);
