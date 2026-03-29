@@ -914,10 +914,20 @@ export default function JobDetail() {
             {showLaborRow && (
               <tr className={`${subRowBg} border-t border-slate-100`}>
                 {canEdit && <td className="w-7" />}
-                <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
+                <td className={`py-1.5 align-top ${subIndent} border-l-2 border-slate-200`}>
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
                     <HardHat className="w-3 h-3 text-blue-400" /> Labor
                   </span>
+                  {(canEdit || item.laborDescription) && (
+                    <div className="mt-1">
+                      <InlineCell
+                        value={item.laborDescription ?? ""}
+                        placeholder="Add description…"
+                        onSave={v => saveField(item.id, "laborDescription", v)}
+                        className="text-[11px] text-blue-500 italic max-w-[220px]"
+                      />
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-1.5 align-middle hidden sm:table-cell">
                   <div className="flex items-center gap-1 flex-wrap">
@@ -960,9 +970,6 @@ export default function JobDetail() {
                 </td>
                 <td className="px-4 py-1.5 align-middle">
                   <InlineAssignee item={item} />
-                  {item.laborDescription && (
-                    <p className="text-xs text-slate-400 mt-1 italic">{item.laborDescription}</p>
-                  )}
                 </td>
               </tr>
             )}
@@ -971,7 +978,7 @@ export default function JobDetail() {
             {showMatRow && (
               <tr className={`${subRowBg} border-t border-slate-100`}>
                 {canEdit && <td className="w-7" />}
-                <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
+                <td className={`py-1.5 align-top ${subIndent} border-l-2 border-slate-200`}>
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
                       <Package className="w-3 h-3 text-violet-400" /> Const. Mat.
@@ -1004,6 +1011,16 @@ export default function JobDetail() {
                       <span className="text-[10px] text-slate-400">{purchaserLabel(item.constructionMaterialsPurchaserType ?? "neumann_homes")}</span>
                     )}
                   </div>
+                  {(canEdit || item.constructionMaterialsDescription) && (
+                    <div className="mt-1">
+                      <InlineCell
+                        value={item.constructionMaterialsDescription ?? ""}
+                        placeholder="Add description…"
+                        onSave={v => saveField(item.id, "constructionMaterialsDescription", v)}
+                        className="text-[11px] text-violet-500 italic max-w-[220px]"
+                      />
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-1.5 align-middle hidden sm:table-cell">
                   <div className="flex items-center gap-1 flex-wrap">
@@ -1030,11 +1047,7 @@ export default function JobDetail() {
                     <span className="text-xs text-slate-300 italic">—</span>
                   )}
                 </td>
-                <td className="px-4 py-1.5 align-middle">
-                  {item.constructionMaterialsDescription && (
-                    <p className="text-xs text-violet-400 italic">{item.constructionMaterialsDescription}</p>
-                  )}
-                </td>
+                <td className="px-4 py-1.5 align-middle" />
               </tr>
             )}
 
@@ -1042,7 +1055,7 @@ export default function JobDetail() {
             {showDesRow && (
               <tr className={`${subRowBg} border-t border-slate-100`}>
                 {canEdit && <td className="w-7" />}
-                <td className={`py-1.5 align-middle ${subIndent} border-l-2 border-slate-200`}>
+                <td className={`py-1.5 align-top ${subIndent} border-l-2 border-slate-200`}>
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 uppercase tracking-wide whitespace-nowrap">
                       <Package className="w-3 h-3 text-teal-400" /> Design Mat.
@@ -1075,6 +1088,16 @@ export default function JobDetail() {
                       <span className="text-[10px] text-slate-400">{purchaserLabel(item.designMaterialsPurchaserType ?? "neumann_homes")}</span>
                     )}
                   </div>
+                  {(canEdit || item.designMaterialsDescription) && (
+                    <div className="mt-1">
+                      <InlineCell
+                        value={item.designMaterialsDescription ?? ""}
+                        placeholder="Add description…"
+                        onSave={v => saveField(item.id, "designMaterialsDescription", v)}
+                        className="text-[11px] text-teal-500 italic max-w-[220px]"
+                      />
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-1.5 align-middle hidden sm:table-cell">
                   <div className="flex items-center gap-1 flex-wrap">
@@ -1101,11 +1124,7 @@ export default function JobDetail() {
                     <span className="text-xs text-slate-300 italic">—</span>
                   )}
                 </td>
-                <td className="px-4 py-1.5 align-middle">
-                  {item.designMaterialsDescription && (
-                    <p className="text-xs text-teal-400 italic">{item.designMaterialsDescription}</p>
-                  )}
-                </td>
+                <td className="px-4 py-1.5 align-middle" />
               </tr>
             )}
           </>
