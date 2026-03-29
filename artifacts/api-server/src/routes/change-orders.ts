@@ -267,6 +267,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
       contractorCompany: usersTable.companyName,
       amountRequested: changeOrdersTable.amountRequested,
       description: changeOrdersTable.description,
+      costType: changeOrdersTable.costType,
       status: changeOrdersTable.status,
       pmExplanation: changeOrdersTable.pmExplanation,
       createdAt: changeOrdersTable.createdAt,
