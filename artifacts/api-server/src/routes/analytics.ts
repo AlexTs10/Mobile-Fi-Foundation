@@ -645,7 +645,7 @@ router.get(
   authenticateToken,
   requireRole("pm", "ops", "owner"),
   async (_req, res) => {
-    // All line items
+    // All line items (including parentLineItemId so we can separate groups from children)
     const lineItems = await db
       .select({
         id: lineItemsTable.id,
@@ -657,9 +657,19 @@ router.get(
         createdAt: lineItemsTable.createdAt,
         jobAddress: jobsTable.address,
         jobCreatedAt: jobsTable.createdAt,
+        parentLineItemId: lineItemsTable.parentLineItemId,
+        isGroup: lineItemsTable.isGroup,
       })
       .from(lineItemsTable)
       .innerJoin(jobsTable, eq(jobsTable.id, lineItemsTable.jobId));
+
+    // Trade groups = parent items only (parentLineItemId IS NULL)
+    // Child items hold the actual budgets; their parentLineItemId links to their group
+    const tradeGroups = lineItems.filter((li) => li.parentLineItemId === null);
+    const childItems = lineItems.filter((li) => li.parentLineItemId !== null);
+
+    // Map from parent item id → trade name so we can attribute child budgets to the right trade
+    const parentTradeMap = new Map(tradeGroups.map((p) => [p.id, p.trade]));
 
     // All change orders
     const changeOrders = await db
@@ -698,19 +708,25 @@ router.get(
       .innerJoin(jobsTable, eq(jobsTable.id, missingLineItemRequestsTable.jobId))
       .innerJoin(usersTable, eq(usersTable.id, missingLineItemRequestsTable.requestedByUserId));
 
-    // Group by trade
+    // Trade set is built from trade group names only (canonical, no duplicates)
+    // COs and MRs are also included in case a trade has those but no SOW line items
     const tradeSet = new Set([
-      ...lineItems.map((li) => li.trade),
+      ...tradeGroups.map((p) => p.trade),
       ...changeOrders.map((co) => co.trade),
       ...missingRequests.map((mr) => mr.trade),
     ]);
 
     const tradeRows = Array.from(tradeSet).map((trade) => {
-      const tradeLineItems = lineItems.filter(
-        (li) => li.trade === trade && !li.wasMissingFromSow
-      );
-      const tradeJobIds = [...new Set(tradeLineItems.map((li) => li.jobId))];
-      const totalBudgeted = tradeLineItems.reduce(
+      // Jobs that have a trade group with this trade name
+      const groupsForTrade = tradeGroups.filter((p) => p.trade === trade);
+      const tradeJobIds = [...new Set(groupsForTrade.map((p) => p.jobId))];
+
+      // Budget comes from child items whose parent group belongs to this trade
+      const tradeChildren = childItems.filter((li) => {
+        const parentTrade = parentTradeMap.get(li.parentLineItemId!);
+        return parentTrade === trade && !li.wasMissingFromSow;
+      });
+      const totalBudgeted = tradeChildren.reduce(
         (s, li) => s + parseFloat(li.totalBudgeted),
         0
       );
@@ -727,7 +743,7 @@ router.get(
 
       // Variance percent (across jobs that have this trade)
       const variances = tradeJobIds.map((jId) => {
-        const jLineItems = tradeLineItems.filter((li) => li.jobId === jId);
+        const jLineItems = tradeChildren.filter((li) => li.jobId === jId);
         const jBudgeted = jLineItems.reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
         const jCOs = approvedCOs.filter((co) => co.jobId === jId);
         const jCoValue = jCOs.reduce((s, co) => s + parseFloat(co.amountRequested), 0);
@@ -754,21 +770,21 @@ router.get(
 
       // Per job breakdown
       const jobBreakdown = tradeJobIds.map((jId) => {
-        const jLIs = tradeLineItems.filter((li) => li.jobId === jId);
+        const jLIs = tradeChildren.filter((li) => li.jobId === jId);
         const jBudgeted = jLIs.reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
         const jCOValue = approvedCOs
           .filter((co) => co.jobId === jId)
           .reduce((s, co) => s + parseFloat(co.amountRequested), 0);
         const jAuthorized = jBudgeted + jCOValue;
         const jVariancePct = jBudgeted > 0 ? (jCOValue / jBudgeted) * 100 : 0;
-        const jobInfo = jLIs[0];
+        const groupInfo = groupsForTrade.find((p) => p.jobId === jId);
         return {
           jobId: jId,
-          jobAddress: jobInfo?.jobAddress ?? `Job #${jId}`,
+          jobAddress: groupInfo?.jobAddress ?? `Job #${jId}`,
           budgeted: jBudgeted,
           authorized: jAuthorized,
           variancePct: jVariancePct,
-          createdAt: jobInfo?.jobCreatedAt?.toISOString() ?? "",
+          createdAt: groupInfo?.jobCreatedAt?.toISOString() ?? "",
         };
       }).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
