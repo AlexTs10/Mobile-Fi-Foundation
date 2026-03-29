@@ -498,6 +498,24 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
         );
 
       const totalDrawn = parseFloat(drawnRow?.total || "0");
+
+      const [pendingRow] = await db
+        .select({
+          total: sql<string>`coalesce(sum(${drawRequestLineItemsTable.dollarAmount}::numeric), 0)`,
+        })
+        .from(drawRequestLineItemsTable)
+        .innerJoin(
+          drawRequestsTable,
+          eq(drawRequestsTable.id, drawRequestLineItemsTable.drawRequestId)
+        )
+        .where(
+          and(
+            eq(drawRequestLineItemsTable.lineItemId, li.id),
+            eq(drawRequestsTable.status, "pending")
+          )
+        );
+
+      const pendingAmount = parseFloat(pendingRow?.total || "0");
       const remaining = totalAuthorized - totalDrawn;
       const percentDrawn =
         totalAuthorized > 0 ? (totalDrawn / totalAuthorized) * 100 : 0;
@@ -523,6 +541,7 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
         approvedChangeOrderTotal,
         totalAuthorized,
         totalDrawn,
+        pendingAmount,
         remaining,
         percentDrawn: parseFloat(percentDrawn.toFixed(1)),
         maxRequestablePercent,

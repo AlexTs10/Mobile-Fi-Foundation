@@ -17,6 +17,7 @@ export interface LineItemBudget {
   approvedChangeOrderTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
+  pendingAmount: number;
   remaining: number;
   percentDrawn: number;
   maxRequestablePercent: number;

@@ -6,7 +6,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Loader2, AlertCircle, PlusCircle, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowLeft, Loader2, AlertCircle, PlusCircle, ChevronDown, ChevronRight, Clock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const DRAFT_KEY = "neumann_draw_draft";
@@ -160,6 +160,25 @@ function FullyDrawnRow({ budget }: { budget: LineItemBudget }) {
   );
 }
 
+function PendingRow({ budget }: { budget: LineItemBudget }) {
+  return (
+    <div className="flex items-start justify-between gap-3 py-2.5 px-3 bg-amber-50 rounded-xl border border-amber-200">
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-slate-700 text-sm leading-tight truncate">{budget.trade}</p>
+        {budget.description && (
+          <p className="text-xs text-slate-500 mt-0.5 leading-snug">{budget.description}</p>
+        )}
+        <p className="text-xs text-amber-700 font-medium mt-1">
+          {formatMoney(budget.pendingAmount)} under review
+        </p>
+      </div>
+      <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-amber-700 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full whitespace-nowrap">
+        <Clock className="w-3 h-3" /> Pending
+      </span>
+    </div>
+  );
+}
+
 interface TradeGroup {
   key: string;
   parentTrade: string;
@@ -191,13 +210,15 @@ function TradeGroupSection({
   setItemState: (id: number, s: LineItemState) => void;
   groupIndex: number;
 }) {
-  const activeItems = group.items.filter((b) => b.remaining > 0);
-  const drawnItems = group.items.filter((b) => b.remaining <= 0);
+  const pendingItems = group.items.filter((b) => (b.pendingAmount ?? 0) > 0);
+  const pendingIds = new Set(pendingItems.map((b) => b.lineItemId));
+  const activeItems = group.items.filter((b) => b.remaining > 0 && !pendingIds.has(b.lineItemId));
+  const drawnItems = group.items.filter((b) => b.remaining <= 0 && !pendingIds.has(b.lineItemId));
 
-  const totalAvailable = group.items.reduce((sum, b) => sum + Math.max(0, b.remaining), 0);
-  const allDrawn = activeItems.length === 0;
+  const totalAvailable = activeItems.reduce((sum, b) => sum + Math.max(0, b.remaining), 0);
+  const allUnavailable = activeItems.length === 0;
 
-  const [groupExpanded, setGroupExpanded] = useState(!allDrawn);
+  const [groupExpanded, setGroupExpanded] = useState(!allUnavailable || pendingItems.length > 0);
   const [drawnExpanded, setDrawnExpanded] = useState(false);
 
   return (
@@ -217,9 +238,15 @@ function TradeGroupSection({
           <span className="font-bold text-slate-900 text-base leading-tight">{group.parentTrade}</span>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <span className={`text-sm font-bold ${allDrawn ? "text-slate-400" : "text-emerald-700"}`}>
-            {formatMoney(totalAvailable)} available
-          </span>
+          {pendingItems.length > 0 && activeItems.length === 0 ? (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full">
+              <Clock className="w-3 h-3" /> Pending review
+            </span>
+          ) : (
+            <span className={`text-sm font-bold ${allUnavailable ? "text-slate-400" : "text-emerald-700"}`}>
+              {formatMoney(totalAvailable)} available
+            </span>
+          )}
           {groupExpanded
             ? <ChevronDown className="w-4 h-4 text-slate-400" />
             : <ChevronRight className="w-4 h-4 text-slate-400" />}
@@ -248,6 +275,15 @@ function TradeGroupSection({
                   index={i}
                 />
               ))}
+
+              {/* Pending items — locked, cannot re-request */}
+              {pendingItems.length > 0 && (
+                <div className="space-y-2">
+                  {pendingItems.map((b) => (
+                    <PendingRow key={b.lineItemId} budget={b} />
+                  ))}
+                </div>
+              )}
 
               {/* Fully drawn sub-section — always behind a collapsible toggle */}
               {drawnItems.length > 0 && (

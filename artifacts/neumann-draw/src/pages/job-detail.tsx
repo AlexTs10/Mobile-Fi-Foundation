@@ -37,7 +37,7 @@ import {
   ArrowLeft, Plus, HardHat, FileSpreadsheet, Building, Loader2,
   TrendingUp, ChevronDown, ChevronRight, ChevronUp, GitBranch, AlertTriangle,
   Users, X, CheckSquare, FileDiff, FolderPlus, Send, CheckCircle2, LayoutTemplate, Trash2,
-  Package, DollarSign, Pencil, Ruler, GripVertical, Check,
+  Package, DollarSign, Pencil, Ruler, GripVertical, Check, Clock,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
@@ -2268,6 +2268,11 @@ export default function JobDetail() {
                               <AlertTriangle className="w-3 h-3" /> Missing from SOW
                             </span>
                           )}
+                          {b && (b.pendingAmount ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 text-xs bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
+                              <Clock className="w-3 h-3" /> Payment Pending
+                            </span>
+                          )}
                         </div>
                         {item.name && item.description && (
                           <div className="text-sm text-slate-500 mt-0.5">{item.description}</div>
@@ -2284,6 +2289,12 @@ export default function JobDetail() {
                         <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50"><span className="text-slate-500">Approved change orders</span><span className="font-medium text-slate-800">+{formatMoney(b.approvedChangeOrderTotal)}</span></div>
                         <div className="flex justify-between items-center px-4 py-2.5 bg-white"><span className="font-semibold text-slate-700">Total authorized</span><span className="font-bold text-slate-900">{formatMoney(b.totalAuthorized)}</span></div>
                         <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50"><span className="text-slate-500">Drawn to date</span><span className="font-medium text-slate-700">{formatMoney(b.totalDrawn)}<span className="text-slate-400 text-xs ml-1.5">({b.percentDrawn.toFixed(0)}%)</span></span></div>
+                        {(b.pendingAmount ?? 0) > 0 && (
+                          <div className="flex justify-between items-center px-4 py-2.5 bg-amber-50 border-l-2 border-amber-300">
+                            <span className="text-amber-700 font-medium flex items-center gap-1.5"><Clock className="w-3 h-3" />Pending review</span>
+                            <span className="font-semibold text-amber-700">{formatMoney(b.pendingAmount)}</span>
+                          </div>
+                        )}
                         <div className="flex justify-between items-center px-4 py-2.5 bg-slate-50"><span className="text-slate-500">Remaining</span><span className={`font-semibold ${b.remaining <= 0 ? "text-red-600" : "text-green-600"}`}>{formatMoney(b.remaining)}</span></div>
                       </div>
                     )}
