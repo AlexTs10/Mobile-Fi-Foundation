@@ -1348,7 +1348,8 @@ export default function JobDetail() {
     const qtyChanged = quantity !== item.quantity;
     const contractorError = contractorTouched && contractorVal === "";
     const ppuChanged = pricePerUnit !== item.pricePerUnit;
-    const needsReason = isPostSow && canEdit && (qtyChanged || ppuChanged);
+    // postSowAddition items already carry a reason from creation — don't ask again
+    const needsReason = isPostSow && canEdit && !item.postSowAddition && (qtyChanged || ppuChanged);
     const reasonLen = localReason.trim().length;
     const nameError = nameTouched && !itemName.trim();
     const laborTotal = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
@@ -1365,7 +1366,8 @@ export default function JobDetail() {
         if (laborDesc !== (item.laborDescription ?? "")) await saveField(item.id, "laborDescription", laborDesc);
         if (unit !== item.unit) await saveField(item.id, "unit", unit);
         if (qtyChanged) {
-          if (isPostSow && canEdit) {
+          // postSowAddition items don't need a pm-edit audit — they already have one from creation
+          if (isPostSow && canEdit && !item.postSowAddition) {
             await apiPost(`/api/jobs/${jobId}/line-items/${item.id}/pm-edit`, { field: "quantity", value: quantity, reason: localReason.trim() });
             invalidateJob();
           } else {
@@ -1373,7 +1375,7 @@ export default function JobDetail() {
           }
         }
         if (ppuChanged) {
-          if (isPostSow && canEdit) {
+          if (isPostSow && canEdit && !item.postSowAddition) {
             await apiPost(`/api/jobs/${jobId}/line-items/${item.id}/pm-edit`, { field: "pricePerUnit", value: pricePerUnit, reason: localReason.trim() });
             invalidateJob();
           } else {
@@ -1490,7 +1492,7 @@ export default function JobDetail() {
               <div>
                 <Label className="text-xs font-medium text-blue-700">Qty</Label>
                 <Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} className="mt-1 h-11 text-sm" placeholder="1" />
-                {isPostSow && canEdit && qtyChanged && (
+                {isPostSow && canEdit && !item.postSowAddition && qtyChanged && (
                   <p className="text-xs text-amber-600 mt-1 leading-tight">Creates CO</p>
                 )}
               </div>
@@ -1504,7 +1506,7 @@ export default function JobDetail() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-400 text-sm pointer-events-none">$</span>
                   <Input type="number" value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} className="pl-6 h-11 text-sm" placeholder="0.00" />
                 </div>
-                {isPostSow && canEdit && ppuChanged && (
+                {isPostSow && canEdit && !item.postSowAddition && ppuChanged && (
                   <p className="text-xs text-amber-600 mt-1 leading-tight">Creates CO</p>
                 )}
               </div>
