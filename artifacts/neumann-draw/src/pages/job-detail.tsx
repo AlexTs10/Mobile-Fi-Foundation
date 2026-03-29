@@ -32,6 +32,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
   ArrowLeft, Plus, HardHat, FileSpreadsheet, Building, Loader2,
@@ -118,10 +119,12 @@ function NewChildRowForm({
   row,
   setNewChildRows,
   createChildItem,
+  isPostSow,
 }: {
   row: NewChildRow;
   setNewChildRows: Dispatch<SetStateAction<NewChildRow[]>>;
   createChildItem: (data: Omit<NewChildRow, "tempId">) => Promise<void>;
+  isPostSow?: boolean;
 }) {
   const { toast } = useToast();
   const [trade, setTrade] = useState(row.trade);
@@ -130,83 +133,139 @@ function NewChildRowForm({
   const [unit, setUnit] = useState(row.unit || "lot");
   const [pricePerUnit, setPricePerUnit] = useState(row.pricePerUnit);
   const [saving, setSaving] = useState(false);
+  const [reasonDialog, setReasonDialog] = useState(false);
+  const [pendingReason, setPendingReason] = useState("");
+  const [pendingData, setPendingData] = useState<null | { trade: string; description: string; quantity: string; unit: string; pricePerUnit: string }>(null);
   const rowRef = useRef<HTMLTableRowElement>(null);
   const total = (parseFloat(quantity) || 0) * (parseFloat(pricePerUnit) || 0);
+  const reasonLen = pendingReason.trim().length;
 
   const discard = useCallback(() => {
     setNewChildRows(p => p.filter(r => r.tempId !== row.tempId));
   }, [row.tempId, setNewChildRows]);
 
-  const save = useCallback(async () => {
-    const hasData = trade.trim() || description.trim() || quantity || pricePerUnit;
-    if (!hasData) { discard(); return; }
+  const doSave = useCallback(async (data: { trade: string; description: string; quantity: string; unit: string; pricePerUnit: string }, reason?: string) => {
     setSaving(true);
     try {
       await createChildItem({
         parentLineItemId: row.parentLineItemId,
-        trade, description, quantity, unit, pricePerUnit,
-        ...(row.postSowReason ? { postSowReason: row.postSowReason } : {}),
+        ...data,
+        ...(reason ? { postSowReason: reason } : {}),
       });
       setNewChildRows(p => p.filter(r => r.tempId !== row.tempId));
     } catch (e: unknown) {
       setSaving(false);
       toast({ title: "Failed to create item", description: e instanceof Error ? e.message : "", variant: "destructive" });
     }
-  }, [trade, description, quantity, unit, pricePerUnit, row, discard, createChildItem, setNewChildRows, toast]);
+  }, [row.parentLineItemId, createChildItem, setNewChildRows, toast]);
+
+  const save = useCallback(async () => {
+    if (reasonDialog) return; // dialog already open — wait for user input
+    const hasData = trade.trim() || description.trim() || quantity || pricePerUnit;
+    if (!hasData) { discard(); return; }
+    const data = { trade, description, quantity, unit, pricePerUnit };
+    if (isPostSow) {
+      // Collect reason at save time — not before entering the form
+      setPendingData(data);
+      setPendingReason("");
+      setReasonDialog(true);
+      return;
+    }
+    await doSave(data);
+  }, [trade, description, quantity, unit, pricePerUnit, isPostSow, reasonDialog, discard, doSave]);
 
   const handleBlur = useCallback(() => {
     setTimeout(() => {
+      if (reasonDialog) return; // dialog is open, don't re-trigger
       if (rowRef.current?.contains(document.activeElement)) return;
       save();
     }, 150);
-  }, [save]);
+  }, [save, reasonDialog]);
 
   return (
-    <tr ref={rowRef} className="bg-primary/5 border-l-2 border-primary/40">
-      <td className="py-2 pl-10 pr-2 align-top">
-        <div className="space-y-1">
-          <input
-            autoFocus
-            value={trade} onChange={e => setTrade(e.target.value)} onBlur={handleBlur}
-            onKeyDown={e => e.key === "Escape" && discard()}
-            placeholder="Item name" disabled={saving}
-            className="border border-primary/40 rounded px-2 py-1 text-sm w-full outline-none focus:ring-2 focus:ring-primary/20 bg-white"
-          />
-          <input
-            value={description} onChange={e => setDescription(e.target.value)} onBlur={handleBlur}
-            placeholder="Description (optional)" disabled={saving}
-            className="border border-slate-200 rounded px-2 py-0.5 text-xs w-full outline-none focus:ring-1 focus:ring-primary/20 bg-white text-slate-600"
-          />
-        </div>
-      </td>
-      <td className="px-2 py-2 align-top hidden sm:table-cell">
-        <div className="flex items-center gap-1">
-          <input value={quantity} onChange={e => setQuantity(e.target.value)} onBlur={handleBlur}
-            type="number" placeholder="Qty" disabled={saving}
-            className="border border-slate-200 rounded px-2 py-1 text-xs w-16 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
-          />
-          <input value={unit} onChange={e => setUnit(e.target.value)} onBlur={handleBlur}
-            placeholder="unit" disabled={saving}
-            className="border border-slate-200 rounded px-2 py-1 text-xs w-14 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
-          />
-          <span className="text-slate-300 text-xs">×</span>
-          <input value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} onBlur={handleBlur}
-            type="number" placeholder="Price" disabled={saving}
-            className="border border-slate-200 rounded px-2 py-1 text-xs w-20 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
-          />
-        </div>
-      </td>
-      <td className="px-4 py-2 align-top text-right font-semibold text-slate-700 text-sm">
-        {total > 0 ? formatMoney(total) : "—"}
-      </td>
-      <td className="px-4 py-2 align-top">
-        {saving ? (
-          <Loader2 className="w-4 h-4 animate-spin text-primary" />
-        ) : (
-          <span className="text-slate-400 text-xs italic">Set after save</span>
-        )}
-      </td>
-    </tr>
+    <>
+      <tr ref={rowRef} className="bg-primary/5 border-l-2 border-primary/40">
+        <td className="py-2 pl-10 pr-2 align-top">
+          <div className="space-y-1">
+            <input
+              autoFocus
+              value={trade} onChange={e => setTrade(e.target.value)} onBlur={handleBlur}
+              onKeyDown={e => e.key === "Escape" && discard()}
+              placeholder="Item name" disabled={saving}
+              className="border border-primary/40 rounded px-2 py-1 text-sm w-full outline-none focus:ring-2 focus:ring-primary/20 bg-white"
+            />
+            <input
+              value={description} onChange={e => setDescription(e.target.value)} onBlur={handleBlur}
+              placeholder="Description (optional)" disabled={saving}
+              className="border border-slate-200 rounded px-2 py-0.5 text-xs w-full outline-none focus:ring-1 focus:ring-primary/20 bg-white text-slate-600"
+            />
+          </div>
+        </td>
+        <td className="px-2 py-2 align-top hidden sm:table-cell">
+          <div className="flex items-center gap-1">
+            <input value={quantity} onChange={e => setQuantity(e.target.value)} onBlur={handleBlur}
+              type="number" placeholder="Qty" disabled={saving}
+              className="border border-slate-200 rounded px-2 py-1 text-xs w-16 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
+            />
+            <input value={unit} onChange={e => setUnit(e.target.value)} onBlur={handleBlur}
+              placeholder="unit" disabled={saving}
+              className="border border-slate-200 rounded px-2 py-1 text-xs w-14 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
+            />
+            <span className="text-slate-300 text-xs">×</span>
+            <input value={pricePerUnit} onChange={e => setPricePerUnit(e.target.value)} onBlur={handleBlur}
+              type="number" placeholder="Price" disabled={saving}
+              className="border border-slate-200 rounded px-2 py-1 text-xs w-20 outline-none focus:ring-1 focus:ring-primary/20 bg-white"
+            />
+          </div>
+        </td>
+        <td className="px-4 py-2 align-top text-right font-semibold text-slate-700 text-sm">
+          {total > 0 ? formatMoney(total) : "—"}
+        </td>
+        <td className="px-4 py-2 align-top">
+          {saving ? (
+            <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          ) : (
+            <span className="text-slate-400 text-xs italic">Set after save</span>
+          )}
+        </td>
+      </tr>
+
+      {/* Reason dialog — appears once when the user finishes filling in the form */}
+      <Dialog open={reasonDialog} onOpenChange={open => { if (!open) { setReasonDialog(false); setPendingData(null); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Why is this item being added?</DialogTitle>
+            <DialogDescription>Provide a brief reason for adding this line item after the SOW was submitted (min. 20 characters).</DialogDescription>
+          </DialogHeader>
+          <div className="py-2 space-y-2">
+            <Textarea
+              autoFocus
+              value={pendingReason}
+              onChange={e => setPendingReason(e.target.value)}
+              placeholder="e.g., Discovered additional scope during demo phase…"
+              rows={3}
+            />
+            <p className={`text-xs font-medium ${reasonLen >= 20 ? "text-green-600" : "text-amber-600"}`}>
+              {reasonLen >= 20 ? "✓ Good to go" : `${20 - reasonLen} more character${20 - reasonLen === 1 ? "" : "s"} needed`}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setReasonDialog(false); setPendingData(null); }}>Cancel</Button>
+            <Button
+              disabled={reasonLen < 20 || saving}
+              onClick={async () => {
+                if (!pendingData) return;
+                setReasonDialog(false);
+                await doSave(pendingData, pendingReason.trim());
+                setPendingData(null);
+              }}
+            >
+              {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving…</> : "Save Line Item"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -1094,11 +1153,7 @@ export default function JobDetail() {
 
     const handleAddChild = (e: React.MouseEvent) => {
       e.stopPropagation();
-      if (isPostSow && canEdit) {
-        setPostSowDialog({ parentLineItemId: item.id });
-        setPostSowReason("");
-        return;
-      }
+      // Always show the form immediately; reason is collected at save time
       const newRow: NewChildRow = { tempId: tempId(), parentLineItemId: item.id, trade: "", description: "", quantity: "", unit: "lot", pricePerUnit: "" };
       setNewChildRows(p => [...p, newRow]);
       if (!expandedParents.has(item.id)) setExpandedParents(p => { const n = new Set(p); n.add(item.id); return n; });
@@ -1199,7 +1254,7 @@ export default function JobDetail() {
                 {children.map((child, idx) => <InlineLeafRow key={child.id} item={child} isChild index={idx} />)}
               </SortableContext>
             </DndContext>
-            {newRowsForThisParent.map(r => <NewChildRowForm key={r.tempId} row={r} setNewChildRows={setNewChildRows} createChildItem={createChildItem} />)}
+            {newRowsForThisParent.map(r => <NewChildRowForm key={r.tempId} row={r} setNewChildRows={setNewChildRows} createChildItem={createChildItem} isPostSow={isPostSow} />)}
           </>
         )}
       </>
