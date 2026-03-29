@@ -723,7 +723,8 @@ router.post(
 
     const isPostSow = job.status === "active" || job.status === "complete";
 
-    if (isPostSow) {
+    // Reason is only required for child line items (not trade group headers)
+    if (isPostSow && !isCategory) {
       if (!postSowReason || postSowReason.trim().length < 20) {
         res.status(400).json({
           error: "A reason of at least 20 characters is required when adding a line item to an active or complete job",
