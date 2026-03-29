@@ -2001,7 +2001,7 @@ function TimelineTab() {
                   : "text-slate-600 hover:bg-slate-50"
               }`}
             >
-              Gantt
+              Calendar
             </button>
           </div>
         </div>
