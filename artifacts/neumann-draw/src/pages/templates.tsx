@@ -3,6 +3,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { useToast } from "@/hooks/use-toast";
+import { useContractors } from "@/hooks/use-contractors";
 import {
   useTemplates,
   useTemplate,
@@ -153,6 +154,59 @@ function PurchaserToggle({ value, onChange }: { value: string; onChange: (v: str
           {v === "neumann_homes" ? "Neumann Homes" : "Contractor"}
         </button>
       ))}
+    </div>
+  );
+}
+
+function ContractorSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { data: contractors } = useContractors();
+  const [searchTerm, setSearchTerm] = useState(value);
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  const filtered = contractors?.filter(c => 
+    c.name?.toLowerCase().includes(searchTerm.toLowerCase())
+  ) ?? [];
+
+  const handleSelect = (name: string) => {
+    onChange(name);
+    setSearchTerm(name);
+    setShowDropdown(false);
+  };
+
+  return (
+    <div className="relative">
+      <input
+        type="text"
+        value={searchTerm}
+        onChange={e => {
+          setSearchTerm(e.target.value);
+          setShowDropdown(true);
+          onChange(e.target.value);
+        }}
+        onFocus={() => setShowDropdown(true)}
+        placeholder="Search contractor or type custom name"
+        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/40 bg-white"
+      />
+      {showDropdown && searchTerm && filtered.length > 0 && (
+        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-10 max-h-48 overflow-y-auto">
+          {filtered.map(c => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => handleSelect(c.name || "")}
+              className="w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-100 last:border-b-0 text-sm text-slate-700"
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => setShowDropdown(false)}
+        className={`absolute inset-0 ${showDropdown ? "block" : "hidden"}`}
+        style={{ pointerEvents: showDropdown ? "none" : "auto" }}
+      />
     </div>
   );
 }
@@ -380,8 +434,8 @@ function EditLineItemSheet({
             <HardHat className="w-4 h-4 text-slate-500" />
             <span className="text-sm font-bold text-slate-700">Default Contractor</span>
           </div>
-          <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Placeholder (e.g. "TBD", "Electrician", "Sub")</label>
-          <SheetInput value={placeholder} onChange={setPlaceholder} placeholder="TBD" />
+          <label className="text-[10px] text-slate-400 uppercase tracking-wide mb-1 block">Search or type contractor name</label>
+          <ContractorSearch value={placeholder} onChange={setPlaceholder} />
         </div>
       </div>
     </BottomSheet>
