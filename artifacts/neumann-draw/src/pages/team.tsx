@@ -547,14 +547,6 @@ export default function Team() {
                 : "Manage project type options available when creating jobs."}
             </p>
           </div>
-          {tab === "team" && (
-            <Link href="/team/new">
-              <Button className="w-full sm:w-auto shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5">
-                <Plus className="w-4 h-4 mr-2" />
-                Add Team Member
-              </Button>
-            </Link>
-          )}
         </div>
 
         {/* Tabs */}
@@ -644,15 +636,23 @@ export default function Team() {
           </Card>
         ) : (
           <>
-            {/* Search bar */}
-            <div className="relative mb-6 max-w-sm">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-              <Input
-                placeholder="Search by name, email, role…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
+            {/* Add Team Member button and Search bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+              <div className="relative flex-1 sm:flex-none">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                <Input
+                  placeholder="Search by name, email, role…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <Link href="/team/new">
+                <Button className="w-full sm:w-auto shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add Team Member
+                </Button>
+              </Link>
             </div>
 
             {filteredUsers.length === 0 ? (
