@@ -132,18 +132,6 @@ export function Navbar() {
 
           {user && (
             <Button
-              variant="outline"
-              size="sm"
-              onClick={logout}
-              className="text-muted-foreground hover:text-foreground hover:bg-destructive/10 hover:text-destructive hover:border-destructive/20 transition-colors"
-            >
-              <LogOut className="sm:mr-2 h-4 w-4" />
-              <span className="hidden sm:inline-block font-medium">Logout</span>
-            </Button>
-          )}
-
-          {user && (
-            <Button
               variant="ghost"
               size="icon"
               className="md:hidden"
@@ -226,6 +214,18 @@ export function Navbar() {
               </Button>
             </Link>
           )}
+
+          <Button
+            variant="outline"
+            className="w-full justify-start"
+            onClick={() => {
+              setMobileOpen(false);
+              logout();
+            }}
+          >
+            <LogOut className="h-4 w-4 mr-2" />
+            Logout
+          </Button>
         </div>
       )}
     </header>
