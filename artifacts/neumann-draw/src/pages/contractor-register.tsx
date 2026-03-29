@@ -164,19 +164,28 @@ export default function ContractorRegister() {
                   <Select
                     value={formData.tradeSpecialty}
                     onValueChange={(val) => setFormData((prev) => ({ ...prev, tradeSpecialty: val }))}
-                    disabled={specialtiesLoading}
+                    disabled={specialtiesLoading || (specialties?.length ?? 0) === 0}
                   >
-                    <SelectTrigger id="tradeSpecialty">
-                      <SelectValue placeholder={specialtiesLoading ? "Loading specialties…" : "Select your trade"} />
+                    <SelectTrigger id="tradeSpecialty" className="min-h-10">
+                      <SelectValue placeholder={specialtiesLoading ? "Loading specialties…" : (specialties?.length ?? 0) === 0 ? "No specialties available" : "Select your trade"} />
                     </SelectTrigger>
                     <SelectContent>
-                      {(specialties ?? []).map((s) => (
-                        <SelectItem key={s.id} value={s.name}>
-                          {s.name}
-                        </SelectItem>
-                      ))}
+                      {(specialties ?? []).length === 0 ? (
+                        <div className="p-2 text-center text-sm text-slate-500">
+                          No specialties available yet. Please contact your administrator.
+                        </div>
+                      ) : (
+                        (specialties ?? []).map((s) => (
+                          <SelectItem key={s.id} value={s.name}>
+                            {s.name}
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Select the trade or specialty that best describes your work.
+                  </p>
                 </div>
               </CardContent>
             </Card>
