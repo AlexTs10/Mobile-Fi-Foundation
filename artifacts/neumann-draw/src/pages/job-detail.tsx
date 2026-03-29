@@ -920,7 +920,7 @@ export default function JobDetail() {
                   <div className="flex items-center gap-1 flex-wrap">
                     <InlineCell value={item.quantity} type="number" placeholder="qty"
                       onSave={v => {
-                        if (isPostSow && canEdit) {
+                        if (isPostSow && canEdit && !item.postSowAddition) {
                           setPmEditDialog({ itemId: item.id, field: "quantity", newValue: v });
                           setPmEditReason("");
                         } else {
@@ -935,7 +935,7 @@ export default function JobDetail() {
                     <span className="text-slate-300 text-xs">×</span>
                     <InlineCell value={item.pricePerUnit} type="number" placeholder="price"
                       onSave={v => {
-                        if (isPostSow && canEdit) {
+                        if (isPostSow && canEdit && !item.postSowAddition) {
                           setPmEditDialog({ itemId: item.id, field: "pricePerUnit", newValue: v });
                           setPmEditReason("");
                         } else {
