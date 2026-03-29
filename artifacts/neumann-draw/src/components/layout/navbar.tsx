@@ -226,18 +226,6 @@ export function Navbar() {
               </Button>
             </Link>
           )}
-
-          <Button
-            variant="outline"
-            className="w-full justify-start"
-            onClick={() => {
-              setMobileOpen(false);
-              logout();
-            }}
-          >
-            <LogOut className="h-4 w-4 mr-2" />
-            Logout
-          </Button>
         </div>
       )}
     </header>
