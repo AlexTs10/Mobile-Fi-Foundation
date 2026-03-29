@@ -15,6 +15,7 @@ import {
   useClassifyContractorRequest,
   type ContractorRequest,
 } from "@/hooks/use-contractor-requests";
+import { useTrades } from "@/hooks/use-trades";
 import { useAuth } from "@/hooks/use-auth";
 import { useJobs, useJob } from "@/hooks/use-jobs";
 import { useContractors } from "@/hooks/use-contractors";
@@ -599,6 +600,7 @@ function SplitCOModal({ co, onClose }: { co: ChangeOrder; onClose: () => void })
   const { toast } = useToast();
   const split = useSplitChangeOrder();
   const { data: budgets } = useLineItemBudgets(co.jobId);
+  const { data: trades = [] } = useTrades();
 
   const total = parseFloat(co.amountRequested);
   const [phase, setPhase] = useState<SplitPhase>("items");
@@ -617,7 +619,8 @@ function SplitCOModal({ co, onClose }: { co: ChangeOrder; onClose: () => void })
   const phase1Valid = allItemsValid && amountsMatch && items.length >= 2;
 
   const curItem = items[assignIdx];
-  const allAssigned = items.every((it) => it.lineItemId !== "");
+  const curItemAssigned = curItem.lineItemId !== "" && curItem.trade !== "";
+  const allAssigned = items.every((it) => it.lineItemId !== "" && it.trade !== "");
 
   const expLen = explanation.trim().length;
   const phase3Valid = rootCause !== "" && expLen >= 20;
@@ -678,7 +681,7 @@ function SplitCOModal({ co, onClose }: { co: ChangeOrder; onClose: () => void })
           </DialogTitle>
           <DialogDescription>
             {phase === "items" && "Divide the total into pieces. Amounts must sum exactly to the original."}
-            {phase === "assign" && "Select the SOW line item for each split piece."}
+            {phase === "assign" && "Select the SOW line item and trade group for each split piece."}
             {phase === "confirm" && "Review the split, then provide a root cause and explanation."}
           </DialogDescription>
         </DialogHeader>
@@ -804,6 +807,30 @@ function SplitCOModal({ co, onClose }: { co: ChangeOrder; onClose: () => void })
                 onChange={(v) => handleLineItemSelect(assignIdx, v)}
               />
             </div>
+
+            <div>
+              <Label className="text-sm font-semibold text-slate-700 mb-2 block">
+                Trade Group <span className="text-destructive">*</span>
+              </Label>
+              <Select
+                value={curItem.trade}
+                onValueChange={(v) => updateItem(assignIdx, "trade", v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select trade group…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {trades.map((t) => (
+                    <SelectItem key={t.id} value={t.name}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {curItem.lineItemId && curItem.trade && (
+                <p className="text-xs text-slate-400 mt-1">Auto-filled from selected line item. Override if needed.</p>
+              )}
+            </div>
           </div>
         )}
 
@@ -895,7 +922,7 @@ function SplitCOModal({ co, onClose }: { co: ChangeOrder; onClose: () => void })
               {assignIdx < items.length - 1 ? (
                 <Button
                   onClick={() => setAssignIdx((i) => i + 1)}
-                  disabled={!curItem.lineItemId}
+                  disabled={!curItemAssigned}
                 >
                   Next Item
                 </Button>
