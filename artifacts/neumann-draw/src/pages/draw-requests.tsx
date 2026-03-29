@@ -47,6 +47,7 @@ import {
   type ContractorRequest,
 } from "@/hooks/use-contractor-requests";
 import { useJobs } from "@/hooks/use-jobs";
+import { useTrades } from "@/hooks/use-trades";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Badge } from "@/components/ui/badge";
@@ -1398,6 +1399,7 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
 
   const selectedLineItemId = !splitMode && childId && childId !== "__new__" ? parseInt(childId) : null;
   const { data: lineItemBudget } = useLineItemBudget(selectedLineItemId);
+  const { data: allTrades = [] } = useTrades();
   const approve = useApproveVendorPaymentRequest();
   const splitApprove = useSplitApproveVendorPaymentRequest();
   const { toast } = useToast();
@@ -1601,13 +1603,19 @@ function VendorApproveModal({ vpr, onClose }: { vpr: VendorPaymentRequest; onClo
           <Label className="text-sm font-medium">Trade group</Label>
           {(splitMode ? curIsCreatingNewTrade : isCreatingNewTrade) ? (
             <div className="mt-1 space-y-1.5">
-              <Input
-                autoFocus
-                value={splitMode ? curNewTradeName : newTradeName}
-                onChange={(e) => splitMode ? setCurNewTradeName(e.target.value) : setNewTradeName(e.target.value)}
-                placeholder="e.g. Specialty Flooring"
-                className="h-11 text-sm"
-              />
+              <Select
+                value={(splitMode ? curNewTradeName : newTradeName)}
+                onValueChange={(v) => splitMode ? setCurNewTradeName(v) : setNewTradeName(v)}
+              >
+                <SelectTrigger className="h-11">
+                  <SelectValue placeholder="Select trade group…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {allTrades.map((t) => (
+                    <SelectItem key={t.id} value={t.name}>{t.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <button
                 type="button"
                 className="text-xs text-primary underline"
