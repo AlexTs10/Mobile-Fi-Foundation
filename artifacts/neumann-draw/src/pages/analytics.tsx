@@ -1592,9 +1592,352 @@ function buildSummary(items: ProjectTimelineItem[]) {
   return { totalDurationDays, activeWorkDays, totalGapDays, longestTradeDays };
 }
 
+// ─── Gantt Chart ──────────────────────────────────────────────────────────────
+
+const GANTT_PALETTE = [
+  { bar: "#60a5fa", border: "#3b82f6", text: "#1e3a5f" },
+  { bar: "#a78bfa", border: "#7c3aed", text: "#2e1065" },
+  { bar: "#34d399", border: "#059669", text: "#064e3b" },
+  { bar: "#fbbf24", border: "#d97706", text: "#451a03" },
+  { bar: "#f87171", border: "#dc2626", text: "#450a0a" },
+  { bar: "#22d3ee", border: "#0891b2", text: "#083344" },
+  { bar: "#f472b6", border: "#db2777", text: "#500724" },
+  { bar: "#fb923c", border: "#ea580c", text: "#431407" },
+  { bar: "#2dd4bf", border: "#0d9488", text: "#042f2e" },
+  { bar: "#818cf8", border: "#4f46e5", text: "#1e1b4b" },
+];
+
+function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
+  const [hoveredId, setHoveredId] = useState<number | null>(null);
+
+  if (!items.length) return null;
+
+  const clampedItems = [...items]
+    .sort(
+      (a, b) =>
+        parseLocalDate(a.effectiveStart).getTime() -
+        parseLocalDate(b.effectiveStart).getTime()
+    )
+    .map((item) => ({
+      ...item,
+      clampedEnd:
+        item.effectiveEnd < item.effectiveStart
+          ? item.effectiveStart
+          : item.effectiveEnd,
+    }));
+
+  const minStart = parseLocalDate(clampedItems[0].effectiveStart);
+  const maxEnd = clampedItems.reduce((max, item) => {
+    const end = parseLocalDate(item.clampedEnd);
+    return end > max ? end : max;
+  }, parseLocalDate(clampedItems[0].clampedEnd));
+
+  const totalDays =
+    Math.round((maxEnd.getTime() - minStart.getTime()) / 86400000) + 1;
+  const pixelsPerDay = Math.max(18, Math.min(40, 900 / totalDays));
+  const chartWidth = Math.max(600, Math.ceil(totalDays * pixelsPerDay));
+
+  const toLeft = (dateStr: string) => {
+    const d = parseLocalDate(dateStr);
+    const days = Math.round((d.getTime() - minStart.getTime()) / 86400000);
+    return (days / totalDays) * 100;
+  };
+  const toWidth = (startStr: string, endStr: string) => {
+    const days =
+      Math.round(
+        (parseLocalDate(endStr).getTime() -
+          parseLocalDate(startStr).getTime()) /
+          86400000
+      ) + 1;
+    return Math.max((1 / totalDays) * 100, (days / totalDays) * 100);
+  };
+
+  const months: { label: string; left: number; width: number }[] = [];
+  let cursor = new Date(minStart.getFullYear(), minStart.getMonth(), 1);
+  while (cursor <= maxEnd) {
+    const monthStart = new Date(
+      Math.max(cursor.getTime(), minStart.getTime())
+    );
+    const nextMonth = new Date(
+      cursor.getFullYear(),
+      cursor.getMonth() + 1,
+      1
+    );
+    const monthEnd = new Date(
+      Math.min(nextMonth.getTime() - 86400000, maxEnd.getTime())
+    );
+    const leftDays = Math.round(
+      (monthStart.getTime() - minStart.getTime()) / 86400000
+    );
+    const widthDays =
+      Math.round((monthEnd.getTime() - monthStart.getTime()) / 86400000) + 1;
+    months.push({
+      label: cursor.toLocaleDateString("en-US", {
+        month: "short",
+        year: "2-digit",
+      }),
+      left: (leftDays / totalDays) * 100,
+      width: (widthDays / totalDays) * 100,
+    });
+    cursor = nextMonth;
+  }
+
+  const gaps: { left: number; width: number; days: number }[] = [];
+  let latestEnd: Date | null = null;
+  for (const item of clampedItems) {
+    const start = parseLocalDate(item.effectiveStart);
+    const end = parseLocalDate(item.clampedEnd);
+    if (latestEnd && start > latestEnd) {
+      const gapDays = Math.round(
+        (start.getTime() - latestEnd.getTime()) / 86400000
+      );
+      if (gapDays >= 2) {
+        const gapStart = new Date(latestEnd.getTime() + 86400000);
+        const leftDays = Math.round(
+          (gapStart.getTime() - minStart.getTime()) / 86400000
+        );
+        gaps.push({
+          left: (leftDays / totalDays) * 100,
+          width: (Math.max(1, gapDays - 1) / totalDays) * 100,
+          days: gapDays - 1,
+        });
+      }
+    }
+    if (!latestEnd || end > latestEnd) latestEnd = end;
+  }
+
+  const tradeGroups = [...new Set(clampedItems.map((i) => i.tradeGroup))];
+  const tradeColorMap = new Map<string, (typeof GANTT_PALETTE)[0]>();
+  tradeGroups.forEach((tg, i) => {
+    tradeColorMap.set(tg, GANTT_PALETTE[i % GANTT_PALETTE.length]);
+  });
+
+  const ROW_HEIGHT = 46;
+  const HEADER_HEIGHT = 36;
+  const LEFT_COL = 220;
+
+  return (
+    <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm bg-white">
+      <div className="flex">
+        {/* Fixed left label column */}
+        <div className="flex-shrink-0 border-r border-slate-200" style={{ width: LEFT_COL }}>
+          <div
+            style={{ height: HEADER_HEIGHT }}
+            className="border-b border-slate-200 bg-slate-50 flex items-center px-3"
+          >
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+              Trade / Item
+            </span>
+          </div>
+          {clampedItems.map((item, idx) => {
+            const color = tradeColorMap.get(item.tradeGroup)!;
+            return (
+              <div
+                key={item.lineItemId}
+                style={{ height: ROW_HEIGHT }}
+                className={`flex items-center px-3 border-b border-slate-100 gap-2 cursor-default transition-colors ${
+                  hoveredId === item.lineItemId
+                    ? "bg-blue-50"
+                    : idx % 2 === 0
+                    ? "bg-white"
+                    : "bg-slate-50/40"
+                }`}
+                onMouseEnter={() => setHoveredId(item.lineItemId)}
+                onMouseLeave={() => setHoveredId(null)}
+              >
+                <div
+                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: color.bar }}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-800 truncate">
+                    {item.itemName}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">
+                    {item.tradeGroup}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Scrollable chart area */}
+        <div className="flex-1 overflow-x-auto">
+          <div style={{ width: chartWidth, minWidth: "100%" }}>
+            {/* Month / week header */}
+            <div
+              style={{ height: HEADER_HEIGHT }}
+              className="relative border-b border-slate-200 bg-slate-50"
+            >
+              {months.map((m, i) => (
+                <div
+                  key={i}
+                  className="absolute top-0 bottom-0 flex items-center justify-center border-r border-slate-200"
+                  style={{ left: `${m.left}%`, width: `${m.width}%` }}
+                >
+                  <span className="text-[11px] font-semibold text-slate-600 px-1">
+                    {m.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Rows */}
+            <div className="relative">
+              {/* Gap background bands */}
+              {gaps.map((gap, i) => (
+                <div
+                  key={`gap-bg-${i}`}
+                  className="absolute top-0 bottom-0 pointer-events-none"
+                  style={{
+                    left: `${gap.left}%`,
+                    width: `${gap.width}%`,
+                    background: "rgba(254,202,202,0.35)",
+                    borderLeft: "1px dashed #fca5a5",
+                    borderRight: "1px dashed #fca5a5",
+                    zIndex: 0,
+                  }}
+                />
+              ))}
+
+              {clampedItems.map((item, idx) => {
+                const color = tradeColorMap.get(item.tradeGroup)!;
+                const leftPct = toLeft(item.effectiveStart);
+                const widthPct = toWidth(item.effectiveStart, item.clampedEnd);
+                const dur = daysBetween(item.effectiveStart, item.clampedEnd);
+                const hovered = hoveredId === item.lineItemId;
+
+                return (
+                  <div
+                    key={item.lineItemId}
+                    style={{ height: ROW_HEIGHT, position: "relative" }}
+                    className={`border-b border-slate-100 transition-colors ${
+                      hovered
+                        ? "bg-blue-50"
+                        : idx % 2 === 0
+                        ? "bg-white"
+                        : "bg-slate-50/40"
+                    }`}
+                    onMouseEnter={() => setHoveredId(item.lineItemId)}
+                    onMouseLeave={() => setHoveredId(null)}
+                  >
+                    {/* Month separator gridlines */}
+                    {months.map((m, mi) => (
+                      <div
+                        key={mi}
+                        className="absolute top-0 bottom-0 border-r border-slate-100 pointer-events-none"
+                        style={{ left: `${m.left + m.width}%`, zIndex: 0 }}
+                      />
+                    ))}
+
+                    {/* Bar */}
+                    <div
+                      className="absolute top-1/2 -translate-y-1/2 rounded-md flex items-center px-2 overflow-hidden select-none"
+                      style={{
+                        left: `${leftPct}%`,
+                        width: `${widthPct}%`,
+                        height: 26,
+                        backgroundColor: color.bar,
+                        border: `1.5px solid ${color.border}`,
+                        opacity: hovered ? 1 : 0.82,
+                        zIndex: 1,
+                        transition: "opacity 0.12s",
+                        minWidth: 6,
+                      }}
+                    >
+                      <span
+                        className="text-[10px] font-semibold truncate whitespace-nowrap"
+                        style={{ color: color.text }}
+                      >
+                        {dur}d — {item.itemName}
+                      </span>
+                    </div>
+
+                    {/* Hover tooltip */}
+                    {hovered && (
+                      <div
+                        className="absolute z-20 bg-white border border-slate-200 rounded-xl shadow-xl p-3 pointer-events-none text-xs min-w-[200px] max-w-[260px]"
+                        style={{
+                          top: "calc(100% + 4px)",
+                          left: `${Math.min(Math.max(leftPct, 2), 60)}%`,
+                        }}
+                      >
+                        <p className="font-semibold text-slate-900 mb-0.5">
+                          {item.itemName}
+                        </p>
+                        <p className="text-slate-500">
+                          {item.tradeGroup} · {item.contractorName}
+                        </p>
+                        <p className="text-slate-700 mt-1.5 font-medium">
+                          {fmtLocalDate(item.effectiveStart)} –{" "}
+                          {fmtLocalDate(item.clampedEnd)}
+                        </p>
+                        <p className="text-slate-500">
+                          {dur} day{dur !== 1 ? "s" : ""}
+                        </p>
+                        {item.hasVerifiedDates && (
+                          <p className="text-emerald-600 mt-1">
+                            ✓ PM-verified dates
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Gap legend */}
+      {gaps.length > 0 && (
+        <div className="border-t border-slate-200 px-4 py-2 flex flex-wrap items-center gap-4 bg-slate-50 text-xs text-slate-500">
+          <div className="flex items-center gap-1.5">
+            <div
+              className="w-5 h-3 rounded"
+              style={{
+                background: "rgba(254,202,202,0.5)",
+                border: "1px dashed #fca5a5",
+              }}
+            />
+            <span>
+              Gap period —{" "}
+              {gaps.reduce((s, g) => s + g.days, 0)} total idle days
+            </span>
+          </div>
+          {gaps.map((g, i) => (
+            <span key={i} className="text-red-500 font-medium">
+              {g.days}d gap
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Trade color legend */}
+      <div className="border-t border-slate-200 px-4 py-2.5 flex flex-wrap gap-x-4 gap-y-1 bg-white">
+        {tradeGroups.map((tg) => {
+          const c = tradeColorMap.get(tg)!;
+          return (
+            <div key={tg} className="flex items-center gap-1.5">
+              <div
+                className="w-3 h-3 rounded-sm flex-shrink-0"
+                style={{ backgroundColor: c.bar }}
+              />
+              <span className="text-[11px] text-slate-600">{tg}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function TimelineTab() {
   const { data, isLoading } = useProjectTimeline();
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [viewMode, setViewMode] = useState<"list" | "gantt">("list");
 
   if (isLoading)
     return (
@@ -1624,19 +1967,44 @@ function TimelineTab() {
         <SectionHeader>
           <Calendar className="w-4 h-4" />Project Timeline
         </SectionHeader>
-        {jobs.length > 1 && (
-          <select
-            value={effectiveJobId ?? ""}
-            onChange={(e) => setSelectedJobId(Number(e.target.value))}
-            className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
-          >
-            {jobs.map((j) => (
-              <option key={j.jobId} value={j.jobId}>
-                {j.jobAddress}
-              </option>
-            ))}
-          </select>
-        )}
+        <div className="flex items-center gap-3 flex-wrap">
+          {jobs.length > 1 && (
+            <select
+              value={effectiveJobId ?? ""}
+              onChange={(e) => setSelectedJobId(Number(e.target.value))}
+              className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
+            >
+              {jobs.map((j) => (
+                <option key={j.jobId} value={j.jobId}>
+                  {j.jobAddress}
+                </option>
+              ))}
+            </select>
+          )}
+          {/* View mode toggle */}
+          <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs bg-white shadow-sm">
+            <button
+              onClick={() => setViewMode("list")}
+              className={`px-3 py-1.5 font-medium transition-colors ${
+                viewMode === "list"
+                  ? "bg-slate-800 text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              List
+            </button>
+            <button
+              onClick={() => setViewMode("gantt")}
+              className={`px-3 py-1.5 font-medium border-l border-slate-200 transition-colors ${
+                viewMode === "gantt"
+                  ? "bg-slate-800 text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              Gantt
+            </button>
+          </div>
+        </div>
       </div>
 
       {!jobItems.length ? (
@@ -1670,6 +2038,12 @@ function TimelineTab() {
             </div>
           )}
 
+          {/* Gantt view */}
+          {viewMode === "gantt" && <GanttChart items={jobItems} />}
+
+          {/* List view */}
+          {viewMode === "list" && (
+          <Fragment>
           {/* Legend */}
           <div className="flex items-center gap-4 text-xs text-slate-500">
             <div className="flex items-center gap-1.5">
@@ -1787,6 +2161,8 @@ function TimelineTab() {
               </div>
             </CardContent>
           </Card>
+          </Fragment>
+          )}
         </>
       )}
     </div>
