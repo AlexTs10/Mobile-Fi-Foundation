@@ -479,7 +479,11 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
 
       const approvedChangeOrderTotal = parseFloat(coRow?.total || "0");
       const totalBudgeted = parseFloat(li.totalBudgeted);
-      const totalAuthorized = totalBudgeted + approvedChangeOrderTotal;
+      // Contractors may only draw against the labor portion of the budget;
+      // construction and design materials are procured separately by Neumann Homes.
+      const laborBudgeted = parseFloat(li.quantity) * parseFloat(li.pricePerUnit);
+      const effectiveBudgeted = user.role === "contractor" ? laborBudgeted : totalBudgeted;
+      const totalAuthorized = effectiveBudgeted + approvedChangeOrderTotal;
 
       const [drawnRow] = await db
         .select({
