@@ -446,6 +446,29 @@ router.patch(
       }
     }
 
+    // Validate each approved/partial amount against the authorized budget
+    // Fetch totalBudgeted for each line item so we can compute remaining balance
+    const lineItemDbRows = await db
+      .select({ id: lineItemsTable.id, totalBudgeted: lineItemsTable.totalBudgeted, trade: lineItemsTable.trade })
+      .from(lineItemsTable)
+      .where(inArray(lineItemsTable.id, body.lineItems.map((li) => li.lineItemId)));
+    const lineItemDbMap = new Map(lineItemDbRows.map((r) => [r.id, r]));
+
+    for (const li of body.lineItems) {
+      if (li.approvalStatus === "denied") continue;
+      const dbItem = lineItemDbMap.get(li.lineItemId);
+      if (!dbItem) continue;
+      const { totalAuthorized, totalDrawn } = await computeLineItemBudget(li.lineItemId, dbItem.totalBudgeted);
+      const remaining = totalAuthorized - totalDrawn;
+      // Allow a tiny epsilon for floating-point rounding
+      if (li.approvedAmount > remaining + 0.005) {
+        res.status(400).json({
+          error: `Approved amount of $${li.approvedAmount.toFixed(2)} for "${dbItem.trade}" exceeds the available balance of $${remaining.toFixed(2)}.`,
+        });
+        return;
+      }
+    }
+
     // Build a map of all requested lineItemIds for quick lookup
     const approvalMap = new Map(body.lineItems.map(li => [li.lineItemId, li]));
 
