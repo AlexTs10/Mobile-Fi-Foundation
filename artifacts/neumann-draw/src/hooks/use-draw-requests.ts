@@ -221,4 +221,39 @@ export function useDeleteDrawRequest() {
 
 // Aliases for backwards compatibility
 export const usePaidDrawRequest = useMarkDrawRequestAsPaid;
-export const useEditApprovalDrawRequest = useOverrideDrawRequest;
+
+export function useEditApprovalDrawRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      lineItems,
+    }: {
+      id: number;
+      lineItems: {
+        lineItemId: number;
+        approvalStatus: "approved" | "partial" | "denied";
+        approvedAmount: number;
+        approvalReason?: string;
+        pmStartDate?: string;
+        pmEndDate?: string;
+        verifiedStartDate?: string;
+        verifiedEndDate?: string;
+      }[];
+    }) => {
+      const res = await fetch(`${BASE}/api/draw-requests/${id}/edit-approval`, {
+        method: "PATCH",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ lineItems }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save approval");
+      return data as DrawRequest;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+  });
+}
