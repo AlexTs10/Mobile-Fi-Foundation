@@ -1705,7 +1705,8 @@ export default function JobDetail() {
     const [desPurchaser, setDesPurchaser] = useState("neumann_homes");
     const [contractorVal, setContractorVal] = useState("");
     const [placeholderInput, setPlaceholderInput] = useState("");
-    const [localReason, setLocalReason] = useState("");
+    const [pendingReason, setPendingReason] = useState("");
+    const [reasonDialog, setReasonDialog] = useState(false);
     const [saving, setSavingLocal] = useState(false);
     const [contractorTouched, setContractorTouched] = useState(false);
     const [contractorOpen, setContractorOpen] = useState(false);
@@ -1715,13 +1716,10 @@ export default function JobDetail() {
     const matsTotal = (parseFloat(matQty) || 0) * (parseFloat(matCpu) || 0);
     const desTotal = (parseFloat(desQty) || 0) * (parseFloat(desCpu) || 0);
     const total = laborTotal + matsTotal + desTotal;
-    const reasonLen = localReason.trim().length;
+    const reasonLen = pendingReason.trim().length;
     const nameError = nameTouched && !itemName.trim();
-    const canSave = !isPostSow || reasonLen >= 20;
 
-    const handleAdd = async () => {
-      if (!itemName.trim()) { setNameTouched(true); return; }
-      if (contractorVal === "") { setContractorTouched(true); return; }
+    const doAdd = async (reason: string) => {
       setSavingLocal(true);
       try {
         await createChildItem({
@@ -1742,29 +1740,41 @@ export default function JobDetail() {
           designMaterialsUnit: (isPrivileged && !isContractor && desUnit) ? desUnit : null,
           designMaterialsCostPerUnit: (isPrivileged && !isContractor && desCpu) ? desCpu : null,
           designMaterialsPurchaserType: desPurchaser,
-          ...(isPostSow && canEdit ? { postSowReason: localReason.trim() } : {}),
+          ...(isPostSow && canEdit ? { postSowReason: reason } : {}),
         });
         setMobileSheet(null);
         toast({ title: "Line item added" });
       } catch (e: unknown) {
+        setReasonDialog(false);
         toast({ title: "Failed to add line item", description: e instanceof Error ? e.message : "", variant: "destructive" });
       } finally {
         setSavingLocal(false);
       }
     };
 
+    const handleAdd = () => {
+      if (!itemName.trim()) { setNameTouched(true); return; }
+      if (contractorVal === "") { setContractorTouched(true); return; }
+      if (isPostSow && canEdit) {
+        setPendingReason("");
+        setReasonDialog(true);
+        return;
+      }
+      doAdd("");
+    };
+
     return (
+      <>
       <BottomSheet
         open
         onClose={() => setMobileSheet(null)}
         title="Add Line Item"
         footer={
           <>
-            <Button className="w-full h-12" onClick={handleAdd} disabled={saving || !canSave || contractorError}>
+            <Button className="w-full h-12" onClick={handleAdd} disabled={saving || contractorError}>
               {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Adding…</> : "Add Line Item"}
             </Button>
             <Button variant="outline" className="w-full h-11" onClick={() => setMobileSheet(null)}>Cancel</Button>
-
           </>
         }
       >
@@ -1774,21 +1784,9 @@ export default function JobDetail() {
             <p className="text-sm font-bold text-slate-800">{parentTrade}</p>
           </div>
           {isPostSow && (
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-                <p className="text-xs font-semibold text-amber-800">This job's SOW has been submitted. This will be added as a post-SOW line item.</p>
-              </div>
-              <textarea
-                value={localReason}
-                onChange={e => setLocalReason(e.target.value)}
-                placeholder="Reason for post-SOW addition (min 20 characters)…"
-                rows={2}
-                className="w-full resize-none border border-amber-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-200 bg-white"
-              />
-              <p className={`text-xs font-medium ${reasonLen >= 20 ? "text-green-600" : "text-amber-600"}`}>
-                {reasonLen >= 20 ? "✓ Minimum met" : `${20 - reasonLen} more chars needed`}
-              </p>
+            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <p className="text-xs font-semibold text-amber-800">Post-SOW addition — you'll provide a reason before saving.</p>
             </div>
           )}
           <div>
@@ -1966,6 +1964,43 @@ export default function JobDetail() {
           </div>
         </div>
       </BottomSheet>
+
+      {/* Post-SOW reason dialog — shown after user taps "Add Line Item" */}
+      <Dialog open={reasonDialog} onOpenChange={open => !open && setReasonDialog(false)}>
+        <DialogContent className="max-w-sm mx-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-700">
+              <AlertTriangle className="w-5 h-5" />
+              Why is this being added?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-3 space-y-3">
+            <p className="text-sm text-slate-600">This item is being added after the SOW was submitted. Provide a brief justification.</p>
+            <Textarea
+              autoFocus
+              value={pendingReason}
+              onChange={e => setPendingReason(e.target.value)}
+              placeholder="Explain why this wasn't in the original scope…"
+              rows={3}
+              className="resize-none"
+            />
+            <p className={`text-xs font-medium ${reasonLen >= 20 ? "text-green-600" : "text-amber-600"}`}>
+              {reasonLen >= 20 ? "✓ Good to go" : `${20 - reasonLen} more character${20 - reasonLen === 1 ? "" : "s"} needed`}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReasonDialog(false)} disabled={saving}>Cancel</Button>
+            <Button
+              onClick={() => doAdd(pendingReason.trim())}
+              disabled={reasonLen < 20 || saving}
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Line Item"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      </>
     );
   }
 
