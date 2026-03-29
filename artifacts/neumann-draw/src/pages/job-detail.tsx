@@ -851,7 +851,7 @@ export default function JobDetail() {
                 <div className="flex items-center gap-2 flex-wrap mb-0.5">
                   {item.name
                     ? <span className="font-semibold text-slate-900">{item.name}</span>
-                    : <InlineCell value={item.description || item.trade} placeholder="Trade name"
+                    : <InlineCell value={item.trade || item.description} placeholder="Item name"
                         onSave={v => saveField(item.id, "trade", v)}
                         className="font-semibold text-slate-900" />
                   }
@@ -861,6 +861,9 @@ export default function JobDetail() {
                     </span>
                   )}
                 </div>
+                {item.description && item.description !== item.trade && (
+                  <p className="text-xs text-slate-500 leading-snug">{item.description}</p>
+                )}
               </div>
             </div>
           </td>
@@ -2128,11 +2131,14 @@ export default function JobDetail() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.name || child.description || child.trade}</span>
+                              <span className="font-medium text-slate-900 text-sm leading-snug">{child.name || child.trade || child.description}</span>
                               {child.postSowAddition && (
                                 <span className="text-xs bg-orange-100 text-orange-700 border border-orange-200 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">Post-SOW</span>
                               )}
                             </div>
+                            {child.description && child.description !== child.trade && (
+                              <p className="text-xs text-slate-500 mt-0.5 leading-snug">{child.description}</p>
+                            )}
                             <p className="text-xs text-blue-600 mt-0.5">
                               <span className="font-medium">Labor:</span> {child.quantity} {child.unit} × {formatMoney(child.pricePerUnit)}
                             </p>
@@ -2357,7 +2363,7 @@ export default function JobDetail() {
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                          <span className="font-bold text-slate-900 text-base">{item.name || item.description || item.trade}</span>
+                          <span className="font-bold text-slate-900 text-base">{item.name || item.trade || item.description}</span>
                           {isMissing && (
                             <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
                               <AlertTriangle className="w-3 h-3" /> Missing from Original SOW
@@ -2369,7 +2375,7 @@ export default function JobDetail() {
                             </span>
                           )}
                         </div>
-                        {item.name && item.description && (
+                        {item.description && item.description !== item.trade && (
                           <div className="text-sm text-slate-500 mt-0.5">{item.description}</div>
                         )}
                       </div>
