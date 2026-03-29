@@ -105,16 +105,14 @@ function scoreColor(score: number) {
 
 // ─── Tab definitions ──────────────────────────────────────────────────────────
 
-type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades" | "cost-accuracy" | "timeline" | "root-cause" | "cost-per-sqft";
+type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades" | "timeline" | "cost-per-sqft";
 
 const TABS: { value: AnalyticsTab; label: string; icon: typeof BarChart3 }[] = [
   { value: "sow-gaps", label: "SOW Gaps", icon: FileText },
   { value: "scorecards", label: "Scorecards", icon: Users },
   { value: "portfolio", label: "Portfolio", icon: TrendingUp },
   { value: "trades", label: "Trades", icon: Wrench },
-  { value: "cost-accuracy", label: "Cost Accuracy", icon: DollarSign },
   { value: "timeline", label: "Timeline", icon: Calendar },
-  { value: "root-cause", label: "Root Cause", icon: AlertTriangle },
   { value: "cost-per-sqft", label: "Cost/sqft", icon: Ruler },
 ];
 
@@ -2006,9 +2004,7 @@ export default function AnalyticsPage() {
         {tab === "scorecards" && <ScorecardTab />}
         {tab === "portfolio" && <PortfolioTab />}
         {tab === "trades" && <TradeTab />}
-        {tab === "cost-accuracy" && <CostAccuracyTab />}
         {tab === "timeline" && <TimelineTab />}
-        {tab === "root-cause" && <RootCauseTab />}
         {tab === "cost-per-sqft" && <CostPerSqftTab />}
       </main>
     </div>
