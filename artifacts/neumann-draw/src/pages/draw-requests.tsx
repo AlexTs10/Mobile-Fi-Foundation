@@ -40,6 +40,8 @@ import {
   type SplitApproveItem,
 } from "@/hooks/use-vendor-payments";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from "@/components/ui/command";
 import {
   useContractorRequests,
   type ContractorRequest,
@@ -2434,6 +2436,8 @@ export default function DrawRequestsPage() {
   const [changeOrderFilter, setChangeOrderFilter] = useState<FilterTab>("pending");
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [selectedVendorId, setSelectedVendorId] = useState<number | null>(null);
+  const [projectPopoverOpen, setProjectPopoverOpen] = useState(false);
+  const [vendorPopoverOpen, setVendorPopoverOpen] = useState(false);
   const [guestLinkOpen, setGuestLinkOpen] = useState(false);
   const [approvingVpr, setApprovingVpr] = useState<VendorPaymentRequest | null>(null);
   const [rejectingVpr, setRejectingVpr] = useState<VendorPaymentRequest | null>(null);
@@ -2677,33 +2681,71 @@ export default function DrawRequestsPage() {
             {/* Project and Contractor filters */}
             {jobs && vendors && (
               <div className="flex gap-3 mb-6 flex-wrap">
-                <Select value={selectedJobId?.toString() ?? "all-projects"} onValueChange={(val) => setSelectedJobId(val === "all-projects" ? null : parseInt(val))}>
-                  <SelectTrigger className="w-48">
-                    <SelectValue placeholder="Filter by project" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all-projects">All Projects</SelectItem>
-                    {jobs.map((job) => (
-                      <SelectItem key={job.id} value={job.id.toString()}>
-                        {job.address}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {/* Project filter */}
+                <Popover open={projectPopoverOpen} onOpenChange={setProjectPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="h-10 flex items-center justify-between gap-2 px-3 border border-slate-200 rounded-lg text-sm bg-white hover:bg-slate-50 transition-colors min-w-[180px]"
+                    >
+                      <span className={selectedJobId === null ? "text-slate-400" : "text-slate-900"}>
+                        {selectedJobId === null ? "All Projects" : jobs.find(j => j.id === selectedJobId)?.address ?? "All Projects"}
+                      </span>
+                      <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="p-0 w-72" align="start">
+                    <Command>
+                      <CommandInput placeholder="Search project…" />
+                      <CommandList>
+                        <CommandEmpty>No project found.</CommandEmpty>
+                        <CommandItem value="all-projects" onSelect={() => { setSelectedJobId(null); setProjectPopoverOpen(false); }}>
+                          All Projects
+                          {selectedJobId === null && <Check className="ml-auto h-4 w-4 text-primary" />}
+                        </CommandItem>
+                        {jobs.map((job) => (
+                          <CommandItem key={job.id} value={job.address} onSelect={() => { setSelectedJobId(job.id); setProjectPopoverOpen(false); }}>
+                            {job.address}
+                            {selectedJobId === job.id && <Check className="ml-auto h-4 w-4 text-primary" />}
+                          </CommandItem>
+                        ))}
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
 
-                <Select value={selectedVendorId?.toString() ?? "all-contractors"} onValueChange={(val) => setSelectedVendorId(val === "all-contractors" ? null : parseInt(val))}>
-                  <SelectTrigger className="w-48">
-                    <SelectValue placeholder="Filter by contractor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all-contractors">All Contractors</SelectItem>
-                    {vendors.map((vendor) => (
-                      <SelectItem key={vendor.id} value={vendor.id.toString()}>
-                        {vendor.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {/* Contractor filter */}
+                <Popover open={vendorPopoverOpen} onOpenChange={setVendorPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="h-10 flex items-center justify-between gap-2 px-3 border border-slate-200 rounded-lg text-sm bg-white hover:bg-slate-50 transition-colors min-w-[180px]"
+                    >
+                      <span className={selectedVendorId === null ? "text-slate-400" : "text-slate-900"}>
+                        {selectedVendorId === null ? "All Contractors" : vendors.find(v => v.id === selectedVendorId)?.name ?? "All Contractors"}
+                      </span>
+                      <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="p-0 w-64" align="start">
+                    <Command>
+                      <CommandInput placeholder="Search contractor…" />
+                      <CommandList>
+                        <CommandEmpty>No contractor found.</CommandEmpty>
+                        <CommandItem value="all-contractors" onSelect={() => { setSelectedVendorId(null); setVendorPopoverOpen(false); }}>
+                          All Contractors
+                          {selectedVendorId === null && <Check className="ml-auto h-4 w-4 text-primary" />}
+                        </CommandItem>
+                        {vendors.map((vendor) => (
+                          <CommandItem key={vendor.id} value={vendor.name ?? ""} onSelect={() => { setSelectedVendorId(vendor.id); setVendorPopoverOpen(false); }}>
+                            {vendor.name}
+                            {selectedVendorId === vendor.id && <Check className="ml-auto h-4 w-4 text-primary" />}
+                          </CommandItem>
+                        ))}
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
               </div>
             )}
 
