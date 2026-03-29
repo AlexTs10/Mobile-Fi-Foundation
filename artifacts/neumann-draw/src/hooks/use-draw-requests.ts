@@ -65,6 +65,8 @@ export function useLineItemBudgets(jobId: number) {
       return res.json() as Promise<LineItemBudget[]>;
     },
     enabled: !!jobId,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
@@ -104,10 +106,13 @@ export function useCreateDrawRequest() {
       if (!res.ok) throw new Error(data.error || "Failed to submit draw request");
       return data as DrawRequest;
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/draw-requests"] });
       queryClient.invalidateQueries({ queryKey: ["/api/budget-tracker"] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      if (variables?.jobId) {
+        queryClient.invalidateQueries({ queryKey: ["/api/jobs", variables.jobId, "line-items/budget"] });
+      }
     },
   });
 }
