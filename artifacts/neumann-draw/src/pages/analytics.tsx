@@ -1592,6 +1592,59 @@ function buildSummary(items: ProjectTimelineItem[]) {
   return { totalDurationDays, activeWorkDays, totalGapDays, longestTradeDays };
 }
 
+// ─── Trade Group Aggregation ──────────────────────────────────────────────────
+
+function aggregateByTradeGroup(items: ProjectTimelineItem[]): ProjectTimelineItem[] {
+  const grouped = new Map<string, ProjectTimelineItem[]>();
+  for (const item of items) {
+    const bucket = grouped.get(item.tradeGroup) ?? [];
+    bucket.push(item);
+    grouped.set(item.tradeGroup, bucket);
+  }
+
+  const result: ProjectTimelineItem[] = [];
+  let idCounter = -1;
+
+  for (const [tradeGroup, groupItems] of grouped) {
+    const clamped = groupItems.map((i) => ({
+      start: i.effectiveStart,
+      end: i.effectiveEnd < i.effectiveStart ? i.effectiveStart : i.effectiveEnd,
+    }));
+
+    const minStart = clamped.reduce(
+      (min, c) => (c.start < min ? c.start : min),
+      clamped[0].start
+    );
+    const maxEnd = clamped.reduce(
+      (max, c) => (c.end > max ? c.end : max),
+      clamped[0].end
+    );
+
+    const uniqueContractors = [...new Set(groupItems.map((i) => i.contractorName))];
+    const hasVerifiedDates = groupItems.some((i) => i.hasVerifiedDates);
+    const totalAmount = groupItems.reduce((s, i) => s + i.totalAmount, 0);
+
+    result.push({
+      lineItemId: idCounter--,
+      jobId: groupItems[0].jobId,
+      jobAddress: groupItems[0].jobAddress,
+      itemName: tradeGroup,
+      description: `${groupItems.length} line item${groupItems.length !== 1 ? "s" : ""}`,
+      tradeGroup,
+      contractorName:
+        uniqueContractors.length === 1
+          ? uniqueContractors[0]
+          : `${uniqueContractors.length} contractors`,
+      effectiveStart: minStart,
+      effectiveEnd: maxEnd,
+      hasVerifiedDates,
+      totalAmount,
+    });
+  }
+
+  return result;
+}
+
 // ─── Gantt Chart ──────────────────────────────────────────────────────────────
 
 const GANTT_PALETTE = [
@@ -1938,6 +1991,7 @@ function TimelineTab() {
   const { data, isLoading } = useProjectTimeline();
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "gantt">("list");
+  const [groupBy, setGroupBy] = useState<"items" | "trades">("items");
 
   if (isLoading)
     return (
@@ -1957,8 +2011,10 @@ function TimelineTab() {
 
   const effectiveJobId = selectedJobId ?? jobs[0]?.jobId ?? null;
   const jobItems = data.filter((r) => r.jobId === effectiveJobId);
-  const timeline = buildTimeline(jobItems);
-  const summary = buildSummary(jobItems);
+  const displayItems =
+    groupBy === "trades" ? aggregateByTradeGroup(jobItems) : jobItems;
+  const timeline = buildTimeline(displayItems);
+  const summary = buildSummary(displayItems);
 
   return (
     <div className="space-y-5">
@@ -1981,6 +2037,29 @@ function TimelineTab() {
               ))}
             </select>
           )}
+          {/* Group by toggle */}
+          <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs bg-white shadow-sm">
+            <button
+              onClick={() => setGroupBy("items")}
+              className={`px-3 py-1.5 font-medium transition-colors ${
+                groupBy === "items"
+                  ? "bg-slate-800 text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              Line Items
+            </button>
+            <button
+              onClick={() => setGroupBy("trades")}
+              className={`px-3 py-1.5 font-medium border-l border-slate-200 transition-colors ${
+                groupBy === "trades"
+                  ? "bg-slate-800 text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              Trade Groups
+            </button>
+          </div>
           {/* View mode toggle */}
           <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs bg-white shadow-sm">
             <button
@@ -2007,7 +2086,7 @@ function TimelineTab() {
         </div>
       </div>
 
-      {!jobItems.length ? (
+      {!displayItems.length ? (
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="p-8 text-center text-slate-400 text-sm">
             No date data for this project yet. Timeline will populate as
@@ -2039,7 +2118,7 @@ function TimelineTab() {
           )}
 
           {/* Gantt view */}
-          {viewMode === "gantt" && <GanttChart items={jobItems} />}
+          {viewMode === "gantt" && <GanttChart items={displayItems} />}
 
           {/* List view */}
           {viewMode === "list" && (
