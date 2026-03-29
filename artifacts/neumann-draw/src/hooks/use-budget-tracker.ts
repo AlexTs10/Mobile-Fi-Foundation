@@ -7,6 +7,13 @@ const getHeaders = () => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
+export interface BudgetCODetail {
+  id: number;
+  amount: number;
+  rootCauseCategory: string | null;
+  pmExplanation: string | null;
+}
+
 export interface BudgetLineItem {
   id: number;
   jobId: number;
@@ -36,6 +43,7 @@ export interface BudgetLineItem {
   isParent: boolean;
   wasMissingFromSow: boolean | null;
   postSowAddition: boolean | null;
+  changeOrders: BudgetCODetail[];
   children: BudgetLineItem[];
 }
 

@@ -33,6 +33,13 @@ type LineItemRow = {
   postSowAddition: boolean | null;
 };
 
+type CODetail = {
+  id: number;
+  amount: number;
+  rootCauseCategory: string | null;
+  pmExplanation: string | null;
+};
+
 type BudgetLineItem = {
   id: number;
   jobId: number;
@@ -64,6 +71,7 @@ type BudgetLineItem = {
   isParent: boolean;
   wasMissingFromSow: boolean | null;
   postSowAddition: boolean | null;
+  changeOrders: CODetail[];
   children: BudgetLineItem[];
 };
 
@@ -222,6 +230,7 @@ async function buildBudgetData(jobIds: number[]) {
 
   type CoByCostType = { total: number; laborCOTotal: number; constructionMaterialsCOTotal: number; designMaterialsCOTotal: number; generalCOTotal: number };
   let coTotalByLI: Record<number, CoByCostType> = {};
+  let coDetailsByLI: Record<number, CODetail[]> = {};
   let drawnByLI: Record<number, number> = {};
 
   if (leafItemIds.length > 0) {
@@ -251,6 +260,36 @@ async function buildBudgetData(jobIds: number[]) {
       else if (row.costType === "constructionMaterials") coTotalByLI[lid].constructionMaterialsCOTotal += amt;
       else if (row.costType === "designMaterials") coTotalByLI[lid].designMaterialsCOTotal += amt;
       else coTotalByLI[lid].generalCOTotal += amt;
+    }
+
+    // Batch: individual approved CO details per leaf line item
+    const coDetailRows = await db
+      .select({
+        id: changeOrdersTable.id,
+        lineItemId: changeOrdersTable.lineItemId,
+        amountRequested: changeOrdersTable.amountRequested,
+        rootCauseCategory: changeOrdersTable.rootCauseCategory,
+        pmExplanation: changeOrdersTable.pmExplanation,
+      })
+      .from(changeOrdersTable)
+      .where(
+        and(
+          inArray(changeOrdersTable.lineItemId, leafItemIds),
+          eq(changeOrdersTable.status, "approved")
+        )
+      )
+      .orderBy(changeOrdersTable.id);
+
+    for (const row of coDetailRows) {
+      if (row.lineItemId === null) continue;
+      const lid = row.lineItemId;
+      if (!coDetailsByLI[lid]) coDetailsByLI[lid] = [];
+      coDetailsByLI[lid].push({
+        id: row.id,
+        amount: parseFloat(row.amountRequested),
+        rootCauseCategory: row.rootCauseCategory,
+        pmExplanation: row.pmExplanation,
+      });
     }
 
     // Batch: drawn totals per leaf line item (approved + paid draw requests)
@@ -310,6 +349,7 @@ async function buildBudgetData(jobIds: number[]) {
         isParent: true,
         wasMissingFromSow: li.wasMissingFromSow,
         postSowAddition: li.postSowAddition,
+        changeOrders: [],
         children: [],
       });
     } else {
@@ -371,6 +411,7 @@ async function buildBudgetData(jobIds: number[]) {
         isParent: false,
         wasMissingFromSow: li.wasMissingFromSow,
         postSowAddition: li.postSowAddition,
+        changeOrders: coDetailsByLI[li.id] ?? [],
         children: [],
       });
     }
