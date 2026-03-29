@@ -822,7 +822,7 @@ router.post(
         assignedToUserId: assignedToUserId ? parseInt(assignedToUserId) : null,
         placeholderName: placeholderName || null,
         postSowAddition: isPostSow,
-        postSowReason: isPostSow ? postSowReason.trim() : null,
+        postSowReason: isPostSow && postSowReason ? postSowReason.trim() : null,
         wasMissingFromSow: isPostSow,
         addedByUserId: user.id,
         displayOrder: nextDisplayOrder,
