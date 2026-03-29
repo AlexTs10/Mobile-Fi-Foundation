@@ -55,7 +55,7 @@ function TradesSettings() {
     try {
       await createTrade.mutateAsync(trimmed);
       setNewName("");
-      toast({ title: "Trade added", description: `"${trimmed}" is now available in the dropdown.` });
+      toast({ title: "Trade group added", description: `"${trimmed}" is now available in the SOW dropdown.` });
     } catch (err: unknown) {
       toast({
         title: "Failed to add trade",
@@ -95,7 +95,7 @@ function TradesSettings() {
       {/* Add new trade */}
       <Card className="border-slate-200 shadow-sm">
         <CardContent className="p-4 sm:p-5">
-          <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Trade</h3>
+          <h3 className="text-sm font-semibold text-slate-700 mb-3">Add New Trade Group</h3>
           <div className="flex flex-col sm:flex-row gap-2">
             <Input
               placeholder="e.g. Pest Control"
@@ -117,7 +117,7 @@ function TradesSettings() {
             </Button>
           </div>
           <p className="text-xs text-slate-400 mt-2">
-            Trades are global and appear in the contractor change order dropdown.
+            Trade groups are used in the Statement of Work and change orders. Only active trade groups appear in dropdowns.
           </p>
         </CardContent>
       </Card>
@@ -125,7 +125,7 @@ function TradesSettings() {
       {/* Active trades */}
       <div>
         <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-          Active Trades ({activeTrades.length})
+          Active Trade Groups ({activeTrades.length})
         </h3>
         <div className="space-y-2">
           {activeTrades.map((trade) => (
@@ -149,7 +149,7 @@ function TradesSettings() {
             </div>
           ))}
           {activeTrades.length === 0 && (
-            <p className="text-sm text-slate-400 py-4 text-center">No active trades.</p>
+            <p className="text-sm text-slate-400 py-4 text-center">No active trade groups. Add one above.</p>
           )}
         </div>
       </div>
@@ -158,7 +158,7 @@ function TradesSettings() {
       {inactiveTrades.length > 0 && (
         <div>
           <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
-            Deactivated Trades ({inactiveTrades.length})
+            Deactivated Trade Groups ({inactiveTrades.length})
           </h3>
           <div className="space-y-2">
             {inactiveTrades.map((trade) => (
@@ -532,7 +532,7 @@ export default function Team() {
               {tab === "team"
                 ? "Team Members"
                 : tab === "trades"
-                ? "Trades"
+                ? "Trade Groups"
                 : tab === "specialties"
                 ? "Specialties"
                 : "Project Types"}
@@ -575,7 +575,7 @@ export default function Team() {
                   }`}
                 >
                   <Hammer className="w-4 h-4" />
-                  <span className="hidden sm:inline">Trades</span>
+                  <span className="hidden sm:inline">Trade Groups</span>
                 </button>
               )}
               {canManageSpecialties && (

@@ -17,6 +17,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useLineItemBudgets } from "@/hooks/use-draw-requests";
 import { useTemplates, useLoadTemplate } from "@/hooks/use-templates";
 import { useAllRenovationTypes } from "@/hooks/use-renovation-types";
+import { useTrades } from "@/hooks/use-trades";
 import { Navbar } from "@/components/layout/navbar";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
@@ -1197,16 +1198,17 @@ export default function JobDetail() {
 
   // ── new parent row input ─────────────────────────────────────────────
   function NewParentRowInput() {
-    const ref = useRef<HTMLInputElement>(null);
-    useEffect(() => { ref.current?.focus(); }, []);
+    const [open, setOpen] = useState(true);
+    const { data: trades = [] } = useTrades();
 
-    const save = async () => {
-      const val = newParentName.trim();
+    const cancel = () => { setAddingParent(false); setNewParentName(""); };
+
+    const handleSelect = async (tradeName: string) => {
       setAddingParent(false);
       setNewParentName("");
-      if (!val) return;
+      if (!tradeName.trim()) return;
       try {
-        await createParentItem(val);
+        await createParentItem(tradeName.trim());
       } catch (e: unknown) {
         toast({ title: "Failed to create trade group", description: e instanceof Error ? e.message : "", variant: "destructive" });
       }
@@ -1217,16 +1219,33 @@ export default function JobDetail() {
         <td className="px-6 py-3" colSpan={4}>
           <div className="flex items-center gap-3">
             <GitBranch className="w-4 h-4 text-primary/60 flex-shrink-0" />
-            <input
-              ref={ref}
-              value={newParentName}
-              onChange={e => setNewParentName(e.target.value)}
-              onBlur={save}
-              onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") { setAddingParent(false); setNewParentName(""); } }}
-              placeholder="Trade group name (e.g. Plumbing, Electrical…)"
-              className="border border-primary/50 rounded px-3 py-1.5 text-sm font-semibold w-full max-w-md outline-none focus:ring-2 focus:ring-primary/20 bg-white"
-            />
-            <span className="text-xs text-slate-400">Enter to save, Esc to cancel</span>
+            <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) cancel(); }}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="border border-primary/50 rounded px-3 py-1.5 text-sm font-semibold w-full max-w-md text-left bg-white hover:bg-slate-50 flex items-center justify-between"
+                >
+                  <span className="text-slate-400 font-normal">Select trade group…</span>
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent className="p-0 w-80" align="start">
+                <Command>
+                  <CommandInput placeholder="Search trade groups…" autoFocus />
+                  <CommandList>
+                    <CommandEmpty>
+                      <span className="text-xs text-slate-500">No matches. Add trade groups in <strong>Settings → Trade Groups</strong>.</span>
+                    </CommandEmpty>
+                    {trades.map(t => (
+                      <CommandItem key={t.id} value={t.name} onSelect={() => handleSelect(t.name)}>
+                        {t.name}
+                      </CommandItem>
+                    ))}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+            <button type="button" onClick={cancel} className="text-xs text-slate-400 hover:text-slate-600 shrink-0">Cancel</button>
           </div>
         </td>
       </tr>
@@ -1885,14 +1904,18 @@ export default function JobDetail() {
 
   // ── Mobile: Add Trade Group bottom sheet ─────────────────────────────
   function AddTradeGroupSheet() {
-    const [name, setName] = useState("");
+    const [selected, setSelected] = useState("");
+    const [search, setSearch] = useState("");
     const [saving, setSavingLocal] = useState(false);
+    const { data: trades = [] } = useTrades();
 
-    const handleAdd = async () => {
-      if (!name.trim()) { setMobileSheet(null); return; }
+    const filtered = trades.filter(t => t.name.toLowerCase().includes(search.toLowerCase()));
+
+    const handleAdd = async (tradeName: string) => {
+      if (!tradeName.trim()) return;
       setSavingLocal(true);
       try {
-        await createParentItem(name.trim());
+        await createParentItem(tradeName.trim());
         setMobileSheet(null);
         toast({ title: "Trade group added" });
       } catch (e: unknown) {
@@ -1909,23 +1932,43 @@ export default function JobDetail() {
         title="Add Trade Group"
         footer={
           <>
-            <Button className="w-full h-12" onClick={handleAdd} disabled={saving || !name.trim()}>
+            <Button className="w-full h-12" onClick={() => handleAdd(selected)} disabled={saving || !selected.trim()}>
               {saving ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Adding…</> : "Add Trade Group"}
             </Button>
             <Button variant="outline" className="w-full h-11" onClick={() => setMobileSheet(null)}>Cancel</Button>
           </>
         }
       >
-        <div>
-          <Label className="text-sm font-medium text-slate-700">Trade group name</Label>
-          <Input
-            autoFocus
-            value={name}
-            onChange={e => setName(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter") handleAdd(); }}
-            className="mt-1 h-12 text-base"
-            placeholder="e.g. Plumbing, Electrical, Framing…"
-          />
+        <div className="space-y-3">
+          <div>
+            <Label className="text-sm font-medium text-slate-700">Trade group</Label>
+            <Input
+              autoFocus
+              value={search}
+              onChange={e => { setSearch(e.target.value); setSelected(""); }}
+              className="mt-1 h-12 text-base"
+              placeholder="Search trade groups…"
+            />
+          </div>
+          {trades.length === 0 ? (
+            <p className="text-sm text-slate-500 text-center py-4">No trade groups configured. Add them in <strong>Settings → Trade Groups</strong>.</p>
+          ) : filtered.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-2">No matches found.</p>
+          ) : (
+            <div className="border rounded-lg divide-y max-h-60 overflow-y-auto">
+              {filtered.map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => { setSelected(t.name); setSearch(t.name); }}
+                  className={`w-full text-left px-4 py-3 text-sm font-medium transition-colors ${selected === t.name ? "bg-primary/10 text-primary" : "hover:bg-slate-50 text-slate-800"}`}
+                >
+                  {selected === t.name && <Check className="inline w-4 h-4 mr-2 text-primary" />}
+                  {t.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </BottomSheet>
     );

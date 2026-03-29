@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1190,9 +1190,8 @@ function TradeTab() {
             {sorted.map((row) => {
               const isExpanded = expandedTrade === row.trade;
               return (
-                <>
+                <Fragment key={row.trade}>
                   <tr
-                    key={row.trade}
                     className="hover:bg-slate-50 cursor-pointer transition-colors"
                     onClick={() => setExpandedTrade(isExpanded ? null : row.trade)}
                   >
@@ -1221,7 +1220,7 @@ function TradeTab() {
                     </td>
                   </tr>
                   {isExpanded && (
-                    <tr key={`${row.trade}-detail`}>
+                    <tr>
                       <td colSpan={9} className="px-3 pb-3">
                         <TradeDetailPanel
                           row={row}
@@ -1230,7 +1229,7 @@ function TradeTab() {
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               );
             })}
           </tbody>
