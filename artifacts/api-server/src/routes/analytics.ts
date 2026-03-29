@@ -663,9 +663,9 @@ router.get(
       .from(lineItemsTable)
       .innerJoin(jobsTable, eq(jobsTable.id, lineItemsTable.jobId));
 
-    // Trade groups = parent items only (parentLineItemId IS NULL)
-    // Child items hold the actual budgets; their parentLineItemId links to their group
-    const tradeGroups = lineItems.filter((li) => li.parentLineItemId === null);
+    // Trade groups = items with isGroup = true (the canonical trade group headers)
+    // Old-style items with parentLineItemId = null but isGroup = false are excluded
+    const tradeGroups = lineItems.filter((li) => li.isGroup === true && li.parentLineItemId === null);
     const childItems = lineItems.filter((li) => li.parentLineItemId !== null);
 
     // Map from parent item id → trade name so we can attribute child budgets to the right trade
