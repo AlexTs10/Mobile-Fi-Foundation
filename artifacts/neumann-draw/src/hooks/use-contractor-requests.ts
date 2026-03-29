@@ -50,6 +50,7 @@ export function useSubmitContractorRequest() {
       trade: string;
       description: string;
       amountRequested: number;
+      costType?: string;
     }) => {
       const res = await fetch(`${BASE}/api/contractor-requests`, {
         method: "POST",

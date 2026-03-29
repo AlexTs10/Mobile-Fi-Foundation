@@ -19,10 +19,18 @@ import { motion, AnimatePresence } from "framer-motion";
 const formatMoney = (n: number | string) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n));
 
+const COST_TYPE_OPTIONS = [
+  { value: "general", label: "General" },
+  { value: "labor", label: "Labor" },
+  { value: "constructionMaterials", label: "Const. Materials" },
+  { value: "designMaterials", label: "Design Materials" },
+];
+
 interface DraftItem {
   trade: string;
   description: string;
   amountRequested: string;
+  costType: string;
 }
 
 function ItemForm({
@@ -39,6 +47,7 @@ function ItemForm({
   const [trade, setTrade] = useState("");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
+  const [costType, setCostType] = useState("general");
 
   const duplicateTrade = trade && usedTrades.includes(trade);
   const descLen = description.trim().length;
@@ -85,6 +94,19 @@ function ItemForm({
         )}
       </div>
 
+      {/* Cost Type */}
+      <div className="space-y-1.5">
+        <Label className="text-sm font-semibold text-slate-700">Cost Type</Label>
+        <Select value={costType} onValueChange={setCostType}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {COST_TYPE_OPTIONS.map(opt => (
+              <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       {/* Description */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
@@ -129,7 +151,7 @@ function ItemForm({
       <div className="flex items-center gap-2 pt-1">
         <Button
           size="sm"
-          onClick={() => onAdd({ trade, description: description.trim(), amountRequested: amount })}
+          onClick={() => onAdd({ trade, description: description.trim(), amountRequested: amount, costType })}
           disabled={!canAdd}
           className="flex-1"
         >
@@ -202,6 +224,7 @@ export default function ChangeOrderForm() {
           trade: item.trade,
           description: item.description,
           amountRequested: parseFloat(item.amountRequested),
+          costType: item.costType,
         });
         successCount++;
       } catch {

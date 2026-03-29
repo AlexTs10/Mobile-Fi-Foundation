@@ -883,7 +883,18 @@ export default function JobDetail() {
                       <span className="mr-1">Original:</span>
                       <span className="line-through">{formatMoney(b.totalBudgeted)}</span>
                     </span>
-                    <span className="inline-flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.approvedChangeOrderTotal)} CO</span>
+                    {b.generalCOTotal !== 0 && (
+                      <span className="inline-flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.generalCOTotal)} CO</span>
+                    )}
+                    {b.laborCOTotal !== 0 && (
+                      <span className="inline-flex items-center text-xs text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.laborCOTotal)} Labor CO</span>
+                    )}
+                    {b.constructionMaterialsCOTotal !== 0 && (
+                      <span className="inline-flex items-center text-xs text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.constructionMaterialsCOTotal)} Const. Mat. CO</span>
+                    )}
+                    {b.designMaterialsCOTotal !== 0 && (
+                      <span className="inline-flex items-center text-xs text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.designMaterialsCOTotal)} Design Mat. CO</span>
+                    )}
                   </div>
                 );
               }
@@ -2179,9 +2190,12 @@ export default function JobDetail() {
                           </div>
                           <div className="text-right flex-shrink-0">
                             {cb && cb.approvedChangeOrderTotal !== 0 ? (
-                              <div>
+                              <div className="flex flex-col items-end gap-0.5">
                                 <div className="font-semibold text-slate-900 text-sm">{formatMoney(cb.totalAuthorized)}</div>
-                                <div className="text-xs text-emerald-600 mt-0.5">+{formatMoney(cb.approvedChangeOrderTotal)} CO</div>
+                                {cb.generalCOTotal !== 0 && <div className="text-xs text-emerald-600">+{formatMoney(cb.generalCOTotal)} CO</div>}
+                                {cb.laborCOTotal !== 0 && <div className="text-xs text-blue-600">+{formatMoney(cb.laborCOTotal)} Labor CO</div>}
+                                {cb.constructionMaterialsCOTotal !== 0 && <div className="text-xs text-amber-600">+{formatMoney(cb.constructionMaterialsCOTotal)} Const. Mat.</div>}
+                                {cb.designMaterialsCOTotal !== 0 && <div className="text-xs text-purple-600">+{formatMoney(cb.designMaterialsCOTotal)} Design Mat.</div>}
                               </div>
                             ) : (
                               <span className="font-semibold text-slate-900 text-sm">{formatMoney(displayTotal)}</span>
