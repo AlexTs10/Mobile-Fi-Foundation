@@ -883,9 +883,7 @@ export default function JobDetail() {
                       <span className="mr-1">Original:</span>
                       <span className="line-through">{formatMoney(b.totalBudgeted)}</span>
                     </span>
-                    {b.generalCOTotal !== 0 && (
-                      <span className="inline-flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.generalCOTotal)} CO</span>
-                    )}
+                    <span className="inline-flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.approvedChangeOrderTotal)} CO</span>
                   </div>
                 );
               }
@@ -962,18 +960,13 @@ export default function JobDetail() {
                   </div>
                 </td>
                 <td className="px-4 py-1.5 align-middle text-right">
-                  <div className="flex flex-col items-end gap-0.5">
-                    {liveLabor > 0 || Number(item.totalBudgeted) > 0 ? (
-                      <span className="text-sm font-semibold text-blue-700">
-                        {formatMoney(liveLabor > 0 ? liveLabor : Number(item.quantity) * Number(item.pricePerUnit))}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-300 italic">—</span>
-                    )}
-                    {(() => { const b = budgetByItemId[item.id]; return b && b.laborCOTotal !== 0 ? (
-                      <span className="inline-flex items-center text-xs text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.laborCOTotal)} CO</span>
-                    ) : null; })()}
-                  </div>
+                  {liveLabor > 0 || Number(item.totalBudgeted) > 0 ? (
+                    <span className="text-sm font-semibold text-blue-700">
+                      {formatMoney(liveLabor > 0 ? liveLabor : Number(item.quantity) * Number(item.pricePerUnit))}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-300 italic">—</span>
+                  )}
                 </td>
                 <td className="px-4 py-1.5 align-middle">
                   <InlineAssignee item={item} />
@@ -1046,18 +1039,13 @@ export default function JobDetail() {
                   </div>
                 </td>
                 <td className="px-4 py-1.5 align-middle text-right">
-                  <div className="flex flex-col items-end gap-0.5">
-                    {hasConstrMaterials || liveConstr > 0 ? (
-                      <span className="text-sm font-semibold text-violet-700">
-                        {formatMoney(liveConstr > 0 ? liveConstr : parseFloat(item.materialsTotal ?? "0"))}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-300 italic">—</span>
-                    )}
-                    {(() => { const b = budgetByItemId[item.id]; return b && b.constructionMaterialsCOTotal !== 0 ? (
-                      <span className="inline-flex items-center text-xs text-violet-700 bg-violet-50 border border-violet-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.constructionMaterialsCOTotal)} CO</span>
-                    ) : null; })()}
-                  </div>
+                  {hasConstrMaterials || liveConstr > 0 ? (
+                    <span className="text-sm font-semibold text-violet-700">
+                      {formatMoney(liveConstr > 0 ? liveConstr : parseFloat(item.materialsTotal ?? "0"))}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-300 italic">—</span>
+                  )}
                 </td>
                 <td className="px-4 py-1.5 align-middle" />
               </tr>
@@ -1128,18 +1116,13 @@ export default function JobDetail() {
                   </div>
                 </td>
                 <td className="px-4 py-1.5 align-middle text-right">
-                  <div className="flex flex-col items-end gap-0.5">
-                    {hasDesMaterials || liveDes > 0 ? (
-                      <span className="text-sm font-semibold text-teal-700">
-                        {formatMoney(liveDes > 0 ? liveDes : parseFloat(item.designMaterialsTotal ?? "0"))}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-300 italic">—</span>
-                    )}
-                    {(() => { const b = budgetByItemId[item.id]; return b && b.designMaterialsCOTotal !== 0 ? (
-                      <span className="inline-flex items-center text-xs text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded-full font-medium">+{formatMoney(b.designMaterialsCOTotal)} CO</span>
-                    ) : null; })()}
-                  </div>
+                  {hasDesMaterials || liveDes > 0 ? (
+                    <span className="text-sm font-semibold text-teal-700">
+                      {formatMoney(liveDes > 0 ? liveDes : parseFloat(item.designMaterialsTotal ?? "0"))}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-300 italic">—</span>
+                  )}
                 </td>
                 <td className="px-4 py-1.5 align-middle" />
               </tr>

@@ -15,10 +15,6 @@ export interface LineItemBudget {
   description: string;
   totalBudgeted: number;
   approvedChangeOrderTotal: number;
-  laborCOTotal: number;
-  constructionMaterialsCOTotal: number;
-  designMaterialsCOTotal: number;
-  generalCOTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
   pendingAmount: number;

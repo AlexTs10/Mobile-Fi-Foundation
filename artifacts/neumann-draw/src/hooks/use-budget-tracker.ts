@@ -25,10 +25,6 @@ export interface BudgetLineItem {
   designMaterialsNeumannTotal: number;
   designMaterialsContractorTotal: number;
   approvedChangeOrderTotal: number;
-  laborCOTotal: number;
-  constructionMaterialsCOTotal: number;
-  designMaterialsCOTotal: number;
-  generalCOTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
   remaining: number;

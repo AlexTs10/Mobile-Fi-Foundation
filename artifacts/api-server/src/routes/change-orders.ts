@@ -13,16 +13,12 @@ import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
 
-const VALID_COST_TYPES = ["general", "labor", "constructionMaterials", "designMaterials"] as const;
-type CostType = typeof VALID_COST_TYPES[number];
-
 interface ChangeOrderCreateBody {
   jobId: string | number;
   lineItemId: string | number;
   trade: string;
   amountRequested: string | number;
   description: string;
-  costType?: string;
 }
 
 const ROOT_CAUSE_CATEGORIES = [
@@ -39,7 +35,6 @@ const ROOT_CAUSE_CATEGORIES = [
 interface ApproveBody {
   pmExplanation: string;
   rootCauseCategory?: string;
-  costType?: string;
 }
 
 interface RejectBody {
@@ -86,8 +81,7 @@ async function getLineBudgetSummary(lineItemId: number) {
 router.post("/", authenticateToken, async (req, res) => {
   const user = req.user!;
   const body: ChangeOrderCreateBody & { submittedOnBehalfOfUserId?: string | number; adminReason?: string } = req.body;
-  const { jobId, lineItemId, trade, amountRequested, description, submittedOnBehalfOfUserId, adminReason, costType: costTypeRaw } = body;
-  const costType: CostType = costTypeRaw && VALID_COST_TYPES.includes(costTypeRaw as CostType) ? (costTypeRaw as CostType) : "general";
+  const { jobId, lineItemId, trade, amountRequested, description, submittedOnBehalfOfUserId, adminReason } = body;
 
   const isAdmin = user.role === "pm" || user.role === "ops" || user.role === "owner";
   const isOnBehalf = submittedOnBehalfOfUserId != null;
@@ -183,7 +177,6 @@ router.post("/", authenticateToken, async (req, res) => {
       trade: trade.trim(),
       description: description.trim(),
       status: "pending",
-      costType,
       adminInitiated: isOnBehalf,
       adminInitiatedBy: isOnBehalf ? user.id : null,
       adminReason: isOnBehalf ? adminReason!.trim() : null,
@@ -223,7 +216,6 @@ router.get("/", authenticateToken, async (req, res) => {
       amountRequested: changeOrdersTable.amountRequested,
       description: changeOrdersTable.description,
       status: changeOrdersTable.status,
-      costType: changeOrdersTable.costType,
       pmExplanation: changeOrdersTable.pmExplanation,
       adminInitiated: changeOrdersTable.adminInitiated,
       adminReason: changeOrdersTable.adminReason,
@@ -267,7 +259,6 @@ router.get("/:id", authenticateToken, async (req, res) => {
       contractorCompany: usersTable.companyName,
       amountRequested: changeOrdersTable.amountRequested,
       description: changeOrdersTable.description,
-      costType: changeOrdersTable.costType,
       status: changeOrdersTable.status,
       pmExplanation: changeOrdersTable.pmExplanation,
       createdAt: changeOrdersTable.createdAt,
@@ -334,18 +325,12 @@ router.patch(
       return;
     }
 
-    const resolvedCostType: CostType =
-      body.costType && VALID_COST_TYPES.includes(body.costType as CostType)
-        ? (body.costType as CostType)
-        : (changeOrder.costType as CostType) || "general";
-
     const [updated] = await db
       .update(changeOrdersTable)
       .set({
         status: "approved",
         pmExplanation: body.pmExplanation.trim(),
         rootCauseCategory: body.rootCauseCategory?.trim() || null,
-        costType: resolvedCostType,
       })
       .where(eq(changeOrdersTable.id, id))
       .returning();
@@ -471,7 +456,7 @@ router.post(
     const id = parseInt(req.params.id);
     const user = req.user!;
     const { items, rootCauseCategory, pmExplanation } = req.body as {
-      items: { description: string; amountRequested: number | string; lineItemId: number | string; trade: string; costType?: string }[];
+      items: { description: string; amountRequested: number | string; lineItemId: number | string; trade: string }[];
       rootCauseCategory: string;
       pmExplanation: string;
     };
@@ -566,7 +551,6 @@ router.post(
             trade: String(item.trade).trim(),
             description: String(item.description).trim(),
             status: "approved" as const,
-            costType: (item.costType && VALID_COST_TYPES.includes(item.costType as CostType) ? item.costType : "general") as CostType,
             pmExplanation: pmExplanation.trim(),
             rootCauseCategory: rootCauseCategory.trim(),
             adminInitiated: true,
