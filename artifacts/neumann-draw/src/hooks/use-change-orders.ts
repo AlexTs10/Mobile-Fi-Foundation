@@ -20,6 +20,7 @@ export interface ChangeOrder {
   contractorCompany: string | null;
   amountRequested: string;
   description: string;
+  costType: string;
   status: "pending" | "approved" | "rejected";
   pmExplanation: string | null;
   adminInitiated: boolean;
@@ -48,6 +49,7 @@ export function useCreateChangeOrder() {
       trade: string;
       amountRequested: number;
       description: string;
+      costType?: string;
       submittedOnBehalfOfUserId?: number;
       adminReason?: string;
     }) => {
