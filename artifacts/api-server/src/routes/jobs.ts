@@ -465,8 +465,9 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
 
   const result = await Promise.all(
     leafItems.map(async (li) => {
-      const [coRow] = await db
+      const coRows = await db
         .select({
+          costType: changeOrdersTable.costType,
           total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)`,
         })
         .from(changeOrdersTable)
@@ -475,9 +476,14 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
             eq(changeOrdersTable.lineItemId, li.id),
             eq(changeOrdersTable.status, "approved")
           )
-        );
+        )
+        .groupBy(changeOrdersTable.costType);
 
-      const approvedChangeOrderTotal = parseFloat(coRow?.total || "0");
+      const approvedChangeOrderTotal = coRows.reduce((s, r) => s + parseFloat(r.total || "0"), 0);
+      const laborCOTotal = parseFloat(coRows.find(r => r.costType === "labor")?.total || "0");
+      const constructionMaterialsCOTotal = parseFloat(coRows.find(r => r.costType === "constructionMaterials")?.total || "0");
+      const designMaterialsCOTotal = parseFloat(coRows.find(r => r.costType === "designMaterials")?.total || "0");
+      const generalCOTotal = coRows.reduce((s, r) => r.costType !== "labor" && r.costType !== "constructionMaterials" && r.costType !== "designMaterials" ? s + parseFloat(r.total || "0") : s, 0);
       const totalBudgeted = parseFloat(li.totalBudgeted);
       // Contractors may only draw against the labor portion of the budget;
       // construction and design materials are procured separately by Neumann Homes.
@@ -543,6 +549,10 @@ router.get("/:id/line-items/budget", authenticateToken, async (req, res) => {
         description: li.description,
         totalBudgeted,
         approvedChangeOrderTotal,
+        laborCOTotal,
+        constructionMaterialsCOTotal,
+        designMaterialsCOTotal,
+        generalCOTotal,
         totalAuthorized,
         totalDrawn,
         pendingAmount,

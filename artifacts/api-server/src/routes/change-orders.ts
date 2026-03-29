@@ -35,6 +35,7 @@ const ROOT_CAUSE_CATEGORIES = [
 interface ApproveBody {
   pmExplanation: string;
   rootCauseCategory?: string;
+  costType?: string;
 }
 
 interface RejectBody {
@@ -80,8 +81,10 @@ async function getLineBudgetSummary(lineItemId: number) {
 // POST /api/change-orders — contractor submits own; pm/ops/owner can submit on behalf
 router.post("/", authenticateToken, async (req, res) => {
   const user = req.user!;
-  const body: ChangeOrderCreateBody & { submittedOnBehalfOfUserId?: string | number; adminReason?: string } = req.body;
-  const { jobId, lineItemId, trade, amountRequested, description, submittedOnBehalfOfUserId, adminReason } = body;
+  const body: ChangeOrderCreateBody & { submittedOnBehalfOfUserId?: string | number; adminReason?: string; costType?: string } = req.body;
+  const { jobId, lineItemId, trade, amountRequested, description, submittedOnBehalfOfUserId, adminReason, costType } = body;
+  const VALID_COST_TYPES = ["general", "labor", "constructionMaterials", "designMaterials"];
+  const resolvedCostType = VALID_COST_TYPES.includes(costType as string) ? (costType as string) : "general";
 
   const isAdmin = user.role === "pm" || user.role === "ops" || user.role === "owner";
   const isOnBehalf = submittedOnBehalfOfUserId != null;
@@ -177,6 +180,7 @@ router.post("/", authenticateToken, async (req, res) => {
       trade: trade.trim(),
       description: description.trim(),
       status: "pending",
+      costType: resolvedCostType,
       adminInitiated: isOnBehalf,
       adminInitiatedBy: isOnBehalf ? user.id : null,
       adminReason: isOnBehalf ? adminReason!.trim() : null,
@@ -325,12 +329,16 @@ router.patch(
       return;
     }
 
+    const VALID_COST_TYPES = ["general", "labor", "constructionMaterials", "designMaterials"];
+    const resolvedCostType = body.costType && VALID_COST_TYPES.includes(body.costType) ? body.costType : undefined;
+
     const [updated] = await db
       .update(changeOrdersTable)
       .set({
         status: "approved",
         pmExplanation: body.pmExplanation.trim(),
         rootCauseCategory: body.rootCauseCategory?.trim() || null,
+        ...(resolvedCostType ? { costType: resolvedCostType } : {}),
       })
       .where(eq(changeOrdersTable.id, id))
       .returning();

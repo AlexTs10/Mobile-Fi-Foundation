@@ -53,6 +53,10 @@ type BudgetLineItem = {
   designMaterialsNeumannTotal: number;
   designMaterialsContractorTotal: number;
   approvedChangeOrderTotal: number;
+  laborCOTotal: number;
+  constructionMaterialsCOTotal: number;
+  designMaterialsCOTotal: number;
+  generalCOTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
   remaining: number;
@@ -73,6 +77,10 @@ type Totals = {
   designMaterialsNeumannTotal: number;
   designMaterialsContractorTotal: number;
   approvedChangeOrderTotal: number;
+  laborCOTotal: number;
+  constructionMaterialsCOTotal: number;
+  designMaterialsCOTotal: number;
+  generalCOTotal: number;
   totalAuthorized: number;
   totalDrawn: number;
   remaining: number;
@@ -89,6 +97,10 @@ function computeTotals(items: BudgetLineItem[]): Totals {
   const designMaterialsNeumannTotal = items.reduce((s, i) => s + i.designMaterialsNeumannTotal, 0);
   const designMaterialsContractorTotal = items.reduce((s, i) => s + i.designMaterialsContractorTotal, 0);
   const approvedChangeOrderTotal = items.reduce((s, i) => s + i.approvedChangeOrderTotal, 0);
+  const laborCOTotal = items.reduce((s, i) => s + i.laborCOTotal, 0);
+  const constructionMaterialsCOTotal = items.reduce((s, i) => s + i.constructionMaterialsCOTotal, 0);
+  const designMaterialsCOTotal = items.reduce((s, i) => s + i.designMaterialsCOTotal, 0);
+  const generalCOTotal = items.reduce((s, i) => s + i.generalCOTotal, 0);
   const totalAuthorized = items.reduce((s, i) => s + i.totalAuthorized, 0);
   const totalDrawn = items.reduce((s, i) => s + i.totalDrawn, 0);
   const remaining = totalAuthorized - totalDrawn;
@@ -97,7 +109,9 @@ function computeTotals(items: BudgetLineItem[]): Totals {
     totalBudgeted, laborTotal, materialsTotal,
     constructionMaterialsNeumannTotal, constructionMaterialsContractorTotal,
     designMaterialsTotal, designMaterialsNeumannTotal, designMaterialsContractorTotal,
-    approvedChangeOrderTotal, totalAuthorized, totalDrawn, remaining, percentDrawn,
+    approvedChangeOrderTotal, laborCOTotal, constructionMaterialsCOTotal,
+    designMaterialsCOTotal, generalCOTotal,
+    totalAuthorized, totalDrawn, remaining, percentDrawn,
   };
 }
 
@@ -206,14 +220,16 @@ async function buildBudgetData(jobIds: number[]) {
   const leafItems = rawLineItems.filter((li) => !parentIdSet.has(li.id));
   const leafItemIds = leafItems.map((li) => li.id);
 
-  let coTotalByLI: Record<number, number> = {};
+  type CoByCostType = { total: number; laborCOTotal: number; constructionMaterialsCOTotal: number; designMaterialsCOTotal: number; generalCOTotal: number };
+  let coTotalByLI: Record<number, CoByCostType> = {};
   let drawnByLI: Record<number, number> = {};
 
   if (leafItemIds.length > 0) {
-    // Batch: approved CO totals per leaf line item
+    // Batch: approved CO totals per leaf line item grouped by costType
     const coRows = await db
       .select({
         lineItemId: changeOrdersTable.lineItemId,
+        costType: changeOrdersTable.costType,
         total: sql<string>`coalesce(sum(${changeOrdersTable.amountRequested}::numeric), 0)`,
       })
       .from(changeOrdersTable)
@@ -223,10 +239,18 @@ async function buildBudgetData(jobIds: number[]) {
           eq(changeOrdersTable.status, "approved")
         )
       )
-      .groupBy(changeOrdersTable.lineItemId);
+      .groupBy(changeOrdersTable.lineItemId, changeOrdersTable.costType);
 
     for (const row of coRows) {
-      if (row.lineItemId !== null) coTotalByLI[row.lineItemId] = parseFloat(row.total);
+      if (row.lineItemId === null) continue;
+      const lid = row.lineItemId;
+      if (!coTotalByLI[lid]) coTotalByLI[lid] = { total: 0, laborCOTotal: 0, constructionMaterialsCOTotal: 0, designMaterialsCOTotal: 0, generalCOTotal: 0 };
+      const amt = parseFloat(row.total);
+      coTotalByLI[lid].total += amt;
+      if (row.costType === "labor") coTotalByLI[lid].laborCOTotal += amt;
+      else if (row.costType === "constructionMaterials") coTotalByLI[lid].constructionMaterialsCOTotal += amt;
+      else if (row.costType === "designMaterials") coTotalByLI[lid].designMaterialsCOTotal += amt;
+      else coTotalByLI[lid].generalCOTotal += amt;
     }
 
     // Batch: drawn totals per leaf line item (approved + paid draw requests)
@@ -275,6 +299,10 @@ async function buildBudgetData(jobIds: number[]) {
         designMaterialsNeumannTotal: 0,
         designMaterialsContractorTotal: 0,
         approvedChangeOrderTotal: 0,
+        laborCOTotal: 0,
+        constructionMaterialsCOTotal: 0,
+        designMaterialsCOTotal: 0,
+        generalCOTotal: 0,
         totalAuthorized: 0,
         totalDrawn: 0,
         remaining: 0,
@@ -301,7 +329,12 @@ async function buildBudgetData(jobIds: number[]) {
       const designMaterialsNeumannTotal = desIsNeumann ? desTotal : 0;
       const designMaterialsContractorTotal = desIsNeumann ? 0 : desTotal;
 
-      const approvedChangeOrderTotal = coTotalByLI[li.id] ?? 0;
+      const coData = coTotalByLI[li.id] ?? { total: 0, laborCOTotal: 0, constructionMaterialsCOTotal: 0, designMaterialsCOTotal: 0, generalCOTotal: 0 };
+      const approvedChangeOrderTotal = coData.total;
+      const laborCOTotal = coData.laborCOTotal;
+      const constructionMaterialsCOTotal = coData.constructionMaterialsCOTotal;
+      const designMaterialsCOTotal = coData.designMaterialsCOTotal;
+      const generalCOTotal = coData.generalCOTotal;
       const totalAuthorized = totalBudgeted + approvedChangeOrderTotal;
       const totalDrawn = drawnByLI[li.id] ?? 0;
       const remaining = totalAuthorized - totalDrawn;
@@ -327,6 +360,10 @@ async function buildBudgetData(jobIds: number[]) {
         designMaterialsNeumannTotal,
         designMaterialsContractorTotal,
         approvedChangeOrderTotal,
+        laborCOTotal,
+        constructionMaterialsCOTotal,
+        designMaterialsCOTotal,
+        generalCOTotal,
         totalAuthorized,
         totalDrawn,
         remaining,
@@ -364,6 +401,10 @@ async function buildBudgetData(jobIds: number[]) {
       item.designMaterialsNeumannTotal = childTotals.designMaterialsNeumannTotal;
       item.designMaterialsContractorTotal = childTotals.designMaterialsContractorTotal;
       item.approvedChangeOrderTotal = childTotals.approvedChangeOrderTotal;
+      item.laborCOTotal = childTotals.laborCOTotal;
+      item.constructionMaterialsCOTotal = childTotals.constructionMaterialsCOTotal;
+      item.designMaterialsCOTotal = childTotals.designMaterialsCOTotal;
+      item.generalCOTotal = childTotals.generalCOTotal;
       item.totalAuthorized = childTotals.totalAuthorized;
       item.totalDrawn = childTotals.totalDrawn;
       item.remaining = childTotals.remaining;
