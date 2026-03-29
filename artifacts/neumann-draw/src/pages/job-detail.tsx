@@ -857,7 +857,7 @@ export default function JobDetail() {
                   }
                   {item.wasMissingFromSow && (
                     <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-medium">
-                      <AlertTriangle className="w-3 h-3" /> Missing from SOW
+                      <AlertTriangle className="w-3 h-3" /> Missing from Original SOW
                     </span>
                   )}
                 </div>
@@ -2360,7 +2360,7 @@ export default function JobDetail() {
                           <span className="font-bold text-slate-900 text-base">{item.name || item.description || item.trade}</span>
                           {isMissing && (
                             <span className="inline-flex items-center gap-1 text-xs bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
-                              <AlertTriangle className="w-3 h-3" /> Missing from SOW
+                              <AlertTriangle className="w-3 h-3" /> Missing from Original SOW
                             </span>
                           )}
                           {b && (b.pendingAmount ?? 0) > 0 && (
