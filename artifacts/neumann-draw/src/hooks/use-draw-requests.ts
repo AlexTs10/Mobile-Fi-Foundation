@@ -114,11 +114,10 @@ export function useCreateDrawRequest() {
 export function useApproveDrawRequest() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, lineItems }: { id: number; lineItems: any[] }) => {
+    mutationFn: async (id: number) => {
       const res = await fetch(`${BASE}/api/draw-requests/${id}/approve`, {
         method: "PATCH",
-        headers: { ...getHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ lineItems }),
+        headers: getHeaders(),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to approve");
