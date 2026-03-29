@@ -15,8 +15,14 @@ import {
   sowTemplateLineItemsTable,
   jobMilestoneDatesTable,
   jobCostPerSqftTable,
+  missingLineItemRequestsTable,
+  contractorRequestsTable,
+  vendorPaymentRequestsTable,
+  materialsSpendingTable,
+  templateCostAccuracyLogTable,
+  invitesTable,
 } from "@workspace/db/schema";
-import { eq, inArray, sql, and } from "drizzle-orm";
+import { eq, inArray, sql, and, isNotNull } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 import materialsSpendingRouter from "./materials-spending.js";
 
@@ -328,7 +334,98 @@ router.delete(
       return;
     }
 
-    await db.delete(jobsTable).where(eq(jobsTable.id, id));
+    try {
+      await db.transaction(async (tx) => {
+        // Collect IDs needed for cascades
+        const drawReqs = await tx
+          .select({ id: drawRequestsTable.id })
+          .from(drawRequestsTable)
+          .where(eq(drawRequestsTable.jobId, id));
+        const drawReqIds = drawReqs.map((r) => r.id);
+
+        // 1. draw_request_line_items (child of draw_requests and line_items)
+        if (drawReqIds.length > 0) {
+          await tx
+            .delete(drawRequestLineItemsTable)
+            .where(inArray(drawRequestLineItemsTable.drawRequestId, drawReqIds));
+        }
+
+        // 2. vendor_payment_requests
+        await tx
+          .delete(vendorPaymentRequestsTable)
+          .where(eq(vendorPaymentRequestsTable.jobId, id));
+
+        // 3. template_cost_accuracy_log
+        await tx
+          .delete(templateCostAccuracyLogTable)
+          .where(eq(templateCostAccuracyLogTable.jobId, id));
+
+        // 4. contractor_requests
+        await tx
+          .delete(contractorRequestsTable)
+          .where(eq(contractorRequestsTable.jobId, id));
+
+        // 5. missing_line_item_requests
+        await tx
+          .delete(missingLineItemRequestsTable)
+          .where(eq(missingLineItemRequestsTable.jobId, id));
+
+        // 6. change_orders
+        await tx
+          .delete(changeOrdersTable)
+          .where(eq(changeOrdersTable.jobId, id));
+
+        // 7. draw_requests
+        await tx
+          .delete(drawRequestsTable)
+          .where(eq(drawRequestsTable.jobId, id));
+
+        // 8. line_items — children before parents (self-referencing FK)
+        await tx
+          .delete(lineItemsTable)
+          .where(
+            and(
+              eq(lineItemsTable.jobId, id),
+              isNotNull(lineItemsTable.parentLineItemId)
+            )
+          );
+        await tx
+          .delete(lineItemsTable)
+          .where(eq(lineItemsTable.jobId, id));
+
+        // 9. job_assignments
+        await tx
+          .delete(jobAssignmentsTable)
+          .where(eq(jobAssignmentsTable.jobId, id));
+
+        // 10. invites
+        await tx
+          .delete(invitesTable)
+          .where(eq(invitesTable.jobId, id));
+
+        // 11. materials_spending
+        await tx
+          .delete(materialsSpendingTable)
+          .where(eq(materialsSpendingTable.jobId, id));
+
+        // 12. job_milestone_dates
+        await tx
+          .delete(jobMilestoneDatesTable)
+          .where(eq(jobMilestoneDatesTable.jobId, id));
+
+        // 13. job_cost_per_sqft
+        await tx
+          .delete(jobCostPerSqftTable)
+          .where(eq(jobCostPerSqftTable.jobId, id));
+
+        // 14. the job itself
+        await tx.delete(jobsTable).where(eq(jobsTable.id, id));
+      });
+    } catch (err) {
+      console.error("Failed to delete job:", err);
+      res.status(500).json({ error: "Failed to delete job" });
+      return;
+    }
 
     await db.insert(auditLogTable).values({
       userId: req.user!.id,
