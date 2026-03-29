@@ -2680,15 +2680,16 @@ export default function DrawRequestsPage() {
 
             {/* Project and Contractor filters */}
             {jobs && vendors && (
-              <div className="flex gap-3 mb-6 flex-wrap">
+              <div className="flex gap-3 mb-6">
                 {/* Project filter */}
+                <div className="flex-1 min-w-0">
                 <Popover open={projectPopoverOpen} onOpenChange={setProjectPopoverOpen}>
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className="h-10 flex items-center justify-between gap-2 px-3 border border-slate-200 rounded-lg text-sm bg-white hover:bg-slate-50 transition-colors min-w-[180px]"
+                      className="h-10 w-full flex items-center justify-between gap-2 px-3 border border-slate-200 rounded-lg text-sm bg-white hover:bg-slate-50 transition-colors"
                     >
-                      <span className={selectedJobId === null ? "text-slate-400" : "text-slate-900"}>
+                      <span className={`truncate ${selectedJobId === null ? "text-slate-400" : "text-slate-900"}`}>
                         {selectedJobId === null ? "All Projects" : jobs.find(j => j.id === selectedJobId)?.address ?? "All Projects"}
                       </span>
                       <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
@@ -2713,15 +2714,17 @@ export default function DrawRequestsPage() {
                     </Command>
                   </PopoverContent>
                 </Popover>
+                </div>
 
                 {/* Contractor filter */}
+                <div className="flex-1 min-w-0">
                 <Popover open={vendorPopoverOpen} onOpenChange={setVendorPopoverOpen}>
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className="h-10 flex items-center justify-between gap-2 px-3 border border-slate-200 rounded-lg text-sm bg-white hover:bg-slate-50 transition-colors min-w-[180px]"
+                      className="h-10 w-full flex items-center justify-between gap-2 px-3 border border-slate-200 rounded-lg text-sm bg-white hover:bg-slate-50 transition-colors"
                     >
-                      <span className={selectedVendorId === null ? "text-slate-400" : "text-slate-900"}>
+                      <span className={`truncate ${selectedVendorId === null ? "text-slate-400" : "text-slate-900"}`}>
                         {selectedVendorId === null ? "All Contractors" : vendors.find(v => v.id === selectedVendorId)?.name ?? "All Contractors"}
                       </span>
                       <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
@@ -2746,6 +2749,7 @@ export default function DrawRequestsPage() {
                     </Command>
                   </PopoverContent>
                 </Popover>
+                </div>
               </div>
             )}
 
