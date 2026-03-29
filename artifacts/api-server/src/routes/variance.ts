@@ -6,7 +6,7 @@ import {
   changeOrdersTable,
   usersTable,
 } from "@workspace/db/schema";
-import { eq, inArray, sql, and, ne } from "drizzle-orm";
+import { eq, inArray, and } from "drizzle-orm";
 import { authenticateToken, requireRole } from "../middlewares/auth.js";
 
 const router: IRouter = Router();
@@ -51,10 +51,7 @@ async function buildVarianceForJobs(jobIds: number[]): Promise<JobVariance[]> {
   const jobs = await db
     .select({ id: jobsTable.id, address: jobsTable.address, status: jobsTable.status })
     .from(jobsTable)
-    .where(and(
-      inArray(jobsTable.id, jobIds),
-      sql`${jobsTable.status} != 'deleted'`
-    ))
+    .where(inArray(jobsTable.id, jobIds))
     .orderBy(jobsTable.id);
 
   const allLineItems = await db
@@ -168,10 +165,7 @@ router.get(
   authenticateToken,
   requireRole("pm", "ops", "owner"),
   async (_req, res) => {
-    const allJobs = await db
-      .select({ id: jobsTable.id })
-      .from(jobsTable)
-      .where(sql`${jobsTable.status} != 'deleted'`);
+    const allJobs = await db.select({ id: jobsTable.id }).from(jobsTable);
     const result = await buildVarianceForJobs(allJobs.map((j) => j.id));
     res.json(result);
   }
