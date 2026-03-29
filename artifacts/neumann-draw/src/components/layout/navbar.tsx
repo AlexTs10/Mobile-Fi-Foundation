@@ -132,10 +132,10 @@ export function Navbar() {
         {/* User Info & Actions */}
         <div className="flex items-center gap-4">
           {user && (
-            <div className="hidden md:relative" ref={userMenuRef}>
+            <div className="hidden md:flex items-center gap-3 mr-2 relative" ref={userMenuRef}>
               <button
                 onClick={() => setUserMenuOpen((v) => !v)}
-                className="flex items-center gap-3 mr-2 hover:opacity-80 transition-opacity cursor-pointer"
+                className="flex items-center gap-3 hover:opacity-80 transition-opacity cursor-pointer"
               >
                 <div className="flex flex-col items-end">
                   <span className="text-sm font-semibold leading-none text-foreground">{user.name}</span>
@@ -149,7 +149,7 @@ export function Navbar() {
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 mt-2 w-48 bg-background border border-slate-200 rounded-lg shadow-lg z-50">
+                <div className="absolute right-0 top-full mt-2 w-48 bg-background border border-slate-200 rounded-lg shadow-lg z-50">
                   <Button
                     variant="ghost"
                     className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50"
