@@ -887,6 +887,46 @@ router.get(
   }
 );
 
+// GET /api/analytics/project-timeline — aggregated per-line-item timeline for all jobs
+router.get(
+  "/project-timeline",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (_req, res) => {
+    // Aggregate all DRLI records per line item.
+    // For each child line item, take the earliest start and latest end across
+    // all draw requests (verified dates take priority over contractor dates).
+    const result = await db.execute(sql`
+      SELECT
+        li.id                                                                        AS "lineItemId",
+        dr.job_id                                                                    AS "jobId",
+        j.address                                                                    AS "jobAddress",
+        COALESCE(NULLIF(li.name, ''), li.trade)                                      AS "itemName",
+        li.description                                                               AS "description",
+        COALESCE(parent_li.trade, li.trade)                                          AS "tradeGroup",
+        MIN(u.name)                                                                  AS "contractorName",
+        MIN(COALESCE(drli.verified_start_date, drli.contractor_start_date))::text    AS "effectiveStart",
+        MAX(COALESCE(drli.verified_end_date, drli.contractor_end_date))::text        AS "effectiveEnd",
+        BOOL_OR(drli.verified_start_date IS NOT NULL)                                AS "hasVerifiedDates",
+        SUM(drli.dollar_amount)::float                                               AS "totalAmount"
+      FROM draw_request_line_items drli
+      JOIN draw_requests dr         ON dr.id = drli.draw_request_id
+      JOIN line_items li            ON li.id = drli.line_item_id
+                                    AND li.parent_line_item_id IS NOT NULL
+      LEFT JOIN line_items parent_li ON parent_li.id = li.parent_line_item_id
+      JOIN jobs j                   ON j.id = dr.job_id
+      JOIN users u                  ON u.id = dr.submitted_by_user_id
+      WHERE (drli.contractor_start_date IS NOT NULL OR drli.verified_start_date IS NOT NULL)
+      GROUP BY
+        li.id, dr.job_id, j.address, li.name, li.trade, li.description, parent_li.trade
+      ORDER BY
+        dr.job_id,
+        MIN(COALESCE(drli.verified_start_date, drli.contractor_start_date))
+    `);
+    res.json(result.rows);
+  }
+);
+
 // GET /api/analytics/timeline — draw request timeline data
 router.get(
   "/timeline",

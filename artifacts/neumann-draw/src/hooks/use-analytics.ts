@@ -234,6 +234,20 @@ export type TimelineRow = {
   stageDate: string;
 };
 
+export type ProjectTimelineItem = {
+  lineItemId: number;
+  jobId: number;
+  jobAddress: string;
+  itemName: string;
+  description: string | null;
+  tradeGroup: string;
+  contractorName: string;
+  effectiveStart: string;
+  effectiveEnd: string;
+  hasVerifiedDates: boolean;
+  totalAmount: number;
+};
+
 export type CostPerSqftRow = {
   jobId: number;
   jobAddress: string;
@@ -256,6 +270,13 @@ export function useTimelineAnalytics() {
   return useQuery<TimelineRow[]>({
     queryKey: ["analytics", "timeline"],
     queryFn: () => apiFetch(`${BASE}/api/analytics/timeline`),
+  });
+}
+
+export function useProjectTimeline() {
+  return useQuery<ProjectTimelineItem[]>({
+    queryKey: ["analytics", "project-timeline"],
+    queryFn: () => apiFetch(`${BASE}/api/analytics/project-timeline`),
   });
 }
 

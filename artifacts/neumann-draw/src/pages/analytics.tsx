@@ -11,12 +11,14 @@ import {
   useTradeAnalysis,
   useRootCauseAnalytics,
   useTimelineAnalytics,
+  useProjectTimeline,
   useCostPerSqftAnalytics,
   type ContractorScorecard,
   type TradeRow,
   type OverallRating,
   type RootCauseRow,
   type TimelineRow,
+  type ProjectTimelineItem,
   type CostPerSqftRow,
 } from "@/hooks/use-analytics";
 import {
@@ -1483,56 +1485,312 @@ function CostAccuracyTab() {
 
 // ─── Timeline Tab ─────────────────────────────────────────────────────────────
 
-function TimelineTab() {
-  const { data, isLoading } = useTimelineAnalytics();
-  const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+// Parse "YYYY-MM-DD" in local time to avoid UTC midnight shifting dates
+function parseLocalDate(s: string): Date {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
 
-  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
-  if (!data?.length) return <EmptyState message="No milestone dates recorded yet. Stage your jobs to see timeline data." />;
+function fmtLocalDate(s: string): string {
+  return parseLocalDate(s).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
-  const groupedByJob: Record<number, { address: string; milestones: TimelineRow[] }> = {};
-  for (const row of data) {
-    if (!groupedByJob[row.jobId]) groupedByJob[row.jobId] = { address: row.jobAddress, milestones: [] };
-    groupedByJob[row.jobId].milestones.push(row);
+function daysBetween(start: string, end: string): number {
+  const s = parseLocalDate(start);
+  const e = parseLocalDate(end);
+  return Math.max(1, Math.round((e.getTime() - s.getTime()) / 86400000) + 1);
+}
+
+type GapEntry = { type: "gap"; days: number; isLong: boolean };
+type TimelineEntry = (ProjectTimelineItem & { clampedEnd: string }) | GapEntry;
+
+function isGap(e: TimelineEntry): e is GapEntry {
+  return (e as GapEntry).type === "gap";
+}
+
+function buildTimeline(items: ProjectTimelineItem[]): TimelineEntry[] {
+  const sorted = [...items].sort(
+    (a, b) =>
+      parseLocalDate(a.effectiveStart).getTime() -
+      parseLocalDate(b.effectiveStart).getTime()
+  );
+
+  const result: TimelineEntry[] = [];
+  let latestEnd: Date | null = null;
+
+  for (const item of sorted) {
+    const start = parseLocalDate(item.effectiveStart);
+    const clampedEnd =
+      item.effectiveEnd < item.effectiveStart
+        ? item.effectiveStart
+        : item.effectiveEnd;
+    const end = parseLocalDate(clampedEnd);
+
+    if (latestEnd !== null && start > latestEnd) {
+      const gapDays = Math.round(
+        (start.getTime() - latestEnd.getTime()) / 86400000
+      );
+      if (gapDays >= 2) {
+        result.push({ type: "gap", days: gapDays, isLong: gapDays > 7 });
+      }
+    }
+
+    result.push({ ...item, clampedEnd });
+    if (latestEnd === null || end > latestEnd) latestEnd = end;
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <SectionHeader><Calendar className="w-4 h-4" />Stage Milestones by Job</SectionHeader>
-        <a
-          href={`${BASE}/api/analytics/timeline-export`}
-          download="timeline.csv"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:text-primary/80 transition-colors"
-        >
-          <Download className="w-3.5 h-3.5" />Export CSV
-        </a>
+  return result;
+}
+
+function buildSummary(items: ProjectTimelineItem[]) {
+  if (!items.length) return null;
+
+  const starts = items.map((i) => parseLocalDate(i.effectiveStart).getTime());
+  const ends = items.map((i) => {
+    const clamped =
+      i.effectiveEnd < i.effectiveStart ? i.effectiveStart : i.effectiveEnd;
+    return parseLocalDate(clamped).getTime();
+  });
+
+  const minStart = Math.min(...starts);
+  const maxEnd = Math.max(...ends);
+  const totalDurationDays =
+    Math.round((maxEnd - minStart) / 86400000) + 1;
+
+  // Count distinct calendar days covered by at least one item
+  const daySet = new Set<string>();
+  for (const item of items) {
+    const s = parseLocalDate(item.effectiveStart);
+    const clamped =
+      item.effectiveEnd < item.effectiveStart
+        ? item.effectiveStart
+        : item.effectiveEnd;
+    const e = parseLocalDate(clamped);
+    let d = new Date(s);
+    while (d <= e) {
+      daySet.add(
+        `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+      );
+      d = new Date(d.getTime() + 86400000);
+    }
+  }
+  const activeWorkDays = daySet.size;
+  const totalGapDays = Math.max(0, totalDurationDays - activeWorkDays);
+
+  const longestTradeDays = Math.max(
+    ...items.map((item) => {
+      const clamped =
+        item.effectiveEnd < item.effectiveStart
+          ? item.effectiveStart
+          : item.effectiveEnd;
+      return daysBetween(item.effectiveStart, clamped);
+    })
+  );
+
+  return { totalDurationDays, activeWorkDays, totalGapDays, longestTradeDays };
+}
+
+function TimelineTab() {
+  const { data, isLoading } = useProjectTimeline();
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+
+  if (isLoading)
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
-      <div className="space-y-4">
-        {Object.entries(groupedByJob).map(([jobId, { address, milestones }]) => (
-          <Card key={jobId} className="border-slate-200 shadow-sm">
-            <CardContent className="p-4">
-              <div className="font-semibold text-slate-900 text-sm mb-3">{address}</div>
-              <div className="space-y-2">
-                {milestones
-                  .slice()
-                  .sort((a, b) => new Date(a.stageDate).getTime() - new Date(b.stageDate).getTime())
-                  .map((m, i) => (
-                    <div key={i} className="flex items-center gap-3 text-sm">
-                      <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />
-                      <span className="text-slate-500 w-28 flex-shrink-0">
-                        {new Date(m.stageDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                      </span>
-                      <Badge variant="outline" className="text-xs capitalize">
-                        {m.status.replace(/_/g, " ")}
-                      </Badge>
-                    </div>
-                  ))}
+    );
+
+  if (!data?.length)
+    return (
+      <EmptyState message="No timeline data yet. Dates will appear here as payment requests with start and end dates are submitted." />
+    );
+
+  const jobs = [
+    ...new Map(data.map((r) => [r.jobId, r.jobAddress])).entries(),
+  ].map(([jobId, jobAddress]) => ({ jobId, jobAddress }));
+
+  const effectiveJobId = selectedJobId ?? jobs[0]?.jobId ?? null;
+  const jobItems = data.filter((r) => r.jobId === effectiveJobId);
+  const timeline = buildTimeline(jobItems);
+  const summary = buildSummary(jobItems);
+
+  return (
+    <div className="space-y-5">
+      {/* Header row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionHeader>
+          <Calendar className="w-4 h-4" />Project Timeline
+        </SectionHeader>
+        {jobs.length > 1 && (
+          <select
+            value={effectiveJobId ?? ""}
+            onChange={(e) => setSelectedJobId(Number(e.target.value))}
+            className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30"
+          >
+            {jobs.map((j) => (
+              <option key={j.jobId} value={j.jobId}>
+                {j.jobAddress}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {!jobItems.length ? (
+        <Card className="border-slate-200 shadow-sm">
+          <CardContent className="p-8 text-center text-slate-400 text-sm">
+            No date data for this project yet. Timeline will populate as
+            payment requests with start and end dates are approved.
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* Summary panel */}
+          {summary && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <StatCard
+                label="Total Duration"
+                value={`${summary.totalDurationDays} days`}
+              />
+              <StatCard
+                label="Active Work Days"
+                value={`${summary.activeWorkDays} days`}
+              />
+              <StatCard
+                label="Gap Days"
+                value={`${summary.totalGapDays} days`}
+              />
+              <StatCard
+                label="Longest Trade"
+                value={`${summary.longestTradeDays} days`}
+              />
+            </div>
+          )}
+
+          {/* Legend */}
+          <div className="flex items-center gap-4 text-xs text-slate-500">
+            <div className="flex items-center gap-1.5">
+              <div className="w-4 h-4 rounded-full bg-emerald-100 border-2 border-emerald-400 flex items-center justify-center">
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              </div>
+              <span>PM-verified dates</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-4 h-4 rounded-full bg-slate-100 border-2 border-slate-300 flex items-center justify-center">
+                <div className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+              </div>
+              <span>Contractor-reported dates</span>
+            </div>
+          </div>
+
+          {/* Timeline */}
+          <Card className="border-slate-200 shadow-sm overflow-hidden">
+            <CardContent className="p-4 sm:p-6">
+              <div className="relative">
+                <div className="absolute left-3 top-2 bottom-2 w-px bg-slate-100" />
+                <div className="space-y-0.5">
+                  {timeline.map((entry, i) => {
+                    if (isGap(entry)) {
+                      return (
+                        <div
+                          key={`gap-${i}`}
+                          className="flex items-center gap-3 pl-8 py-3"
+                        >
+                          <div
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
+                              entry.isLong
+                                ? "bg-red-50 text-red-700 border-red-200"
+                                : "bg-amber-50 text-amber-700 border-amber-200"
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                entry.isLong ? "bg-red-400" : "bg-amber-400"
+                              }`}
+                            />
+                            {entry.days}-day gap
+                            {entry.isLong ? " — potential holding cost" : ""}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const item = entry as ProjectTimelineItem & {
+                      clampedEnd: string;
+                    };
+                    const dur = daysBetween(item.effectiveStart, item.clampedEnd);
+
+                    return (
+                      <div key={item.lineItemId} className="flex gap-3 py-2.5">
+                        {/* Dot */}
+                        <div className="relative flex-shrink-0 pt-1">
+                          <div
+                            className={`w-6 h-6 rounded-full flex items-center justify-center z-10 border-2 ${
+                              item.hasVerifiedDates
+                                ? "bg-emerald-100 border-emerald-400"
+                                : "bg-slate-100 border-slate-300"
+                            }`}
+                          >
+                            <div
+                              className={`w-2 h-2 rounded-full ${
+                                item.hasVerifiedDates
+                                  ? "bg-emerald-500"
+                                  : "bg-slate-400"
+                              }`}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Content */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-medium text-slate-900 text-sm">
+                              {item.itemName}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className="text-xs px-1.5 py-0 h-5 border-slate-200 text-slate-500 font-normal"
+                            >
+                              {item.tradeGroup}
+                            </Badge>
+                            {item.hasVerifiedDates && (
+                              <Badge className="text-xs px-1.5 py-0 h-5 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50 font-normal">
+                                Verified
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
+                            <span className="text-xs text-slate-500">
+                              {fmtLocalDate(item.effectiveStart)} –{" "}
+                              {fmtLocalDate(item.clampedEnd)}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-700">
+                              {dur} day{dur !== 1 ? "s" : ""}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              {item.contractorName}
+                            </span>
+                          </div>
+                          {item.description && (
+                            <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">
+                              {item.description}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </CardContent>
           </Card>
-        ))}
-      </div>
+        </>
+      )}
     </div>
   );
 }
