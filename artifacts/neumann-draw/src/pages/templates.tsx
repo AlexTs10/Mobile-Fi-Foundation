@@ -160,8 +160,9 @@ function PurchaserToggle({ value, onChange }: { value: string; onChange: (v: str
 
 function ContractorSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { data: contractors } = useContractors();
-  const [searchTerm, setSearchTerm] = useState(value);
+  const [searchTerm, setSearchTerm] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
 
   const filtered = contractors?.filter(c => 
     c.name?.toLowerCase().includes(searchTerm.toLowerCase())
@@ -169,44 +170,74 @@ function ContractorSearch({ value, onChange }: { value: string; onChange: (v: st
 
   const handleSelect = (name: string) => {
     onChange(name);
-    setSearchTerm(name);
+    setSearchTerm("");
     setShowDropdown(false);
+    setIsOpen(false);
   };
 
   return (
     <div className="relative">
-      <input
-        type="text"
-        value={searchTerm}
-        onChange={e => {
-          setSearchTerm(e.target.value);
-          setShowDropdown(true);
-          onChange(e.target.value);
-        }}
-        onFocus={() => setShowDropdown(true)}
-        placeholder="Search contractor or type custom name"
-        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/40 bg-white"
-      />
-      {showDropdown && searchTerm && filtered.length > 0 && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-10 max-h-48 overflow-y-auto">
-          {filtered.map(c => (
+      <div className="w-full border border-slate-200 rounded-lg bg-white overflow-hidden">
+        <div className="px-3 py-2">
+          <input
+            type="text"
+            value={showDropdown ? searchTerm : value}
+            onChange={e => {
+              setSearchTerm(e.target.value);
+              setShowDropdown(true);
+            }}
+            onFocus={() => {
+              setShowDropdown(true);
+              setIsOpen(true);
+            }}
+            onBlur={() => setTimeout(() => setShowDropdown(false), 100)}
+            placeholder={showDropdown ? "Search…" : "Search or select contractor"}
+            className="w-full outline-none text-sm bg-transparent"
+          />
+        </div>
+      </div>
+      {showDropdown && isOpen && (
+        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto">
+          {value && !showDropdown && (
             <button
-              key={c.id}
               type="button"
-              onClick={() => handleSelect(c.name || "")}
-              className="w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-100 last:border-b-0 text-sm text-slate-700"
+              onClick={() => handleSelect(value)}
+              className="w-full text-left px-3 py-2.5 hover:bg-orange-50 bg-orange-100 border-b border-slate-200 text-sm font-medium text-slate-900 flex items-center justify-between"
             >
-              {c.name}
+              {value}
+              <span className="text-primary">✓</span>
             </button>
-          ))}
+          )}
+          {filtered.length > 0 ? (
+            filtered.map(c => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => handleSelect(c.name || "")}
+                className={`w-full text-left px-3 py-2.5 border-b border-slate-100 last:border-b-0 text-sm transition-colors ${
+                  value === c.name 
+                    ? "bg-orange-100 text-slate-900 font-medium" 
+                    : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {c.name}
+                {value === c.name && <span className="float-right text-primary">✓</span>}
+              </button>
+            ))
+          ) : (
+            <div className="px-3 py-3 text-sm text-slate-500 text-center">
+              {searchTerm ? "No contractors found" : "— TBD / Unassigned —"}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => handleSelect("")}
+            className="w-full text-left px-3 py-2.5 border-t border-slate-100 text-sm text-slate-600 hover:bg-slate-50"
+          >
+            Set placeholder name…
+          </button>
         </div>
       )}
-      <button
-        type="button"
-        onClick={() => setShowDropdown(false)}
-        className={`absolute inset-0 ${showDropdown ? "block" : "hidden"}`}
-        style={{ pointerEvents: showDropdown ? "none" : "auto" }}
-      />
     </div>
   );
 }
