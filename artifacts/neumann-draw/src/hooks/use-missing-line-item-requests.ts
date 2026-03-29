@@ -27,11 +27,13 @@ export function useMissingLineItemRequests() {
     queryKey: ["/api/missing-line-item-requests"],
     queryFn: async () => {
       const res = await fetch(`${BASE}/api/missing-line-item-requests`, {
-        headers: getHeaders(),
+        headers: { ...getHeaders(), "Cache-Control": "no-cache" },
       });
       if (!res.ok) throw new Error("Failed to fetch missing line item requests");
       return res.json() as Promise<MissingLineItemRequest[]>;
     },
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
 }
 

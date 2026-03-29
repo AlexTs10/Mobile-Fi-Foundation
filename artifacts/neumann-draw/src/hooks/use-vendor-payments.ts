@@ -193,11 +193,13 @@ export function useVendorPaymentRequests(status: string = "all") {
     queryKey: ["vendor-payment-requests", status],
     queryFn: async () => {
       const res = await fetch(`${BASE}/api/vendor-payment-requests?status=${status}`, {
-        headers: authHeaders(),
+        headers: { ...authHeaders(), "Cache-Control": "no-cache" },
       });
       if (!res.ok) throw new Error("Failed to load vendor payment requests");
       return res.json();
     },
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
 }
 

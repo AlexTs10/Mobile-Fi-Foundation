@@ -30,10 +30,14 @@ export function useContractorRequests() {
   return useQuery({
     queryKey: ["/api/contractor-requests"],
     queryFn: async () => {
-      const res = await fetch(`${BASE}/api/contractor-requests`, { headers: getHeaders() });
+      const res = await fetch(`${BASE}/api/contractor-requests`, { 
+        headers: { ...getHeaders(), "Cache-Control": "no-cache" } 
+      });
       if (!res.ok) throw new Error("Failed to fetch contractor requests");
       return res.json() as Promise<ContractorRequest[]>;
     },
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
 }
 
