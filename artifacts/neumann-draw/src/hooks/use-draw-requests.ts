@@ -166,7 +166,7 @@ export function useMarkDrawRequestAsPaid() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const res = await fetch(`${BASE}/api/draw-requests/${id}/mark-paid`, {
+      const res = await fetch(`${BASE}/api/draw-requests/${id}/paid`, {
         method: "PATCH",
         headers: getHeaders(),
       });
