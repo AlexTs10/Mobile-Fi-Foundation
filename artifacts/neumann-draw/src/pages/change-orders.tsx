@@ -2,19 +2,24 @@ import { useState } from "react";
 import { Link } from "wouter";
 import {
   useChangeOrders,
-  useApproveChangeOrder,
   useRejectChangeOrder,
   useOverrideChangeOrder,
   useCreateChangeOrder,
   useDeleteChangeOrder,
   useSplitChangeOrder,
+  useSplitApproveChangeOrder,
   type ChangeOrder,
+  type COSplitItem,
 } from "@/hooks/use-change-orders";
 import {
   useContractorRequests,
   useClassifyContractorRequest,
   type ContractorRequest,
 } from "@/hooks/use-contractor-requests";
+import {
+  usePublicParentLineItems,
+  usePublicChildLineItems,
+} from "@/hooks/use-vendor-payments";
 import { useTrades } from "@/hooks/use-trades";
 import { useAuth } from "@/hooks/use-auth";
 import { useJobs, useJob } from "@/hooks/use-jobs";
@@ -102,174 +107,525 @@ const COST_TYPE_OPTIONS = [
   { value: "designMaterials", label: "Design Materials" },
 ];
 
+// ─── Approve Modal types ──────────────────────────────────────────────────────
+type COApprovePhase = "details" | "items" | "assign" | "confirm";
+interface COSplitItemDraft { id: string; description: string; amount: string; }
+interface COSplitAssignment {
+  parentId: number | null;
+  childId: string;
+  isCreatingNewTrade: boolean;
+  newTradeName: string;
+  newLi: { name: string; description: string; quantity: string; unit: string; pricePerUnit: string };
+}
+const BLANK_CO_LI = { name: "", description: "", quantity: "", unit: "", pricePerUnit: "" };
+
 // ─── Approve Modal ────────────────────────────────────────────────────────────
 function ApproveModal({
   co,
-  changeOrders,
   onClose,
 }: {
   co: ChangeOrder;
   changeOrders: ChangeOrder[];
   onClose: () => void;
 }) {
+  const [phase, setPhase] = useState<COApprovePhase>("details");
+
+  // Phase 1: details
   const [explanation, setExplanation] = useState("");
   const [rootCauseCategory, setRootCauseCategory] = useState("");
   const [costType, setCostType] = useState<string>(co.costType || "general");
-  const [referenceAmount, setReferenceAmount] = useState("");
-  const approve = useApproveChangeOrder();
+
+  // Phase 2: split items
+  const [splitItems, setSplitItems] = useState<COSplitItemDraft[]>([
+    { id: "a", description: co.description.slice(0, 60), amount: co.amountRequested },
+  ]);
+
+  // Phase 3: per-item assignments
+  const [splitAssignments, setSplitAssignments] = useState<COSplitAssignment[]>([]);
+  const [splitAssignIdx, setSplitAssignIdx] = useState(0);
+  const [curParentId, setCurParentId] = useState<number | null>(null);
+  const [curChildId, setCurChildId] = useState("");
+  const [curIsCreatingNewTrade, setCurIsCreatingNewTrade] = useState(false);
+  const [curNewTradeName, setCurNewTradeName] = useState("");
+  const [curNewLi, setCurNewLi] = useState({ ...BLANK_CO_LI });
+
+  const [stepError, setStepError] = useState("");
+
+  const { data: parents, isLoading: parentsLoading } = usePublicParentLineItems(co.jobId);
+  const { data: children, isLoading: childrenLoading } = usePublicChildLineItems(curParentId);
+  const { data: allTrades = [] } = useTrades();
+  const splitApprove = useSplitApproveChangeOrder();
   const { toast } = useToast();
 
-  const len = explanation.trim().length;
-  const canSubmit = len >= 20 && rootCauseCategory !== "";
+  const amountRequested = parseFloat(co.amountRequested);
+  const splitAllocated = splitItems.reduce((sum, it) => sum + (parseFloat(it.amount) || 0), 0);
+  const splitRemaining = amountRequested - splitAllocated;
+  const splitAllocPct = Math.min(100, (splitAllocated / amountRequested) * 100);
+  const explLen = explanation.trim().length;
 
-  // Compute new total authorized: totalBudgeted + already-approved COs + this CO's amount
-  const totalBudgeted = parseFloat(co.lineItemTotalBudgeted || "0");
-  const alreadyApproved = changeOrders
-    .filter((c) => c.lineItemId === co.lineItemId && c.status === "approved" && c.id !== co.id)
-    .reduce((sum, c) => sum + parseFloat(c.amountRequested), 0);
-  const currentAuthorized = totalBudgeted + alreadyApproved;
-  const newAuthorized = currentAuthorized + parseFloat(co.amountRequested);
-  const isPartialApproval = referenceAmount && parseFloat(referenceAmount) < parseFloat(co.amountRequested);
+  // ── Phase progress (1–4)
+  const phaseNum = phase === "details" ? 1 : phase === "items" ? 2 : phase === "assign" ? 3 : 4;
 
-  const handleApprove = async () => {
-    try {
-      // If partial approval amount is specified, we'll need to handle this differently
-      // For now, approve the CO as-is and let the PM use Split if they need to modify amounts
-      await approve.mutateAsync({ id: co.id, pmExplanation: explanation.trim(), rootCauseCategory, costType });
-      toast({ title: "Change order approved" });
-      onClose();
-    } catch (err: unknown) {
-      toast({
-        title: "Approval failed",
-        description: err instanceof Error ? err.message : "An error occurred",
-        variant: "destructive",
-      });
+  // ── Validation
+  function validateSplitItems(): boolean {
+    for (const it of splitItems) {
+      if (!it.description.trim()) { setStepError("All items need a description"); return false; }
+      const amt = parseFloat(it.amount);
+      if (isNaN(amt) || amt <= 0) { setStepError("All items need a positive amount"); return false; }
     }
-  };
+    if (Math.abs(splitAllocated - amountRequested) > 0.005) {
+      setStepError(`Total must equal ${formatMoney(amountRequested)} (you have ${formatMoney(splitAllocated)})`);
+      return false;
+    }
+    setStepError(""); return true;
+  }
+
+  function validateCurAssignment(): boolean {
+    if (curIsCreatingNewTrade) {
+      if (!curNewTradeName.trim()) { setStepError("Enter a trade group name"); return false; }
+      if (!curNewLi.name.trim() || curNewLi.name.trim().length < 2) { setStepError("Enter a line item name (at least 2 characters)"); return false; }
+      if (!curNewLi.quantity || !curNewLi.unit.trim() || !curNewLi.pricePerUnit) { setStepError("Fill out quantity, unit, and price fields"); return false; }
+      if (isNaN(parseFloat(curNewLi.quantity)) || parseFloat(curNewLi.quantity) <= 0 || isNaN(parseFloat(curNewLi.pricePerUnit)) || parseFloat(curNewLi.pricePerUnit) <= 0) { setStepError("Quantity and price must be positive numbers"); return false; }
+    } else {
+      if (!curParentId) { setStepError("Select a trade group"); return false; }
+      if (!curChildId) { setStepError("Select a line item"); return false; }
+      if (curChildId === "__new__") {
+        if (!curNewLi.name.trim() || curNewLi.name.trim().length < 2) { setStepError("Enter a line item name (at least 2 characters)"); return false; }
+        if (!curNewLi.quantity || !curNewLi.unit.trim() || !curNewLi.pricePerUnit) { setStepError("Fill out quantity, unit, and price fields"); return false; }
+        if (isNaN(parseFloat(curNewLi.quantity)) || parseFloat(curNewLi.quantity) <= 0 || isNaN(parseFloat(curNewLi.pricePerUnit)) || parseFloat(curNewLi.pricePerUnit) <= 0) { setStepError("Quantity and price must be positive numbers"); return false; }
+      }
+    }
+    setStepError(""); return true;
+  }
+
+  // ── Assignment save/load helpers
+  function saveCurAssignment(): COSplitAssignment[] {
+    const updated = [...splitAssignments];
+    updated[splitAssignIdx] = { parentId: curParentId, childId: curChildId, isCreatingNewTrade: curIsCreatingNewTrade, newTradeName: curNewTradeName, newLi: { ...curNewLi } };
+    setSplitAssignments(updated);
+    return updated;
+  }
+  function loadAssignmentAt(assignments: COSplitAssignment[], idx: number) {
+    const a = assignments[idx];
+    if (a) {
+      setCurParentId(a.parentId); setCurChildId(a.childId); setCurIsCreatingNewTrade(a.isCreatingNewTrade); setCurNewTradeName(a.newTradeName); setCurNewLi({ ...a.newLi });
+    } else {
+      setCurParentId(null); setCurChildId(""); setCurIsCreatingNewTrade(false); setCurNewTradeName(""); setCurNewLi({ ...BLANK_CO_LI });
+    }
+  }
+
+  // ── Navigation
+  function handleDetailsContinue() {
+    if (explLen < 20) { setStepError("Explanation must be at least 20 characters"); return; }
+    if (!rootCauseCategory) { setStepError("Please select a root cause category"); return; }
+    setStepError(""); setPhase("items");
+  }
+
+  function handleItemsContinue() {
+    if (!validateSplitItems()) return;
+    const initial: COSplitAssignment[] = splitItems.map((_, i) =>
+      splitAssignments[i] ?? { parentId: null, childId: "", isCreatingNewTrade: false, newTradeName: "", newLi: { ...BLANK_CO_LI } }
+    );
+    setSplitAssignments(initial);
+    setSplitAssignIdx(0);
+    loadAssignmentAt(initial, 0);
+    setPhase("assign");
+    setStepError("");
+  }
+
+  function handleAssignNext() {
+    if (!validateCurAssignment()) return;
+    const updated = saveCurAssignment();
+    if (splitAssignIdx < splitItems.length - 1) {
+      const nextIdx = splitAssignIdx + 1;
+      setSplitAssignIdx(nextIdx);
+      loadAssignmentAt(updated, nextIdx);
+    } else {
+      setPhase("confirm");
+    }
+    setStepError("");
+  }
+
+  function handleAssignPrev() {
+    const updated = saveCurAssignment();
+    if (splitAssignIdx > 0) {
+      const prevIdx = splitAssignIdx - 1;
+      setSplitAssignIdx(prevIdx);
+      loadAssignmentAt(updated, prevIdx);
+    } else {
+      setPhase("items");
+    }
+    setStepError("");
+  }
+
+  function handleBackFromConfirm() {
+    setPhase("assign");
+    const lastIdx = splitItems.length - 1;
+    setSplitAssignIdx(lastIdx);
+    loadAssignmentAt(splitAssignments, lastIdx);
+    setStepError("");
+  }
+
+  async function handleConfirmApprove() {
+    setStepError("");
+    try {
+      const items: COSplitItem[] = splitItems.map((draft, i) => {
+        const a = splitAssignments[i];
+        const base: COSplitItem = { description: draft.description, amount: parseFloat(draft.amount) };
+        if (a.isCreatingNewTrade) {
+          base.new_line_item = { new_parent_trade: a.newTradeName.trim(), trade: a.newTradeName.trim(), name: a.newLi.name.trim(), description: a.newLi.description.trim(), quantity: parseFloat(a.newLi.quantity), unit: a.newLi.unit.trim(), price_per_unit: parseFloat(a.newLi.pricePerUnit) };
+        } else if (a.childId === "__new__") {
+          const p = parents?.find((pp) => pp.id === a.parentId);
+          base.new_line_item = { parent_line_item_id: a.parentId ?? undefined, trade: p?.trade ?? "", name: a.newLi.name.trim(), description: a.newLi.description.trim(), quantity: parseFloat(a.newLi.quantity), unit: a.newLi.unit.trim(), price_per_unit: parseFloat(a.newLi.pricePerUnit) };
+        } else {
+          base.line_item_id = parseInt(a.childId);
+        }
+        return base;
+      });
+      await splitApprove.mutateAsync({ id: co.id, pmExplanation: explanation.trim(), rootCauseCategory, costType, items });
+      toast({ title: "Change order approved", description: `Split into ${items.length} budget ${items.length === 1 ? "entry" : "entries"}.` });
+      onClose();
+    } catch (e: unknown) { setStepError(e instanceof Error ? e.message : "Approval failed"); }
+  }
+
+  // ── Assignment panel
+  function renderAssignmentPanel() {
+    const isCurCreateNew = curChildId === "__new__" || curIsCreatingNewTrade;
+    return (
+      <div className="space-y-4">
+        <p className="text-xs text-slate-500">Assigning to <strong className="text-slate-700">{co.jobAddress}</strong></p>
+        <div>
+          <Label className="text-sm font-medium">Trade group</Label>
+          {curIsCreatingNewTrade ? (
+            <div className="mt-1 space-y-1.5">
+              <Select value={curNewTradeName} onValueChange={setCurNewTradeName}>
+                <SelectTrigger className="h-11"><SelectValue placeholder="Select trade group…" /></SelectTrigger>
+                <SelectContent>
+                  {allTrades.map((t) => <SelectItem key={t.id} value={t.name}>{t.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <button type="button" className="text-xs text-primary underline" onClick={() => { setCurIsCreatingNewTrade(false); setCurNewTradeName(""); setCurNewLi({ ...BLANK_CO_LI }); }}>
+                ← Select existing trade group instead
+              </button>
+            </div>
+          ) : (
+            <Select
+              value={curParentId ? String(curParentId) : ""}
+              onValueChange={(v) => {
+                if (v === "__new_trade__") { setCurIsCreatingNewTrade(true); setCurParentId(null); setCurChildId(""); setCurNewLi({ ...BLANK_CO_LI }); }
+                else { setCurParentId(Number(v)); setCurChildId(""); }
+              }}
+            >
+              <SelectTrigger className="mt-1 h-11">
+                <SelectValue placeholder={parentsLoading ? "Loading…" : "Select trade group"} />
+              </SelectTrigger>
+              <SelectContent>
+                {parents?.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.trade}</SelectItem>)}
+                <SelectItem value="__new_trade__" className="text-primary font-medium">+ Create new trade group</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+
+        {!curIsCreatingNewTrade && curParentId && (
+          <div>
+            <Label className="text-sm font-medium">Line item</Label>
+            <Select value={curChildId} onValueChange={setCurChildId}>
+              <SelectTrigger className="mt-1 h-11">
+                <SelectValue placeholder={childrenLoading ? "Loading…" : "Select line item"} />
+              </SelectTrigger>
+              <SelectContent>
+                {children?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name || c.description || c.trade}</SelectItem>)}
+                <SelectItem value="__new__">Not on SOW — add as missing line item</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <AnimatePresence>
+          {isCurCreateNew ? (
+            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden space-y-3 border border-blue-200 bg-blue-50 rounded-xl p-4">
+              <p className="text-xs font-semibold text-blue-800">New line item details</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <Label className="text-xs font-medium">Line Item Name <span className="text-destructive">*</span></Label>
+                  <Input value={curNewLi.name} onChange={(e) => setCurNewLi({ ...curNewLi, name: e.target.value })} placeholder="e.g. Rough plumbing" className="mt-1 h-10 text-sm" />
+                </div>
+                <div className="col-span-2">
+                  <Label className="text-xs font-medium">Description <span className="text-slate-400 font-normal">(optional)</span></Label>
+                  <Input value={curNewLi.description} onChange={(e) => setCurNewLi({ ...curNewLi, description: e.target.value })} placeholder="Brief description" className="mt-1 h-10 text-sm" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium">Quantity <span className="text-destructive">*</span></Label>
+                  <Input type="number" min="0.01" step="any" value={curNewLi.quantity} onChange={(e) => setCurNewLi({ ...curNewLi, quantity: e.target.value })} placeholder="1" className="mt-1 h-10 text-sm" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium">Unit <span className="text-destructive">*</span></Label>
+                  <Input value={curNewLi.unit} onChange={(e) => setCurNewLi({ ...curNewLi, unit: e.target.value })} placeholder="ls / ea / hr" className="mt-1 h-10 text-sm" />
+                </div>
+                <div className="col-span-2">
+                  <Label className="text-xs font-medium">Price per unit ($) <span className="text-destructive">*</span></Label>
+                  <Input type="number" min="0.01" step="0.01" value={curNewLi.pricePerUnit} onChange={(e) => setCurNewLi({ ...curNewLi, pricePerUnit: e.target.value })} placeholder="0.00" className="mt-1 h-10 text-sm" />
+                </div>
+                {curNewLi.quantity && curNewLi.pricePerUnit && !isNaN(parseFloat(curNewLi.quantity) * parseFloat(curNewLi.pricePerUnit)) && (
+                  <div className="col-span-2 text-sm font-semibold text-slate-700">Total budgeted: {formatMoney(parseFloat(curNewLi.quantity) * parseFloat(curNewLi.pricePerUnit))}</div>
+                )}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  const phaseLabel =
+    phase === "details" ? "Details" :
+    phase === "items" ? "Breakdown" :
+    phase === "assign" ? `Assign Item ${splitAssignIdx + 1} of ${splitItems.length}` :
+    "Confirm";
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Approve Change Order</DialogTitle>
-          <DialogDescription>Review the details below before approving.</DialogDescription>
+          <DialogTitle>
+            Approve Change Order
+            <span className="ml-3 text-sm font-normal text-slate-500">{phaseLabel}</span>
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Review and categorize this change order request.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="py-2 space-y-4">
-          <div className="bg-slate-50 rounded-lg p-4 text-sm space-y-2 border border-slate-100">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Job</span>
-              <span className="font-medium text-right">{co.jobAddress}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Contractor</span>
-              <span className="font-medium">{co.contractorName}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Trade</span>
-              <span className="font-medium">{co.trade}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Amount requested</span>
-              <span className="font-bold text-primary">{formatMoney(co.amountRequested)}</span>
-            </div>
-            <div className="flex justify-between border-t border-slate-200 pt-2 mt-1">
-              <span className="text-slate-500">Current authorized</span>
-              <span>{formatMoney(currentAuthorized)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600 font-medium">New total if approved</span>
-              <span className="font-bold text-green-700">{formatMoney(newAuthorized)}</span>
-            </div>
-          </div>
-
-          <div>
-            <Label className="text-sm font-semibold text-slate-700 mb-2 block">
-              Approval Amount (Reference) <span className="text-slate-400 font-normal">Use Split CO for partial approvals</span>
-            </Label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-sm select-none">$</span>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder={formatMoney(co.amountRequested).replace("$", "")}
-                value={referenceAmount}
-                onChange={(e) => setReferenceAmount(e.target.value)}
-                className="pl-7"
-              />
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              {isPartialApproval 
-                ? `Note: This will approve the full ${formatMoney(co.amountRequested)}. Click Split CO first to divide charges, then approve each piece separately.`
-                : `This field is for reference. Will approve the full ${formatMoney(co.amountRequested)}.`}
-            </p>
-          </div>
-
-          <div>
-            <Label className="text-sm font-semibold text-slate-700 mb-2 block">
-              Root Cause Category <span className="text-destructive">*</span>
-            </Label>
-            <Select value={rootCauseCategory} onValueChange={setRootCauseCategory}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select root cause…" />
-              </SelectTrigger>
-              <SelectContent>
-                {ROOT_CAUSE_CATEGORIES.map(rc => (
-                  <SelectItem key={rc.value} value={rc.value}>{rc.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <Label className="text-sm font-semibold text-slate-700 mb-2 block">Cost Type</Label>
-            <Select value={costType} onValueChange={setCostType}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {COST_TYPE_OPTIONS.map(opt => (
-                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <Label className="text-sm font-semibold text-slate-700 mb-2 block">
-              Explanation — why wasn't this in the original budget?{" "}
-              <span className="text-destructive">*</span>
-            </Label>
-            <Textarea
-              placeholder="Explain the reason for approving this change order…"
-              value={explanation}
-              onChange={(e) => setExplanation(e.target.value)}
-              className="min-h-[100px] resize-none"
-            />
-            <div className="flex justify-between mt-1">
-              <span className={`text-xs ${len >= 20 ? "text-green-600" : "text-slate-400"}`}>
-                {len >= 20 ? "✓ Minimum met" : `${20 - len} more characters needed`}
-              </span>
-              <span className="text-xs text-slate-400">{len} chars</span>
-            </div>
-          </div>
+        {/* Progress bar */}
+        <div className="flex gap-2 mb-2">
+          {([1, 2, 3, 4] as const).map((s) => (
+            <div key={s} className={`h-1.5 flex-1 rounded-full transition-colors ${phaseNum >= s ? "bg-primary" : "bg-slate-200"}`} />
+          ))}
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={approve.isPending}>
-            Cancel
-          </Button>
-          <Button
-            className="bg-green-600 hover:bg-green-700 text-white"
-            onClick={handleApprove}
-            disabled={!canSubmit || approve.isPending}
-          >
-            {approve.isPending ? (
-              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Approving…</>
-            ) : (
-              <><CheckCircle className="w-4 h-4 mr-2" /> Confirm Approve</>
-            )}
-          </Button>
-        </DialogFooter>
+        {/* ── Phase 1: Details */}
+        {phase === "details" && (
+          <div className="space-y-4">
+            <div className="bg-slate-50 rounded-xl p-4 text-sm space-y-2 border border-slate-100">
+              <div className="flex justify-between items-start gap-2">
+                <span className="text-slate-500 shrink-0">Job</span>
+                <span className="font-medium text-right text-slate-800">{co.jobAddress}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Contractor</span>
+                <span className="font-medium">{co.contractorName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Trade</span>
+                <span className="font-medium">{co.trade}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200 pt-2 mt-1">
+                <span className="text-slate-500">Amount</span>
+                <span className="font-bold text-primary">{formatMoney(co.amountRequested)}</span>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Change Description</p>
+              <p className="text-sm text-slate-800">{co.description}</p>
+            </div>
+
+            <div>
+              <Label className="text-sm font-semibold text-slate-700 mb-2 block">
+                Root Cause Category <span className="text-destructive">*</span>
+              </Label>
+              <Select value={rootCauseCategory} onValueChange={setRootCauseCategory}>
+                <SelectTrigger><SelectValue placeholder="Select root cause…" /></SelectTrigger>
+                <SelectContent>
+                  {ROOT_CAUSE_CATEGORIES.map(rc => (
+                    <SelectItem key={rc.value} value={rc.value}>{rc.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label className="text-sm font-semibold text-slate-700 mb-2 block">Cost Type</Label>
+              <Select value={costType} onValueChange={setCostType}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {COST_TYPE_OPTIONS.map(opt => (
+                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label className="text-sm font-semibold text-slate-700 mb-2 block">
+                Explanation — why wasn't this in the original budget? <span className="text-destructive">*</span>
+              </Label>
+              <Textarea
+                placeholder="Explain the reason for approving this change order…"
+                value={explanation}
+                onChange={(e) => setExplanation(e.target.value)}
+                className="min-h-[90px] resize-none"
+              />
+              <div className="flex justify-between mt-1">
+                <span className={`text-xs ${explLen >= 20 ? "text-green-600" : "text-slate-400"}`}>
+                  {explLen >= 20 ? "✓ Minimum met" : `${20 - explLen} more characters needed`}
+                </span>
+                <span className="text-xs text-slate-400">{explLen} chars</span>
+              </div>
+            </div>
+
+            {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
+            <DialogFooter className="pt-2">
+              <Button variant="outline" onClick={onClose}>Cancel</Button>
+              <Button onClick={handleDetailsContinue}>Breakdown →</Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* ── Phase 2: Split items */}
+        {phase === "items" && (
+          <div className="space-y-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+              <div className="flex justify-between items-center">
+                <span className="text-sm font-semibold text-slate-800">{co.contractorName}</span>
+                <span className="text-sm font-bold text-emerald-700">{formatMoney(amountRequested)}</span>
+              </div>
+              <p className="text-xs text-slate-500">{co.trade} · {co.jobAddress}</p>
+            </div>
+
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+              <p className="text-sm font-medium text-amber-800">Total to allocate: <strong>{formatMoney(amountRequested)}</strong></p>
+              <p className="text-xs text-amber-700 mt-1">Break this change order across one or more budget line items. Amounts must add up exactly.</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-medium text-slate-600">
+                <span>Allocated: {formatMoney(splitAllocated)}</span>
+                <span className={Math.abs(splitRemaining) < 0.01 ? "text-green-700" : splitRemaining < 0 ? "text-red-600" : "text-slate-500"}>
+                  {Math.abs(splitRemaining) < 0.01 ? "✓ Fully allocated" : splitRemaining > 0 ? `Remaining: ${formatMoney(splitRemaining)}` : `Over by: ${formatMoney(-splitRemaining)}`}
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                <div className={`h-2 rounded-full transition-all ${splitAllocated > amountRequested + 0.005 ? "bg-red-500" : Math.abs(splitRemaining) < 0.01 ? "bg-green-500" : "bg-primary"}`} style={{ width: `${splitAllocPct}%` }} />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {splitItems.map((item, idx) => (
+                <div key={item.id} className="border border-slate-200 rounded-xl p-3 space-y-2 bg-white">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-500 w-5 shrink-0">{idx + 1}.</span>
+                    <Input
+                      value={item.description}
+                      onChange={(e) => { const u = [...splitItems]; u[idx] = { ...u[idx], description: e.target.value }; setSplitItems(u); }}
+                      placeholder="e.g. Additional framing, Structural reinforcement"
+                      className="h-9 text-sm flex-1"
+                    />
+                    {splitItems.length > 1 && (
+                      <button onClick={() => setSplitItems(splitItems.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-500 transition-colors shrink-0">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 pl-7">
+                    <span className="text-sm text-slate-500">$</span>
+                    <Input
+                      type="number" min="0.01" step="0.01"
+                      value={item.amount}
+                      onChange={(e) => { const u = [...splitItems]; u[idx] = { ...u[idx], amount: e.target.value }; setSplitItems(u); }}
+                      placeholder="0.00"
+                      className="h-9 text-sm w-36"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <Button variant="outline" size="sm" onClick={() => setSplitItems([...splitItems, { id: Date.now().toString(), description: "", amount: "" }])} className="w-full gap-1.5 border-dashed">
+              <Plus className="h-4 w-4" />Add another line item
+            </Button>
+
+            {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
+            <DialogFooter className="pt-2">
+              <Button variant="outline" onClick={() => { setPhase("details"); setStepError(""); }}>← Back</Button>
+              <Button onClick={handleItemsContinue}>Assign items →</Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* ── Phase 3: Assign per item */}
+        {phase === "assign" && (
+          <div className="space-y-4">
+            <div className="border border-slate-200 rounded-xl p-3 bg-slate-50">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Item {splitAssignIdx + 1} of {splitItems.length}</p>
+                  <p className="text-base font-semibold text-slate-900 mt-0.5">{splitItems[splitAssignIdx]?.description || "—"}</p>
+                </div>
+                <span className="text-xl font-bold text-slate-900">{formatMoney(splitItems[splitAssignIdx]?.amount || "0")}</span>
+              </div>
+              <div className="flex gap-1 mt-2">
+                {splitItems.map((_, i) => (
+                  <div key={i} className={`h-1 flex-1 rounded-full ${i < splitAssignIdx ? "bg-green-500" : i === splitAssignIdx ? "bg-primary" : "bg-slate-200"}`} />
+                ))}
+              </div>
+            </div>
+
+            {renderAssignmentPanel()}
+
+            {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
+            <DialogFooter className="pt-2">
+              <Button variant="outline" onClick={handleAssignPrev}>← Back</Button>
+              <Button onClick={handleAssignNext}>
+                {splitAssignIdx < splitItems.length - 1 ? "Next item →" : "Review all →"}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* ── Phase 4: Confirm */}
+        {phase === "confirm" && (
+          <div className="space-y-4">
+            <div className="bg-slate-50 rounded-xl p-4 space-y-1">
+              <div className="flex justify-between text-sm"><span className="text-slate-500">Contractor</span><span className="font-medium">{co.contractorName}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-slate-500">Total</span><span className="font-bold text-primary">{formatMoney(co.amountRequested)}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-slate-500">Split into</span><span className="font-medium">{splitItems.length} budget {splitItems.length === 1 ? "entry" : "entries"}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-slate-500">Root Cause</span><span className="font-medium">{ROOT_CAUSE_CATEGORIES.find(r => r.value === rootCauseCategory)?.label ?? rootCauseCategory}</span></div>
+            </div>
+
+            <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <div className="bg-slate-100 px-3 py-2 grid grid-cols-[1fr_auto_1fr] gap-2 text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                <span>Item</span><span className="text-right">Amount</span><span>Line Item</span>
+              </div>
+              {splitItems.map((draft, i) => {
+                const a = splitAssignments[i];
+                const liLabel = a?.isCreatingNewTrade
+                  ? `New trade: ${a.newTradeName || "—"}`
+                  : a?.childId === "__new__"
+                  ? `New: ${a.newLi.name || "—"}`
+                  : a?.childId ? (children?.find(c => String(c.id) === a.childId)?.name ?? `ID #${a.childId}`) : "—";
+                return (
+                  <div key={draft.id} className="px-3 py-2.5 grid grid-cols-[1fr_auto_1fr] gap-2 items-start border-t border-slate-100 text-sm">
+                    <span className="text-slate-800 font-medium">{draft.description || `Item ${i + 1}`}</span>
+                    <span className="font-semibold text-slate-900 text-right whitespace-nowrap">{formatMoney(draft.amount)}</span>
+                    <span className="text-slate-500 text-xs">{liLabel}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className="text-sm text-slate-600">This will approve the change order and create approved budget adjustments for each assigned line item.</p>
+
+            {stepError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stepError}</p>}
+            <DialogFooter className="pt-2">
+              <Button variant="outline" onClick={handleBackFromConfirm}>← Back</Button>
+              <Button className="bg-green-600 hover:bg-green-700" onClick={handleConfirmApprove} disabled={splitApprove.isPending}>
+                {splitApprove.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Approving…</> : <><CheckCircle className="h-4 w-4 mr-2" />Confirm & Approve</>}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

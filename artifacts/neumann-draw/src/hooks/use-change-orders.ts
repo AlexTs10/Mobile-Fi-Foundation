@@ -167,6 +167,54 @@ export function useSplitChangeOrder() {
   });
 }
 
+export interface COSplitItem {
+  description: string;
+  amount: number;
+  line_item_id?: number;
+  new_line_item?: {
+    parent_line_item_id?: number;
+    new_parent_trade?: string;
+    trade: string;
+    name: string;
+    description: string;
+    quantity: number;
+    unit: string;
+    price_per_unit: number;
+  };
+}
+
+export function useSplitApproveChangeOrder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      pmExplanation,
+      rootCauseCategory,
+      costType,
+      items,
+    }: {
+      id: number;
+      pmExplanation: string;
+      rootCauseCategory?: string;
+      costType?: string;
+      items: COSplitItem[];
+    }) => {
+      const res = await fetch(`${BASE}/api/change-orders/${id}/split-approve`, {
+        method: "POST",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ pmExplanation, rootCauseCategory, costType, items }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to split-approve change order");
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/change-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+  });
+}
+
 export function useDeleteChangeOrder() {
   const queryClient = useQueryClient();
   return useMutation({

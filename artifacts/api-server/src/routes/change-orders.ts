@@ -357,6 +357,182 @@ router.patch(
   }
 );
 
+// POST /api/change-orders/:id/split-approve — pm, ops, owner
+router.post(
+  "/:id/split-approve",
+  authenticateToken,
+  requireRole("pm", "ops", "owner"),
+  async (req, res) => {
+    const user = req.user!;
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+    const [co] = await db
+      .select()
+      .from(changeOrdersTable)
+      .where(eq(changeOrdersTable.id, id))
+      .limit(1);
+
+    if (!co) { res.status(404).json({ error: "Change order not found" }); return; }
+    if (co.status !== "pending") {
+      res.status(400).json({ error: "Only pending change orders can be split-approved" });
+      return;
+    }
+
+    const { pmExplanation, rootCauseCategory, costType, items } = req.body as {
+      pmExplanation: string;
+      rootCauseCategory?: string;
+      costType?: string;
+      items: Array<{
+        description: string;
+        amount: number;
+        line_item_id?: number;
+        new_line_item?: {
+          parent_line_item_id?: number;
+          new_parent_trade?: string;
+          trade: string;
+          name: string;
+          description: string;
+          quantity: number;
+          unit: string;
+          price_per_unit: number;
+        };
+      }>;
+    };
+
+    if (!pmExplanation || pmExplanation.trim().length < 20) {
+      res.status(400).json({ error: "pmExplanation is required and must be at least 20 characters" });
+      return;
+    }
+
+    if (!Array.isArray(items) || items.length < 1) {
+      res.status(400).json({ error: "At least one item is required" });
+      return;
+    }
+
+    const totalRequested = parseFloat(co.amountRequested);
+    const allocatedTotal = items.reduce((sum, it) => sum + Number(it.amount), 0);
+    if (Math.abs(allocatedTotal - totalRequested) > 0.005) {
+      res.status(400).json({
+        error: `Item amounts (${allocatedTotal.toFixed(2)}) must equal original amount (${totalRequested.toFixed(2)})`,
+      });
+      return;
+    }
+
+    const VALID_COST_TYPES = ["general", "labor", "constructionMaterials", "designMaterials"];
+    const resolvedCostType = costType && VALID_COST_TYPES.includes(costType) ? costType : co.costType ?? "general";
+
+    const jobId = co.jobId;
+
+    for (const item of items) {
+      const itemAmount = Number(item.amount);
+
+      if (item.line_item_id) {
+        const parsedLiId = parseInt(String(item.line_item_id));
+        const [li] = await db
+          .select({ trade: lineItemsTable.trade })
+          .from(lineItemsTable)
+          .where(eq(lineItemsTable.id, parsedLiId))
+          .limit(1);
+
+        await db.insert(changeOrdersTable).values({
+          jobId,
+          lineItemId: parsedLiId,
+          requestedByUserId: co.requestedByUserId,
+          amountRequested: itemAmount.toFixed(2),
+          trade: li?.trade ?? co.trade,
+          description: item.description.trim() || co.description,
+          status: "approved",
+          costType: resolvedCostType,
+          pmExplanation: pmExplanation.trim(),
+          rootCauseCategory: rootCauseCategory?.trim() || null,
+          adminInitiated: true,
+          adminInitiatedBy: user.id,
+          adminReason: `Split from CO #${id} — approved by ${user.name}`,
+        });
+      } else if (item.new_line_item) {
+        const nl = item.new_line_item;
+        const qty = parseFloat(String(nl.quantity));
+        const ppu = parseFloat(String(nl.price_per_unit));
+        const total = (qty * ppu).toFixed(2);
+
+        let resolvedParentId: number | null = nl.parent_line_item_id ? parseInt(String(nl.parent_line_item_id)) : null;
+        if (nl.new_parent_trade && String(nl.new_parent_trade).trim()) {
+          const [newParent] = await db.insert(lineItemsTable).values({
+            jobId,
+            parentLineItemId: null,
+            trade: String(nl.new_parent_trade).trim(),
+            description: String(nl.new_parent_trade).trim(),
+            quantity: "1",
+            unit: "ls",
+            pricePerUnit: "0.00",
+            totalBudgeted: "0.00",
+            wasMissingFromSow: true,
+            postSowAddition: true,
+            postSowReason: "New trade group created from split change order approval",
+            addedByUserId: user.id,
+          }).returning();
+          resolvedParentId = newParent.id;
+        }
+
+        const [newLi] = await db.insert(lineItemsTable).values({
+          jobId,
+          parentLineItemId: resolvedParentId,
+          trade: nl.trade.trim(),
+          name: nl.name.trim(),
+          description: nl.description ? String(nl.description).trim() : "",
+          quantity: qty.toString(),
+          unit: nl.unit.trim(),
+          pricePerUnit: ppu.toFixed(2),
+          totalBudgeted: total,
+          wasMissingFromSow: true,
+          postSowAddition: true,
+          postSowReason: "Created from split change order approval",
+          addedByUserId: user.id,
+        }).returning();
+
+        await db.insert(changeOrdersTable).values({
+          jobId,
+          lineItemId: newLi.id,
+          requestedByUserId: co.requestedByUserId,
+          amountRequested: itemAmount.toFixed(2),
+          trade: nl.trade.trim(),
+          description: item.description.trim() || co.description,
+          status: "approved",
+          costType: resolvedCostType,
+          pmExplanation: pmExplanation.trim(),
+          rootCauseCategory: rootCauseCategory?.trim() || null,
+          adminInitiated: true,
+          adminInitiatedBy: user.id,
+          adminReason: `Split from CO #${id} — approved by ${user.name}`,
+        });
+      } else {
+        res.status(400).json({ error: "Each item requires line_item_id or new_line_item" });
+        return;
+      }
+    }
+
+    await db
+      .update(changeOrdersTable)
+      .set({
+        status: "approved",
+        pmExplanation: pmExplanation.trim(),
+        rootCauseCategory: rootCauseCategory?.trim() || null,
+        costType: resolvedCostType,
+      })
+      .where(eq(changeOrdersTable.id, id));
+
+    await db.insert(auditLogTable).values({
+      userId: user.id,
+      action: "change_order_split_approved",
+      recordType: "change_order",
+      recordId: id,
+    });
+
+    res.json({ success: true, splitCount: items.length });
+  }
+);
+
 // PATCH /api/change-orders/:id/reject — pm, ops, owner
 router.patch(
   "/:id/reject",
