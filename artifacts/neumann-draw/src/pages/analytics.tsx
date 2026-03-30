@@ -1660,6 +1660,13 @@ const GANTT_PALETTE = [
   { bar: "#818cf8", border: "#4f46e5", text: "#1e1b4b" },
 ];
 
+const HOLDING_COST_PER_DAY = 85;
+
+function todayLocal(): Date {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
 function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
   const [hoveredId, setHoveredId] = useState<number | null>(null);
 
@@ -1705,284 +1712,514 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
     return Math.max((1 / totalDays) * 100, (days / totalDays) * 100);
   };
 
+  // Month header segments
   const months: { label: string; left: number; width: number }[] = [];
   let cursor = new Date(minStart.getFullYear(), minStart.getMonth(), 1);
   while (cursor <= maxEnd) {
-    const monthStart = new Date(
-      Math.max(cursor.getTime(), minStart.getTime())
-    );
-    const nextMonth = new Date(
-      cursor.getFullYear(),
-      cursor.getMonth() + 1,
-      1
-    );
-    const monthEnd = new Date(
-      Math.min(nextMonth.getTime() - 86400000, maxEnd.getTime())
-    );
-    const leftDays = Math.round(
-      (monthStart.getTime() - minStart.getTime()) / 86400000
-    );
-    const widthDays =
-      Math.round((monthEnd.getTime() - monthStart.getTime()) / 86400000) + 1;
+    const monthStart = new Date(Math.max(cursor.getTime(), minStart.getTime()));
+    const nextMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+    const monthEnd = new Date(Math.min(nextMonth.getTime() - 86400000, maxEnd.getTime()));
+    const leftDays = Math.round((monthStart.getTime() - minStart.getTime()) / 86400000);
+    const widthDays = Math.round((monthEnd.getTime() - monthStart.getTime()) / 86400000) + 1;
     months.push({
-      label: cursor.toLocaleDateString("en-US", {
-        month: "short",
-        year: "2-digit",
-      }),
+      label: cursor.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
       left: (leftDays / totalDays) * 100,
       width: (widthDays / totalDays) * 100,
     });
     cursor = nextMonth;
   }
 
-  const gaps: { left: number; width: number; days: number }[] = [];
+  // Gap bands
+  const gaps: { left: number; width: number; days: number; leftPx: number; widthPx: number }[] = [];
   let latestEnd: Date | null = null;
   for (const item of clampedItems) {
     const start = parseLocalDate(item.effectiveStart);
     const end = parseLocalDate(item.clampedEnd);
     if (latestEnd && start > latestEnd) {
-      const gapDays = Math.round(
-        (start.getTime() - latestEnd.getTime()) / 86400000
-      );
+      const gapDays = Math.round((start.getTime() - latestEnd.getTime()) / 86400000);
       if (gapDays >= 2) {
         const gapStart = new Date(latestEnd.getTime() + 86400000);
-        const leftDays = Math.round(
-          (gapStart.getTime() - minStart.getTime()) / 86400000
-        );
+        const leftDays = Math.round((gapStart.getTime() - minStart.getTime()) / 86400000);
+        const bDays = Math.max(1, gapDays - 1);
         gaps.push({
           left: (leftDays / totalDays) * 100,
-          width: (Math.max(1, gapDays - 1) / totalDays) * 100,
-          days: gapDays - 1,
+          width: (bDays / totalDays) * 100,
+          days: bDays,
+          leftPx: (leftDays / totalDays) * chartWidth,
+          widthPx: (bDays / totalDays) * chartWidth,
         });
       }
     }
     if (!latestEnd || end > latestEnd) latestEnd = end;
   }
 
+  // Trade colors
   const tradeGroups = [...new Set(clampedItems.map((i) => i.tradeGroup))];
   const tradeColorMap = new Map<string, (typeof GANTT_PALETTE)[0]>();
   tradeGroups.forEach((tg, i) => {
     tradeColorMap.set(tg, GANTT_PALETTE[i % GANTT_PALETTE.length]);
   });
 
+  // Today line
+  const today = todayLocal();
+  const todayDaysFromStart = Math.round((today.getTime() - minStart.getTime()) / 86400000);
+  const todayPct = (todayDaysFromStart / totalDays) * 100;
+  const showTodayLine = todayDaysFromStart >= 0 && todayDaysFromStart <= totalDays;
+  const isProjectComplete = today > maxEnd;
+
+  // Projected completion + holding cost
+  const futureItems = clampedItems.filter((i) => parseLocalDate(i.clampedEnd) >= today);
+  const projectedEndDate = futureItems.length > 0
+    ? futureItems.reduce((max, i) => {
+        const d = parseLocalDate(i.clampedEnd);
+        return d > max ? d : max;
+      }, parseLocalDate(futureItems[0].clampedEnd))
+    : null;
+  const remainingCalDays = projectedEndDate
+    ? Math.max(0, Math.round((projectedEndDate.getTime() - today.getTime()) / 86400000))
+    : 0;
+  const estimatedHoldingCost = remainingCalDays * HOLDING_COST_PER_DAY;
+  const totalDurationActual = Math.round((maxEnd.getTime() - minStart.getTime()) / 86400000) + 1;
+  const totalHoldingCost = totalDurationActual * HOLDING_COST_PER_DAY;
+
+  // Current status panel data
+  const inProgress = clampedItems.filter((i) => {
+    const s = parseLocalDate(i.effectiveStart);
+    const e = parseLocalDate(i.clampedEnd);
+    return s <= today && e >= today;
+  });
+  const upcoming = clampedItems.filter((i) => parseLocalDate(i.effectiveStart) > today);
+  const completed = clampedItems.filter((i) => parseLocalDate(i.clampedEnd) < today);
+  const lastCompletedItem = completed.length > 0 ? completed[completed.length - 1] : null;
+  const daysSinceLast = lastCompletedItem
+    ? Math.round((today.getTime() - parseLocalDate(lastCompletedItem.clampedEnd).getTime()) / 86400000)
+    : null;
+
+  // Idle contractor detection (3+ day gaps per contractor)
+  const contractorMap = new Map<string, typeof clampedItems>();
+  for (const item of clampedItems) {
+    const bucket = contractorMap.get(item.contractorName) ?? [];
+    bucket.push(item);
+    contractorMap.set(item.contractorName, bucket);
+  }
+  const idlePeriods: { contractor: string; idleDays: number; from: string; to: string }[] = [];
+  for (const [contractor, citems] of contractorMap) {
+    const sorted = [...citems].sort(
+      (a, b) => parseLocalDate(a.effectiveStart).getTime() - parseLocalDate(b.effectiveStart).getTime()
+    );
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const aEnd = parseLocalDate(sorted[i].clampedEnd);
+      const bStart = parseLocalDate(sorted[i + 1].effectiveStart);
+      const gap = Math.round((bStart.getTime() - aEnd.getTime()) / 86400000) - 1;
+      if (gap >= 3) {
+        idlePeriods.push({ contractor, idleDays: gap, from: sorted[i].itemName, to: sorted[i + 1].itemName });
+      }
+    }
+  }
+
+  // Critical path: pairs of items where end of A and start of B are 0-2 days apart
+  const criticalLinks = new Set<number>(); // indices of items that are "entry" into a link
+  for (let i = 0; i < clampedItems.length - 1; i++) {
+    const aEnd = parseLocalDate(clampedItems[i].clampedEnd);
+    const bStart = parseLocalDate(clampedItems[i + 1].effectiveStart);
+    const gap = Math.round((bStart.getTime() - aEnd.getTime()) / 86400000);
+    if (gap >= 0 && gap <= 2) {
+      criticalLinks.add(i);
+      criticalLinks.add(i + 1);
+    }
+  }
+
   const ROW_HEIGHT = 46;
   const HEADER_HEIGHT = 36;
   const LEFT_COL = 220;
 
   return (
-    <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm bg-white">
-      <div className="flex">
-        {/* Fixed left label column */}
-        <div className="flex-shrink-0 border-r border-slate-200" style={{ width: LEFT_COL }}>
-          <div
-            style={{ height: HEADER_HEIGHT }}
-            className="border-b border-slate-200 bg-slate-50 flex items-center px-3"
-          >
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-              Trade / Item
-            </span>
+    <div className="space-y-3">
+      {/* ── Current Status Panel (Goal 5) ── */}
+      {!isProjectComplete && (inProgress.length > 0 || upcoming.length > 0) && (
+        <div className="border border-slate-200 rounded-xl bg-white shadow-sm overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center gap-2">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Current Status</span>
+            {daysSinceLast !== null && (
+              <span className="text-[10px] text-slate-400 ml-auto">Last completed {daysSinceLast}d ago</span>
+            )}
           </div>
-          {clampedItems.map((item, idx) => {
-            const color = tradeColorMap.get(item.tradeGroup)!;
-            return (
-              <div
-                key={item.lineItemId}
-                style={{ height: ROW_HEIGHT }}
-                className={`flex items-center px-3 border-b border-slate-100 gap-2 cursor-default transition-colors ${
-                  hoveredId === item.lineItemId
-                    ? "bg-blue-50"
-                    : idx % 2 === 0
-                    ? "bg-white"
-                    : "bg-slate-50/40"
-                }`}
-                onMouseEnter={() => setHoveredId(item.lineItemId)}
-                onMouseLeave={() => setHoveredId(null)}
-              >
-                <div
-                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: color.bar }}
-                />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-800 truncate">
-                    {item.itemName}
-                  </div>
-                  <div className="text-[10px] text-slate-400 truncate">
-                    {item.tradeGroup}
-                  </div>
+          <div className="divide-y divide-slate-50">
+            {inProgress.map((item) => (
+              <div key={item.lineItemId} className="flex items-center gap-3 px-4 py-2.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0 animate-pulse" />
+                <div className="flex-1 min-w-0">
+                  <span className="text-xs font-semibold text-slate-800">{item.itemName}</span>
+                  <span className="text-[10px] text-slate-400 ml-2">{item.tradeGroup}</span>
                 </div>
+                <span className="text-[10px] text-slate-500 shrink-0">{item.contractorName}</span>
+                <span className="text-[10px] font-medium text-emerald-600 shrink-0 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">In Progress</span>
               </div>
-            );
-          })}
-        </div>
-
-        {/* Scrollable chart area */}
-        <div className="flex-1 overflow-x-auto">
-          <div style={{ width: chartWidth, minWidth: "100%" }}>
-            {/* Month / week header */}
-            <div
-              style={{ height: HEADER_HEIGHT }}
-              className="relative border-b border-slate-200 bg-slate-50"
-            >
-              {months.map((m, i) => (
-                <div
-                  key={i}
-                  className="absolute top-0 bottom-0 flex items-center justify-center border-r border-slate-200"
-                  style={{ left: `${m.left}%`, width: `${m.width}%` }}
-                >
-                  <span className="text-[11px] font-semibold text-slate-600 px-1">
-                    {m.label}
-                  </span>
+            ))}
+            {upcoming.slice(0, 3).map((item) => (
+              <div key={item.lineItemId} className="flex items-center gap-3 px-4 py-2.5">
+                <span className="w-2 h-2 rounded-full bg-blue-300 flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <span className="text-xs font-medium text-slate-700">{item.itemName}</span>
+                  <span className="text-[10px] text-slate-400 ml-2">{item.tradeGroup}</span>
                 </div>
-              ))}
-            </div>
-
-            {/* Rows */}
-            <div className="relative">
-              {/* Gap background bands */}
-              {gaps.map((gap, i) => (
-                <div
-                  key={`gap-bg-${i}`}
-                  className="absolute top-0 bottom-0 pointer-events-none"
-                  style={{
-                    left: `${gap.left}%`,
-                    width: `${gap.width}%`,
-                    background: "rgba(254,202,202,0.35)",
-                    borderLeft: "1px dashed #fca5a5",
-                    borderRight: "1px dashed #fca5a5",
-                    zIndex: 0,
-                  }}
-                />
-              ))}
-
-              {clampedItems.map((item, idx) => {
-                const color = tradeColorMap.get(item.tradeGroup)!;
-                const leftPct = toLeft(item.effectiveStart);
-                const widthPct = toWidth(item.effectiveStart, item.clampedEnd);
-                const dur = daysBetween(item.effectiveStart, item.clampedEnd);
-                const hovered = hoveredId === item.lineItemId;
-
-                return (
-                  <div
-                    key={item.lineItemId}
-                    style={{ height: ROW_HEIGHT, position: "relative" }}
-                    className={`border-b border-slate-100 transition-colors ${
-                      hovered
-                        ? "bg-blue-50"
-                        : idx % 2 === 0
-                        ? "bg-white"
-                        : "bg-slate-50/40"
-                    }`}
-                    onMouseEnter={() => setHoveredId(item.lineItemId)}
-                    onMouseLeave={() => setHoveredId(null)}
-                  >
-                    {/* Month separator gridlines */}
-                    {months.map((m, mi) => (
-                      <div
-                        key={mi}
-                        className="absolute top-0 bottom-0 border-r border-slate-100 pointer-events-none"
-                        style={{ left: `${m.left + m.width}%`, zIndex: 0 }}
-                      />
-                    ))}
-
-                    {/* Bar */}
-                    <div
-                      className="absolute top-1/2 -translate-y-1/2 rounded-md flex items-center px-2 overflow-hidden select-none"
-                      style={{
-                        left: `${leftPct}%`,
-                        width: `${widthPct}%`,
-                        height: 26,
-                        backgroundColor: color.bar,
-                        border: `1.5px solid ${color.border}`,
-                        opacity: hovered ? 1 : 0.82,
-                        zIndex: 1,
-                        transition: "opacity 0.12s",
-                        minWidth: 6,
-                      }}
-                    >
-                      <span
-                        className="text-[10px] font-semibold truncate whitespace-nowrap"
-                        style={{ color: color.text }}
-                      >
-                        {dur}d — {item.itemName}
-                      </span>
-                    </div>
-
-                    {/* Hover tooltip */}
-                    {hovered && (
-                      <div
-                        className="absolute z-20 bg-white border border-slate-200 rounded-xl shadow-xl p-3 pointer-events-none text-xs min-w-[200px] max-w-[260px]"
-                        style={{
-                          top: "calc(100% + 4px)",
-                          left: `${Math.min(Math.max(leftPct, 2), 60)}%`,
-                        }}
-                      >
-                        <p className="font-semibold text-slate-900 mb-0.5">
-                          {item.itemName}
-                        </p>
-                        <p className="text-slate-500">
-                          {item.tradeGroup} · {item.contractorName}
-                        </p>
-                        <p className="text-slate-700 mt-1.5 font-medium">
-                          {fmtLocalDate(item.effectiveStart)} –{" "}
-                          {fmtLocalDate(item.clampedEnd)}
-                        </p>
-                        <p className="text-slate-500">
-                          {dur} day{dur !== 1 ? "s" : ""}
-                        </p>
-                        {item.hasVerifiedDates && (
-                          <p className="text-emerald-600 mt-1">
-                            ✓ PM-verified dates
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                <span className="text-[10px] text-slate-500 shrink-0">{item.contractorName}</span>
+                <span className="text-[10px] text-slate-500 shrink-0">
+                  starts {fmtLocalDate(item.effectiveStart)}
+                </span>
+              </div>
+            ))}
+            {upcoming.length > 3 && (
+              <div className="px-4 py-2 text-[10px] text-slate-400">
+                +{upcoming.length - 3} more upcoming
+              </div>
+            )}
           </div>
-        </div>
-      </div>
-
-      {/* Gap legend */}
-      {gaps.length > 0 && (
-        <div className="border-t border-slate-200 px-4 py-2 flex flex-wrap items-center gap-4 bg-slate-50 text-xs text-slate-500">
-          <div className="flex items-center gap-1.5">
-            <div
-              className="w-5 h-3 rounded"
-              style={{
-                background: "rgba(254,202,202,0.5)",
-                border: "1px dashed #fca5a5",
-              }}
-            />
-            <span>
-              Gap period —{" "}
-              {gaps.reduce((s, g) => s + g.days, 0)} total idle days
-            </span>
-          </div>
-          {gaps.map((g, i) => (
-            <span key={i} className="text-red-500 font-medium">
-              {g.days}d gap
-            </span>
-          ))}
         </div>
       )}
 
-      {/* Trade color legend */}
-      <div className="border-t border-slate-200 px-4 py-2.5 flex flex-wrap gap-x-4 gap-y-1 bg-white">
-        {tradeGroups.map((tg) => {
-          const c = tradeColorMap.get(tg)!;
-          return (
-            <div key={tg} className="flex items-center gap-1.5">
-              <div
-                className="w-3 h-3 rounded-sm flex-shrink-0"
-                style={{ backgroundColor: c.bar }}
-              />
-              <span className="text-[11px] text-slate-600">{tg}</span>
+      {/* ── Projected Completion / Holding Cost (Goal 3) ── */}
+      {!isProjectComplete && projectedEndDate && (
+        <div className="flex flex-wrap gap-3">
+          <div className="flex-1 min-w-[160px] bg-blue-50 border border-blue-100 rounded-lg px-3 py-2.5 text-xs">
+            <div className="text-[10px] text-blue-500 font-semibold uppercase tracking-wide mb-0.5">Projected Completion</div>
+            <div className="font-semibold text-blue-900">
+              {projectedEndDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
             </div>
-          );
-        })}
+            <div className="text-blue-600">{remainingCalDays} calendar days remaining</div>
+          </div>
+          <div className="flex-1 min-w-[160px] bg-amber-50 border border-amber-100 rounded-lg px-3 py-2.5 text-xs">
+            <div className="text-[10px] text-amber-600 font-semibold uppercase tracking-wide mb-0.5">Est. Holding Cost Remaining</div>
+            <div className="font-semibold text-amber-900">
+              ${estimatedHoldingCost.toLocaleString()}
+            </div>
+            <div className="text-amber-600">${HOLDING_COST_PER_DAY}/day × {remainingCalDays} days (est.)</div>
+          </div>
+        </div>
+      )}
+      {isProjectComplete && (
+        <div className="flex flex-wrap gap-3">
+          <div className="flex-1 min-w-[160px] bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2.5 text-xs">
+            <div className="text-[10px] text-emerald-600 font-semibold uppercase tracking-wide mb-0.5">Project Complete</div>
+            <div className="font-semibold text-emerald-900">{totalDurationActual} total calendar days</div>
+          </div>
+          <div className="flex-1 min-w-[160px] bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 text-xs">
+            <div className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide mb-0.5">Total Holding Cost (est.)</div>
+            <div className="font-semibold text-slate-800">${totalHoldingCost.toLocaleString()}</div>
+            <div className="text-slate-500">${HOLDING_COST_PER_DAY}/day × {totalDurationActual} days</div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Chart (Goals 1, 3, 6) ── */}
+      <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm bg-white">
+        <div className="flex">
+          {/* Fixed left label column */}
+          <div className="flex-shrink-0 border-r border-slate-200" style={{ width: LEFT_COL }}>
+            <div
+              style={{ height: HEADER_HEIGHT }}
+              className="border-b border-slate-200 bg-slate-50 flex items-center px-3"
+            >
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                Trade / Item
+              </span>
+            </div>
+            {clampedItems.map((item, idx) => {
+              const color = tradeColorMap.get(item.tradeGroup)!;
+              const isCritical = criticalLinks.has(idx);
+              return (
+                <div
+                  key={item.lineItemId}
+                  style={{ height: ROW_HEIGHT }}
+                  className={`flex items-center px-3 border-b border-slate-100 gap-2 cursor-default transition-colors ${
+                    hoveredId === item.lineItemId
+                      ? "bg-blue-50"
+                      : idx % 2 === 0
+                      ? "bg-white"
+                      : "bg-slate-50/40"
+                  }`}
+                  onMouseEnter={() => setHoveredId(item.lineItemId)}
+                  onMouseLeave={() => setHoveredId(null)}
+                >
+                  <div
+                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: color.bar }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-slate-800 truncate">
+                      {item.itemName}
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate">
+                      {item.tradeGroup}
+                    </div>
+                  </div>
+                  {isCritical && (
+                    <span className="text-[9px] font-bold text-orange-500 flex-shrink-0" title="On critical path">⬥</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Scrollable chart area */}
+          <div className="flex-1 overflow-x-auto">
+            <div style={{ width: chartWidth, minWidth: "100%" }}>
+              {/* Month / week header */}
+              <div
+                style={{ height: HEADER_HEIGHT }}
+                className="relative border-b border-slate-200 bg-slate-50"
+              >
+                {months.map((m, i) => (
+                  <div
+                    key={i}
+                    className="absolute top-0 bottom-0 flex items-center justify-center border-r border-slate-200"
+                    style={{ left: `${m.left}%`, width: `${m.width}%` }}
+                  >
+                    <span className="text-[11px] font-semibold text-slate-600 px-1">
+                      {m.label}
+                    </span>
+                  </div>
+                ))}
+                {/* Today marker in header */}
+                {showTodayLine && (
+                  <div
+                    className="absolute top-0 bottom-0 flex items-end justify-center pointer-events-none"
+                    style={{ left: `${todayPct}%`, transform: "translateX(-50%)", zIndex: 5 }}
+                  >
+                    <span className="text-[9px] font-bold text-blue-600 bg-blue-50 px-1 rounded mb-0.5 whitespace-nowrap">Today</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Rows */}
+              <div className="relative">
+                {/* Gap background bands with inline labels (Goal 1) */}
+                {gaps.map((gap, i) => (
+                  <div
+                    key={`gap-bg-${i}`}
+                    className="absolute top-0 bottom-0 pointer-events-none flex items-center justify-center"
+                    style={{
+                      left: `${gap.left}%`,
+                      width: `${gap.width}%`,
+                      background: "rgba(254,202,202,0.35)",
+                      borderLeft: "1px dashed #fca5a5",
+                      borderRight: "1px dashed #fca5a5",
+                      zIndex: 0,
+                    }}
+                  >
+                    {gap.widthPx >= 32 && (
+                      <span
+                        className="text-[9px] font-bold text-red-400 select-none whitespace-nowrap rotate-0"
+                        style={{ writingMode: gap.widthPx < 50 ? "vertical-rl" : "horizontal-tb" }}
+                      >
+                        {gap.days}d idle
+                      </span>
+                    )}
+                  </div>
+                ))}
+
+                {/* Today vertical line (Goal 3) */}
+                {showTodayLine && (
+                  <div
+                    className="absolute top-0 bottom-0 pointer-events-none"
+                    style={{
+                      left: `${todayPct}%`,
+                      width: 2,
+                      background: "rgba(59,130,246,0.7)",
+                      zIndex: 10,
+                      transform: "translateX(-1px)",
+                    }}
+                  />
+                )}
+
+                {/* Critical path connectors (Goal 6) — thin lines between linked bars */}
+                {clampedItems.map((item, idx) => {
+                  if (!criticalLinks.has(idx) || idx === clampedItems.length - 1) return null;
+                  const nextItem = clampedItems[idx + 1];
+                  const aEndPct = toLeft(item.clampedEnd) + toWidth(item.effectiveStart, item.clampedEnd);
+                  const bStartPct = toLeft(nextItem.effectiveStart);
+                  if (bStartPct <= aEndPct) return null;
+                  const nextIdx = idx + 1;
+                  if (!criticalLinks.has(nextIdx)) return null;
+                  const aGap = Math.round(
+                    (parseLocalDate(nextItem.effectiveStart).getTime() - parseLocalDate(item.clampedEnd).getTime()) / 86400000
+                  );
+                  if (aGap < 0 || aGap > 2) return null;
+                  return (
+                    <div
+                      key={`cp-${idx}`}
+                      className="absolute pointer-events-none"
+                      style={{
+                        top: idx * ROW_HEIGHT + ROW_HEIGHT / 2,
+                        left: `${aEndPct}%`,
+                        width: `${bStartPct - aEndPct}%`,
+                        height: ROW_HEIGHT / 2 + 2,
+                        borderRight: "2px dashed #f97316",
+                        borderBottom: "2px dashed #f97316",
+                        zIndex: 2,
+                      }}
+                    />
+                  );
+                })}
+
+                {clampedItems.map((item, idx) => {
+                  const color = tradeColorMap.get(item.tradeGroup)!;
+                  const leftPct = toLeft(item.effectiveStart);
+                  const widthPct = toWidth(item.effectiveStart, item.clampedEnd);
+                  const dur = daysBetween(item.effectiveStart, item.clampedEnd);
+                  const hovered = hoveredId === item.lineItemId;
+                  const isCritical = criticalLinks.has(idx);
+
+                  return (
+                    <div
+                      key={item.lineItemId}
+                      style={{ height: ROW_HEIGHT, position: "relative" }}
+                      className={`border-b border-slate-100 transition-colors ${
+                        hovered
+                          ? "bg-blue-50"
+                          : idx % 2 === 0
+                          ? "bg-white"
+                          : "bg-slate-50/40"
+                      }`}
+                      onMouseEnter={() => setHoveredId(item.lineItemId)}
+                      onMouseLeave={() => setHoveredId(null)}
+                    >
+                      {/* Month separator gridlines */}
+                      {months.map((m, mi) => (
+                        <div
+                          key={mi}
+                          className="absolute top-0 bottom-0 border-r border-slate-100 pointer-events-none"
+                          style={{ left: `${m.left + m.width}%`, zIndex: 0 }}
+                        />
+                      ))}
+
+                      {/* Bar */}
+                      <div
+                        className="absolute top-1/2 -translate-y-1/2 rounded-md flex items-center px-2 overflow-hidden select-none"
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                          height: 26,
+                          backgroundColor: color.bar,
+                          border: isCritical ? `2px solid #f97316` : `1.5px solid ${color.border}`,
+                          opacity: hovered ? 1 : 0.85,
+                          zIndex: 1,
+                          transition: "opacity 0.12s",
+                          minWidth: 6,
+                        }}
+                      >
+                        <span
+                          className="text-[10px] font-semibold truncate whitespace-nowrap"
+                          style={{ color: color.text }}
+                        >
+                          {dur}d — {item.itemName}
+                        </span>
+                      </div>
+
+                      {/* Hover tooltip */}
+                      {hovered && (
+                        <div
+                          className="absolute z-20 bg-white border border-slate-200 rounded-xl shadow-xl p-3 pointer-events-none text-xs min-w-[200px] max-w-[260px]"
+                          style={{
+                            top: "calc(100% + 4px)",
+                            left: `${Math.min(Math.max(leftPct, 2), 60)}%`,
+                          }}
+                        >
+                          <p className="font-semibold text-slate-900 mb-0.5">
+                            {item.itemName}
+                          </p>
+                          <p className="text-slate-500">
+                            {item.tradeGroup} · {item.contractorName}
+                          </p>
+                          <p className="text-slate-700 mt-1.5 font-medium">
+                            {fmtLocalDate(item.effectiveStart)} –{" "}
+                            {fmtLocalDate(item.clampedEnd)}
+                          </p>
+                          <p className="text-slate-500">
+                            {dur} day{dur !== 1 ? "s" : ""}
+                          </p>
+                          {isCritical && (
+                            <p className="text-orange-600 mt-1 font-medium">⬥ On critical path</p>
+                          )}
+                          {item.hasVerifiedDates && (
+                            <p className="text-emerald-600 mt-1">
+                              ✓ PM-verified dates
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Gap legend */}
+        {gaps.length > 0 && (
+          <div className="border-t border-slate-200 px-4 py-2 flex flex-wrap items-center gap-4 bg-slate-50 text-xs text-slate-500">
+            <div className="flex items-center gap-1.5">
+              <div
+                className="w-5 h-3 rounded"
+                style={{ background: "rgba(254,202,202,0.5)", border: "1px dashed #fca5a5" }}
+              />
+              <span>Gap period — {gaps.reduce((s, g) => s + g.days, 0)} total idle days</span>
+            </div>
+            {gaps.map((g, i) => (
+              <span key={i} className="text-red-500 font-medium">{g.days}d gap</span>
+            ))}
+            {criticalLinks.size > 0 && (
+              <div className="flex items-center gap-1.5 ml-auto">
+                <span className="text-orange-500 font-bold">⬥</span>
+                <span className="text-orange-600">Critical path — sequential dependency</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Trade color legend */}
+        <div className="border-t border-slate-200 px-4 py-2.5 flex flex-wrap gap-x-4 gap-y-1 bg-white">
+          {tradeGroups.map((tg) => {
+            const c = tradeColorMap.get(tg)!;
+            return (
+              <div key={tg} className="flex items-center gap-1.5">
+                <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: c.bar }} />
+                <span className="text-[11px] text-slate-600">{tg}</span>
+              </div>
+            );
+          })}
+          {showTodayLine && (
+            <div className="flex items-center gap-1.5 ml-auto">
+              <div className="w-4 h-3 rounded" style={{ background: "rgba(59,130,246,0.7)" }} />
+              <span className="text-[11px] text-blue-600">Today</span>
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* ── Idle Contractor Detection (Goal 4) ── */}
+      {idlePeriods.length > 0 && (
+        <div className="border border-amber-200 rounded-xl bg-amber-50 overflow-hidden shadow-sm">
+          <div className="px-4 py-2.5 border-b border-amber-100 flex items-center gap-2">
+            <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wide">Idle Periods</span>
+            <span className="text-[10px] text-amber-500 ml-1">Contractors with 3+ day gaps between assignments</span>
+          </div>
+          <div className="divide-y divide-amber-100">
+            {idlePeriods.map((p, i) => (
+              <div key={i} className="px-4 py-2.5 flex items-center gap-3 flex-wrap">
+                <span className="text-xs font-semibold text-slate-800 shrink-0">{p.contractor}</span>
+                <span className="text-[10px] text-amber-700 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full font-medium shrink-0">
+                  {p.idleDays} idle days
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  between <span className="font-medium text-slate-700">{p.from}</span> and <span className="font-medium text-slate-700">{p.to}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

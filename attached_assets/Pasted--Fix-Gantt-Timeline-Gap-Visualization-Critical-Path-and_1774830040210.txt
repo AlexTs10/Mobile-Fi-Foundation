@@ -1,0 +1,66 @@
+**Fix — Gantt Timeline: Gap Visualization, Critical Path, and Progress Insights**
+
+---
+
+**GOALS**
+
+The current Gantt chart shows trade bars and a gap total at the bottom. The goal is to make it genuinely useful for identifying what's slowing the project down and what needs attention today. Do not rebuild the chart from scratch — enhance what exists.
+
+---
+
+**GOAL 1 — Gap bands visible on the chart itself**
+
+Gaps between trades should be a visible shaded band directly on the Gantt chart spanning the full height of the chart, not just a label at the bottom. The band should be clearly distinguishable from active work periods. Label the band directly with the number of gap days. If there are multiple gaps throughout the project, each one gets its own band. The bottom summary showing total idle days can stay but the individual gaps must also be visible inline on the chart.
+
+---
+
+**GOAL 2 — Flag items running over estimated duration**
+
+If a line item has an estimated duration (from the SOW start/end dates Judson set) and the actual verified duration exceeds it, that bar should visually indicate it is over. Show how many days over directly on or near the bar. Items on time or under should look normal. This gives an immediate visual signal of which trades ran long without having to read individual numbers.
+
+---
+
+**GOAL 3 — Today line with projected completion**
+
+Draw a vertical line on the chart representing today's date. If the project is still in progress, show above or below the chart:
+- Projected completion date based on remaining line items and their average duration
+- Estimated remaining calendar days
+- Estimated additional holding cost based on remaining days — use a daily holding cost figure that can be configured per job or use a default (suggest $85/day as a default placeholder)
+
+If the project is complete, show actual total duration and total holding cost instead.
+
+---
+
+**GOAL 4 — Idle contractor detection**
+
+Below the Gantt chart, add an "Idle Periods" section. For each contractor assigned to this job, show if there is a gap between their last completed line item and their next assigned line item that has not started yet. Show: contractor name, how many idle days, between which two line items. Only show contractors with 3 or more idle days — single or two day gaps are normal transitions. This section should only appear if idle periods exist — hide it entirely if all contractors are moving continuously.
+
+---
+
+**GOAL 5 — What's blocking progress right now**
+
+Add a "Current Status" panel above the Gantt chart showing:
+- Which line items are currently in progress (started but not completed)
+- Which line items are ready to start (their predecessor trade is complete) but have not started yet
+- Which contractor is responsible for each
+- How many days since the last completed item
+
+This gives a one-glance answer to "what should I be following up on today" without having to read the full Gantt.
+
+---
+
+**GOAL 6 — Critical path indication**
+
+For trades that have a clear sequential dependency (one ends and the next starts the same day or the day after consistently), draw a simple connecting indicator between those bars showing they are linked. If a dependent trade is delayed, the connection should visually indicate the downstream impact. Keep this simple — the goal is to show which delays caused other delays, not to build a full project management dependency engine.
+
+---
+
+**ADDITIONAL CONTEXT**
+
+- All of these are visual and analytical enhancements — no new data collection required beyond what is already being captured
+- If date data is missing or incomplete for some line items, those items should still appear on the chart in a neutral state rather than causing errors or disappearing
+- On mobile the Gantt chart should collapse to the vertical chronological timeline view already built — the Gantt enhancements are desktop only
+- The holding cost calculation is an estimate for decision making purposes — label it clearly as estimated, not exact
+- Keep all existing chart functionality including color coding by trade, zoom, and scroll
+
+---
