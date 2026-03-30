@@ -54,6 +54,7 @@ import {
   RefreshCw,
   Calendar,
   Download,
+  Search,
 } from "lucide-react";
 
 // ─── Formatters ──────────────────────────────────────────────────────────────
@@ -557,6 +558,7 @@ function ScorecardTab() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortAsc, setSortAsc] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
 
   if (isLoading) {
     return (
@@ -582,7 +584,16 @@ function ScorecardTab() {
     );
   }
 
-  const sorted = [...data].sort((a, b) => {
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = q
+    ? data.filter(
+        (sc) =>
+          sc.name.toLowerCase().includes(q) ||
+          (sc.companyName ?? "").toLowerCase().includes(q)
+      )
+    : data;
+
+  const sorted = [...filtered].sort((a, b) => {
     let av = 0, bv = 0;
     if (sortKey === "name") return sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
     if (sortKey === "jobCount") { av = a.jobCount; bv = b.jobCount; }
@@ -615,6 +626,18 @@ function ScorecardTab() {
 
   return (
     <div>
+      {/* Search */}
+      <div className="relative mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+        <input
+          type="text"
+          placeholder="Search by contractor or company name…"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-sm"
+        />
+      </div>
+
       <div className="flex flex-wrap gap-2 mb-5">
         <span className="text-xs text-slate-400 self-center">Sort:</span>
         <SortBtn label="Name" k="name" />
@@ -624,15 +647,21 @@ function ScorecardTab() {
         <SortBtn label="MR Rate" k="mrRate" />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {sorted.map((sc) => (
-          <ContractorSummaryCard
-            key={sc.contractorId}
-            sc={sc}
-            onExpand={() => setSelectedId(sc.contractorId)}
-          />
-        ))}
-      </div>
+      {sorted.length === 0 ? (
+        <div className="text-center py-12 text-slate-400 text-sm">
+          No contractors match "{searchQuery}"
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {sorted.map((sc) => (
+            <ContractorSummaryCard
+              key={sc.contractorId}
+              sc={sc}
+              onExpand={() => setSelectedId(sc.contractorId)}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
