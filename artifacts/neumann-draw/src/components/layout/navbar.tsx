@@ -187,6 +187,19 @@ export function Navbar() {
 
       {user && mobileOpen && (
         <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
+          {/* Logged-in user info */}
+          <div className="flex items-center gap-3 px-2 py-3 mb-1 border-b border-slate-100">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground font-bold shadow-md shrink-0">
+              {initials}
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-semibold text-foreground truncate">{user.name}</span>
+              <span className="text-xs text-muted-foreground capitalize mt-0.5 inline-block px-2 py-0.5 rounded-full bg-secondary font-medium w-fit">
+                {user.role}
+              </span>
+            </div>
+          </div>
+
           {!isContractor && (
             <Link href="/jobs" onClick={() => setMobileOpen(false)}>
               <Button variant="ghost" className={navLinkClass(location.startsWith("/jobs"))}>
