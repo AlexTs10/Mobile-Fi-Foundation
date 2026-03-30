@@ -4,6 +4,7 @@ import {
   changeOrdersTable,
   lineItemsTable,
   jobsTable,
+  jobAssignmentsTable,
   usersTable,
   auditLogTable,
   jobMilestoneDatesTable,
@@ -475,6 +476,8 @@ router.post(
           resolvedParentId = newParent.id;
         }
 
+        const contractorUserId = co.requestedByUserId ?? null;
+
         const [newLi] = await db.insert(lineItemsTable).values({
           jobId,
           parentLineItemId: resolvedParentId,
@@ -485,11 +488,23 @@ router.post(
           unit: nl.unit.trim(),
           pricePerUnit: ppu.toFixed(2),
           totalBudgeted: total,
+          assignedToUserId: contractorUserId,
           wasMissingFromSow: true,
           postSowAddition: true,
           postSowReason: "Created from split change order approval",
           addedByUserId: user.id,
         }).returning();
+
+        // Ensure the contractor has a job assignment so the item appears in their builder
+        if (contractorUserId) {
+          const existing = await db
+            .select()
+            .from(jobAssignmentsTable)
+            .where(and(eq(jobAssignmentsTable.jobId, jobId), eq(jobAssignmentsTable.userId, contractorUserId)));
+          if (existing.length === 0) {
+            await db.insert(jobAssignmentsTable).values({ jobId, userId: contractorUserId });
+          }
+        }
 
         await db.insert(changeOrdersTable).values({
           jobId,
