@@ -342,6 +342,13 @@ router.delete(
           .where(eq(drawRequestsTable.jobId, id));
         const drawReqIds = drawReqs.map((r) => r.id);
 
+        // Collect all line item IDs for this job (needed to catch VPRs by lineItemId)
+        const jobLineItems = await tx
+          .select({ id: lineItemsTable.id })
+          .from(lineItemsTable)
+          .where(eq(lineItemsTable.jobId, id));
+        const lineItemIds = jobLineItems.map((li) => li.id);
+
         // 1. draw_request_line_items (child of draw_requests and line_items)
         if (drawReqIds.length > 0) {
           await tx
@@ -349,10 +356,16 @@ router.delete(
             .where(inArray(drawRequestLineItemsTable.drawRequestId, drawReqIds));
         }
 
-        // 2. vendor_payment_requests
+        // 2. vendor_payment_requests — delete by jobId AND by lineItemId (some VPRs
+        //    reference line items directly without a jobId, so both sweeps are needed)
         await tx
           .delete(vendorPaymentRequestsTable)
           .where(eq(vendorPaymentRequestsTable.jobId, id));
+        if (lineItemIds.length > 0) {
+          await tx
+            .delete(vendorPaymentRequestsTable)
+            .where(inArray(vendorPaymentRequestsTable.lineItemId, lineItemIds));
+        }
 
         // 3. template_cost_accuracy_log
         await tx
