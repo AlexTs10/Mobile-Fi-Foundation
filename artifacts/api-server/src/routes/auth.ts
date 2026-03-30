@@ -112,7 +112,7 @@ router.post("/register/portal", async (req, res) => {
   const {
     name, companyName, email, phone, password,
     tradeSpecialty,
-    achRouting, achAccount, achAccountType,
+    achNameOnAccount, achRouting, achAccount, achAccountType,
     legalName, taxIdType, taxId,
     w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
     languagePreference,
@@ -186,6 +186,7 @@ router.post("/register/portal", async (req, res) => {
       firstPaymentPending: true,
       tradeSpecialty: trimmedSpecialty,
       languagePreference: (languagePreference === "es" ? "es" : "en"),
+      achNameOnAccount: achNameOnAccount?.trim() || null,
       achRouting: achRouting?.trim() || null,
       achAccount: achAccount?.trim() || null,
       achAccountType: achAccountType?.trim() || null,
@@ -225,7 +226,7 @@ router.post("/register/:token", async (req, res) => {
   const {
     name, companyName, email, phone, password,
     tradeSpecialty,
-    achRouting, achAccount, achAccountType,
+    achNameOnAccount, achRouting, achAccount, achAccountType,
     legalName, taxIdType, taxId,
     w9AddressLine1, w9AddressLine2, w9City, w9State, w9Zip,
     languagePreference,
@@ -312,6 +313,7 @@ router.post("/register/:token", async (req, res) => {
       firstPaymentPending: true,
       tradeSpecialty: trimmedSpecialty,
       languagePreference: (languagePreference === "es" ? "es" : "en"),
+      achNameOnAccount: achNameOnAccount?.trim() || null,
       achRouting: achRouting || null,
       achAccount: achAccount || null,
       achAccountType: achAccountType || null,

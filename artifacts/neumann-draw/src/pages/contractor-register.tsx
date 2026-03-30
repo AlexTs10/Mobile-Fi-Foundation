@@ -38,6 +38,7 @@ export default function ContractorRegister() {
     languagePreference: language as "en" | "es",
     password: "",
     confirmPassword: "",
+    achNameOnAccount: "",
     achRouting: "",
     achAccount: "",
     achAccountType: "checking" as "checking" | "savings",
@@ -218,6 +219,63 @@ export default function ContractorRegister() {
                   <p className="text-xs text-slate-500 mt-1">
                     Select the trade or specialty that best describes your work.
                   </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Payment Information */}
+            <Card className="border-slate-200 shadow-xl shadow-slate-200/50">
+              <CardHeader className="bg-slate-50/50 border-b">
+                <CardTitle className="text-xl font-display">Payment Information</CardTitle>
+                <CardDescription>Bank account details for receiving payments.</CardDescription>
+              </CardHeader>
+              <CardContent className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="achNameOnAccount">Name on Account</Label>
+                  <Input
+                    id="achNameOnAccount"
+                    value={formData.achNameOnAccount}
+                    onChange={handleChange}
+                    placeholder="Name as it appears on your bank account"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="achRouting">Routing Number</Label>
+                  <Input
+                    id="achRouting"
+                    value={formData.achRouting}
+                    onChange={handleChange}
+                    placeholder="9-digit routing number"
+                    maxLength={9}
+                    inputMode="numeric"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="achAccount">Account Number</Label>
+                  <Input
+                    id="achAccount"
+                    value={formData.achAccount}
+                    onChange={handleChange}
+                    placeholder="Bank account number"
+                    inputMode="numeric"
+                  />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Account Type</Label>
+                  <RadioGroup
+                    value={formData.achAccountType}
+                    onValueChange={(val) => setFormData((prev) => ({ ...prev, achAccountType: val as "checking" | "savings" }))}
+                    className="flex gap-6"
+                  >
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="checking" id="acct-checking" />
+                      <Label htmlFor="acct-checking" className="cursor-pointer">Checking</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="savings" id="acct-savings" />
+                      <Label htmlFor="acct-savings" className="cursor-pointer">Savings</Label>
+                    </div>
+                  </RadioGroup>
                 </div>
               </CardContent>
             </Card>
