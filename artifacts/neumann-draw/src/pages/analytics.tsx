@@ -1694,7 +1694,7 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
 
   const totalDays =
     Math.round((maxEnd.getTime() - minStart.getTime()) / 86400000) + 1;
-  const pixelsPerDay = Math.max(18, Math.min(40, 900 / totalDays));
+  const pixelsPerDay = Math.max(32, Math.min(52, 900 / totalDays));
   const chartWidth = Math.max(600, Math.ceil(totalDays * pixelsPerDay));
 
   const toLeft = (dateStr: string) => {
