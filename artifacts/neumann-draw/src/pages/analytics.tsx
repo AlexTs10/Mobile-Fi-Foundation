@@ -1767,18 +1767,7 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
   const showTodayLine = todayDaysFromStart >= 0 && todayDaysFromStart <= totalDays;
   const isProjectComplete = today > maxEnd;
 
-  // Projected completion + holding cost
-  const futureItems = clampedItems.filter((i) => parseLocalDate(i.clampedEnd) >= today);
-  const projectedEndDate = futureItems.length > 0
-    ? futureItems.reduce((max, i) => {
-        const d = parseLocalDate(i.clampedEnd);
-        return d > max ? d : max;
-      }, parseLocalDate(futureItems[0].clampedEnd))
-    : null;
-  const remainingCalDays = projectedEndDate
-    ? Math.max(0, Math.round((projectedEndDate.getTime() - today.getTime()) / 86400000))
-    : 0;
-  const estimatedHoldingCost = remainingCalDays * HOLDING_COST_PER_DAY;
+  // Holding cost for completed projects
   const totalDurationActual = Math.round((maxEnd.getTime() - minStart.getTime()) / 86400000) + 1;
   const totalHoldingCost = totalDurationActual * HOLDING_COST_PER_DAY;
 
@@ -1814,18 +1803,6 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
       if (gap >= 3) {
         idlePeriods.push({ contractor, idleDays: gap, from: sorted[i].itemName, to: sorted[i + 1].itemName });
       }
-    }
-  }
-
-  // Critical path: pairs of items where end of A and start of B are 0-2 days apart
-  const criticalLinks = new Set<number>(); // indices of items that are "entry" into a link
-  for (let i = 0; i < clampedItems.length - 1; i++) {
-    const aEnd = parseLocalDate(clampedItems[i].clampedEnd);
-    const bStart = parseLocalDate(clampedItems[i + 1].effectiveStart);
-    const gap = Math.round((bStart.getTime() - aEnd.getTime()) / 86400000);
-    if (gap >= 0 && gap <= 2) {
-      criticalLinks.add(i);
-      criticalLinks.add(i + 1);
     }
   }
 
@@ -1878,25 +1855,6 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
         </div>
       )}
 
-      {/* ── Projected Completion / Holding Cost (Goal 3) ── */}
-      {!isProjectComplete && projectedEndDate && (
-        <div className="flex flex-wrap gap-3">
-          <div className="flex-1 min-w-[160px] bg-blue-50 border border-blue-100 rounded-lg px-3 py-2.5 text-xs">
-            <div className="text-[10px] text-blue-500 font-semibold uppercase tracking-wide mb-0.5">Projected Completion</div>
-            <div className="font-semibold text-blue-900">
-              {projectedEndDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-            </div>
-            <div className="text-blue-600">{remainingCalDays} calendar days remaining</div>
-          </div>
-          <div className="flex-1 min-w-[160px] bg-amber-50 border border-amber-100 rounded-lg px-3 py-2.5 text-xs">
-            <div className="text-[10px] text-amber-600 font-semibold uppercase tracking-wide mb-0.5">Est. Holding Cost Remaining</div>
-            <div className="font-semibold text-amber-900">
-              ${estimatedHoldingCost.toLocaleString()}
-            </div>
-            <div className="text-amber-600">${HOLDING_COST_PER_DAY}/day × {remainingCalDays} days (est.)</div>
-          </div>
-        </div>
-      )}
       {isProjectComplete && (
         <div className="flex flex-wrap gap-3">
           <div className="flex-1 min-w-[160px] bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2.5 text-xs">
@@ -1926,7 +1884,6 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
             </div>
             {clampedItems.map((item, idx) => {
               const color = tradeColorMap.get(item.tradeGroup)!;
-              const isCritical = criticalLinks.has(idx);
               return (
                 <div
                   key={item.lineItemId}
@@ -1953,9 +1910,6 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
                       {item.tradeGroup}
                     </div>
                   </div>
-                  {isCritical && (
-                    <span className="text-[9px] font-bold text-orange-500 flex-shrink-0" title="On critical path">⬥</span>
-                  )}
                 </div>
               );
             })}
@@ -2032,43 +1986,12 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
                   />
                 )}
 
-                {/* Critical path connectors (Goal 6) — thin lines between linked bars */}
-                {clampedItems.map((item, idx) => {
-                  if (!criticalLinks.has(idx) || idx === clampedItems.length - 1) return null;
-                  const nextItem = clampedItems[idx + 1];
-                  const aEndPct = toLeft(item.clampedEnd) + toWidth(item.effectiveStart, item.clampedEnd);
-                  const bStartPct = toLeft(nextItem.effectiveStart);
-                  if (bStartPct <= aEndPct) return null;
-                  const nextIdx = idx + 1;
-                  if (!criticalLinks.has(nextIdx)) return null;
-                  const aGap = Math.round(
-                    (parseLocalDate(nextItem.effectiveStart).getTime() - parseLocalDate(item.clampedEnd).getTime()) / 86400000
-                  );
-                  if (aGap < 0 || aGap > 2) return null;
-                  return (
-                    <div
-                      key={`cp-${idx}`}
-                      className="absolute pointer-events-none"
-                      style={{
-                        top: idx * ROW_HEIGHT + ROW_HEIGHT / 2,
-                        left: `${aEndPct}%`,
-                        width: `${bStartPct - aEndPct}%`,
-                        height: ROW_HEIGHT / 2 + 2,
-                        borderRight: "2px dashed #f97316",
-                        borderBottom: "2px dashed #f97316",
-                        zIndex: 2,
-                      }}
-                    />
-                  );
-                })}
-
                 {clampedItems.map((item, idx) => {
                   const color = tradeColorMap.get(item.tradeGroup)!;
                   const leftPct = toLeft(item.effectiveStart);
                   const widthPct = toWidth(item.effectiveStart, item.clampedEnd);
                   const dur = daysBetween(item.effectiveStart, item.clampedEnd);
                   const hovered = hoveredId === item.lineItemId;
-                  const isCritical = criticalLinks.has(idx);
 
                   return (
                     <div
@@ -2101,7 +2024,7 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
                           width: `${widthPct}%`,
                           height: 26,
                           backgroundColor: color.bar,
-                          border: isCritical ? `2px solid #f97316` : `1.5px solid ${color.border}`,
+                          border: `1.5px solid ${color.border}`,
                           opacity: hovered ? 1 : 0.85,
                           zIndex: 1,
                           transition: "opacity 0.12s",
@@ -2138,9 +2061,6 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
                           <p className="text-slate-500">
                             {dur} day{dur !== 1 ? "s" : ""}
                           </p>
-                          {isCritical && (
-                            <p className="text-orange-600 mt-1 font-medium">⬥ On critical path</p>
-                          )}
                           {item.hasVerifiedDates && (
                             <p className="text-emerald-600 mt-1">
                               ✓ PM-verified dates
@@ -2169,12 +2089,6 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
             {gaps.map((g, i) => (
               <span key={i} className="text-red-500 font-medium">{g.days}d gap</span>
             ))}
-            {criticalLinks.size > 0 && (
-              <div className="flex items-center gap-1.5 ml-auto">
-                <span className="text-orange-500 font-bold">⬥</span>
-                <span className="text-orange-600">Critical path — sequential dependency</span>
-              </div>
-            )}
           </div>
         )}
 
