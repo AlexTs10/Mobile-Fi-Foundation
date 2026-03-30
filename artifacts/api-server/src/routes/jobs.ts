@@ -1,6 +1,4 @@
 import { Router, type IRouter } from "express";
-import multer from "multer";
-import { parse } from "csv-parse/sync";
 import { db } from "@workspace/db";
 import {
   jobsTable,
@@ -27,7 +25,6 @@ import { authenticateToken, requireRole } from "../middlewares/auth.js";
 import materialsSpendingRouter from "./materials-spending.js";
 
 const router: IRouter = Router();
-const upload = multer({ storage: multer.memoryStorage() });
 
 // GET /api/jobs — all jobs or contractor-filtered
 router.get("/", authenticateToken, async (req, res) => {
@@ -1091,101 +1088,6 @@ router.patch(
     });
 
     res.json({ updated: ids.length });
-  }
-);
-
-// POST /api/jobs/:id/line-items/import — CSV import (pm/owner only)
-router.post(
-  "/:id/line-items/import",
-  authenticateToken,
-  requireRole("pm", "owner"),
-  upload.single("file"),
-  async (req, res) => {
-    const jobId = parseInt(req.params.id);
-
-    if (!req.file) {
-      res.status(400).json({ error: "No file uploaded" });
-      return;
-    }
-
-    const csvText = req.file.buffer.toString("utf-8");
-
-    let records: any[];
-    try {
-      records = parse(csvText, {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true,
-      });
-    } catch {
-      res.status(400).json({ error: "Invalid CSV format" });
-      return;
-    }
-
-    // Fetch all users for matching by name
-    const allUsers = await db.select().from(usersTable);
-
-    let imported = 0;
-    let assigned = 0;
-    let placeholder = 0;
-
-    for (const row of records) {
-      const trade = row.trade || row.Trade;
-      const description = row.description || row.Description;
-      const quantity = parseFloat(row.quantity || row.Quantity || "1");
-      const unit = row.unit || row.Unit || "lot";
-      const pricePerUnit = parseFloat(row.price_per_unit || row.PricePerUnit || "0");
-      const contractorName = row.assigned_contractor_name || row.AssignedContractorName || "";
-
-      if (!trade || !description || isNaN(quantity) || isNaN(pricePerUnit)) {
-        continue;
-      }
-
-      const total = (quantity * pricePerUnit).toFixed(2);
-
-      // Try to match contractor by name (exact match)
-      const matchedUser = allUsers.find(
-        (u) =>
-          u.role === "contractor" &&
-          u.name.toLowerCase() === contractorName.toLowerCase()
-      );
-
-      const assignedToUserId = matchedUser ? matchedUser.id : null;
-      const placeholderName = !matchedUser && contractorName ? contractorName : null;
-
-      await db.insert(lineItemsTable).values({
-        jobId,
-        trade,
-        description,
-        quantity: quantity.toString(),
-        unit,
-        pricePerUnit: pricePerUnit.toString(),
-        totalBudgeted: total,
-        assignedToUserId,
-        placeholderName,
-      });
-
-      // Create job assignment if matched
-      if (assignedToUserId) {
-        const existing = await db
-          .select()
-          .from(jobAssignmentsTable)
-          .where(eq(jobAssignmentsTable.userId, assignedToUserId));
-        const alreadyForThisJob = existing.some((a) => a.jobId === jobId);
-        if (!alreadyForThisJob) {
-          await db
-            .insert(jobAssignmentsTable)
-            .values({ jobId, userId: assignedToUserId });
-        }
-        assigned++;
-      } else {
-        placeholder++;
-      }
-
-      imported++;
-    }
-
-    res.json({ imported, assigned, placeholder });
   }
 );
 

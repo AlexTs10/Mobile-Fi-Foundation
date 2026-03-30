@@ -2345,15 +2345,6 @@ export default function JobDetail() {
               </div>
             </div>
           </div>
-          {isPrivileged && (
-            <div className="flex flex-wrap gap-3 mt-8 pt-6 border-t border-slate-100">
-              <Link href={`/jobs/${job.id}/import`}>
-                <Button variant="outline" className="bg-white">
-                  <FileSpreadsheet className="w-4 h-4 mr-2" />Import CSV
-                </Button>
-              </Link>
-            </div>
-          )}
         </div>
 
         {/* Statement of Work */}
@@ -2376,11 +2367,10 @@ export default function JobDetail() {
           <div className="bg-white border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center flex flex-col items-center">
             <FileSpreadsheet className="w-12 h-12 text-slate-300 mb-4" />
             <h3 className="text-lg font-bold text-slate-800">No line items yet</h3>
-            <p className="text-slate-500 mb-6 max-w-sm">Import a CSV or add a trade group to build out the statement of work.</p>
+            <p className="text-slate-500 mb-6 max-w-sm">Add a trade group to start building out the statement of work.</p>
             {canEdit && (
               <div className="flex gap-4">
                 <Button onClick={() => setAddingParent(true)}><FolderPlus className="w-4 h-4 mr-2" />Add Trade Group</Button>
-                <Link href={`/jobs/${job.id}/import`}><Button variant="outline">Import CSV</Button></Link>
               </div>
             )}
           </div>
