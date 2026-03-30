@@ -12,14 +12,12 @@ import {
   useRootCauseAnalytics,
   useTimelineAnalytics,
   useProjectTimeline,
-  useCostPerSqftAnalytics,
   type ContractorScorecard,
   type TradeRow,
   type OverallRating,
   type RootCauseRow,
   type TimelineRow,
   type ProjectTimelineItem,
-  type CostPerSqftRow,
 } from "@/hooks/use-analytics";
 import {
   useTemplates,
@@ -56,7 +54,6 @@ import {
   RefreshCw,
   Calendar,
   Download,
-  Ruler,
 } from "lucide-react";
 
 // ─── Formatters ──────────────────────────────────────────────────────────────
@@ -105,7 +102,7 @@ function scoreColor(score: number) {
 
 // ─── Tab definitions ──────────────────────────────────────────────────────────
 
-type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades" | "timeline" | "cost-per-sqft";
+type AnalyticsTab = "sow-gaps" | "scorecards" | "portfolio" | "trades" | "timeline";
 
 const TABS: { value: AnalyticsTab; label: string; icon: typeof BarChart3 }[] = [
   { value: "sow-gaps", label: "SOW Gaps", icon: FileText },
@@ -113,7 +110,6 @@ const TABS: { value: AnalyticsTab; label: string; icon: typeof BarChart3 }[] = [
   { value: "portfolio", label: "Portfolio", icon: TrendingUp },
   { value: "trades", label: "Trades", icon: Wrench },
   { value: "timeline", label: "Timeline", icon: Calendar },
-  { value: "cost-per-sqft", label: "Cost/sqft", icon: Ruler },
 ];
 
 // ─── Empty state ──────────────────────────────────────────────────────────────
@@ -2417,91 +2413,6 @@ function RootCauseTab() {
   );
 }
 
-// ─── Cost Per Sqft Tab ────────────────────────────────────────────────────────
-
-const RENOVATION_TYPE_LABELS: Record<string, string> = {
-  full_gut: "Full Gut",
-  kitchen_bath: "Kitchen & Bath",
-  addition: "Addition",
-  interior_refresh: "Interior Refresh",
-  exterior_only: "Exterior Only",
-  structural: "Structural",
-  mixed: "Mixed / Other",
-};
-
-function CostPerSqftTab() {
-  const { data, isLoading } = useCostPerSqftAnalytics();
-  const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-
-  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
-  if (!data?.length) return <EmptyState message="No jobs with square footage set yet. Add sqft to jobs to enable this analysis." />;
-
-  const avgCostPerSqft = data.reduce((s, r) => s + r.costPerSqft, 0) / data.length;
-
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <SectionHeader><Ruler className="w-4 h-4" />Cost Per Square Foot</SectionHeader>
-        <a
-          href={`${BASE}/api/analytics/cost-per-sqft-export`}
-          download="cost-per-sqft.csv"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:text-primary/80 transition-colors"
-        >
-          <Download className="w-3.5 h-3.5" />Export CSV
-        </a>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-        <StatCard label="Jobs Analyzed" value={data.length.toString()} />
-        <StatCard label="Avg Cost/sqft" value={`$${avgCostPerSqft.toFixed(2)}`} />
-        <StatCard label="Highest" value={`$${Math.max(...data.map(r => r.costPerSqft)).toFixed(2)}`} />
-      </div>
-
-      <Card className="border-slate-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200">
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Job</th>
-                <th className="text-right px-4 py-3 font-semibold text-slate-600">Type</th>
-                <th className="text-right px-4 py-3 font-semibold text-slate-600">Sqft</th>
-                <th className="text-right px-4 py-3 font-semibold text-slate-600">Budget/sqft</th>
-                <th className="text-right px-4 py-3 font-semibold text-slate-600">Paid/sqft</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data
-                .slice()
-                .sort((a, b) => b.costPerSqft - a.costPerSqft)
-                .map(row => (
-                  <tr key={row.jobId} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-4 py-3 text-slate-800 font-medium">{row.jobAddress}</td>
-                    <td className="px-4 py-3 text-right text-slate-500">
-                      {row.renovationType ? (RENOVATION_TYPE_LABELS[row.renovationType] ?? row.renovationType) : "—"}
-                    </td>
-                    <td className="px-4 py-3 text-right text-slate-700">{row.sqft.toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-primary">${row.costPerSqft.toFixed(2)}</td>
-                    <td className="px-4 py-3 text-right text-slate-600">${row.paidPerSqft.toFixed(2)}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <ResponsiveContainer width="100%" height={280}>
-        <BarChart data={data.slice().sort((a, b) => b.costPerSqft - a.costPerSqft).map(r => ({ address: r.jobAddress.split(",")[0], costPerSqft: r.costPerSqft }))}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-          <XAxis dataKey="address" tick={{ fontSize: 10 }} />
-          <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `$${v}`} />
-          <Tooltip formatter={(val) => [`$${Number(val).toFixed(2)}`, "Cost/sqft"]} />
-          <Bar dataKey="costPerSqft" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export default function AnalyticsPage() {
@@ -2555,7 +2466,6 @@ export default function AnalyticsPage() {
         {tab === "portfolio" && <PortfolioTab />}
         {tab === "trades" && <TradeTab />}
         {tab === "timeline" && <TimelineTab />}
-        {tab === "cost-per-sqft" && <CostPerSqftTab />}
       </main>
     </div>
   );
