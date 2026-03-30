@@ -61,7 +61,7 @@ export default function ContractorPaymentRequest() {
             {activeJobs.map((job, index) => {
               const totalBudgeted = (job as { totalBudgeted?: number }).totalBudgeted ?? 0;
               const totalDrawn = (job as { totalDrawn?: number }).totalDrawn ?? 0;
-              const remaining = totalBudgeted - totalDrawn;
+              const remaining = Math.max(0, totalBudgeted - totalDrawn);
               const lineItemCount = (job as { lineItemCount?: number }).lineItemCount ?? 0;
 
               return (
