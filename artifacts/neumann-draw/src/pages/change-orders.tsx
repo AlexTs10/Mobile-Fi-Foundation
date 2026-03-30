@@ -100,12 +100,6 @@ const ROOT_CAUSE_CATEGORIES = [
   { value: "other", label: "Other" },
 ];
 
-const COST_TYPE_OPTIONS = [
-  { value: "general", label: "General" },
-  { value: "labor", label: "Labor" },
-  { value: "constructionMaterials", label: "Const. Materials" },
-  { value: "designMaterials", label: "Design Materials" },
-];
 
 // ─── Approve Modal types ──────────────────────────────────────────────────────
 type COApprovePhase = "details" | "items" | "assign" | "confirm";
@@ -133,7 +127,6 @@ function ApproveModal({
   // Phase 1: details
   const [explanation, setExplanation] = useState("");
   const [rootCauseCategory, setRootCauseCategory] = useState("");
-  const [costType, setCostType] = useState<string>(co.costType || "general");
 
   // Phase 2: split items
   const [splitItems, setSplitItems] = useState<COSplitItemDraft[]>([
@@ -282,7 +275,7 @@ function ApproveModal({
         }
         return base;
       });
-      await splitApprove.mutateAsync({ id: co.id, pmExplanation: explanation.trim(), rootCauseCategory, costType, items });
+      await splitApprove.mutateAsync({ id: co.id, pmExplanation: explanation.trim(), rootCauseCategory, costType: "labor", items });
       toast({ title: "Change order approved", description: `Split into ${items.length} budget ${items.length === 1 ? "entry" : "entries"}.` });
       onClose();
     } catch (e: unknown) { setStepError(e instanceof Error ? e.message : "Approval failed"); }
@@ -440,18 +433,6 @@ function ApproveModal({
                 <SelectContent>
                   {ROOT_CAUSE_CATEGORIES.map(rc => (
                     <SelectItem key={rc.value} value={rc.value}>{rc.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <Label className="text-sm font-semibold text-slate-700 mb-2 block">Cost Type</Label>
-              <Select value={costType} onValueChange={setCostType}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {COST_TYPE_OPTIONS.map(opt => (
-                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -789,7 +770,6 @@ function AdminCOModal({ onClose }: { onClose: () => void }) {
   const [lineItemId, setLineItemId] = useState("");
   const [trade, setTrade] = useState("");
   const [amount, setAmount] = useState("");
-  const [costType, setCostType] = useState("general");
   const [description, setDescription] = useState("");
   const [adminReason, setAdminReason] = useState("");
 
@@ -827,7 +807,7 @@ function AdminCOModal({ onClose }: { onClose: () => void }) {
         lineItemId: parseInt(lineItemId),
         trade: trade.trim(),
         amountRequested: parseFloat(amount),
-        costType,
+        costType: "labor",
         description: description.trim(),
         submittedOnBehalfOfUserId: parseInt(contractorId),
         adminReason: adminReason.trim(),
@@ -910,18 +890,6 @@ function AdminCOModal({ onClose }: { onClose: () => void }) {
               <Label>Amount ($)</Label>
               <Input type="number" step="0.01" min="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Cost Type</Label>
-            <Select value={costType} onValueChange={setCostType}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {COST_TYPE_OPTIONS.map(opt => (
-                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="space-y-1.5">
