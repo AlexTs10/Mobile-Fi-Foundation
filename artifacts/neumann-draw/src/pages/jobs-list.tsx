@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { useJobs, useUpdateJobStatus, useDeleteJob } from "@/hooks/use-jobs";
-import { useJobStatuses } from "@/hooks/use-job-statuses";
 import { useAuth } from "@/hooks/use-auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
@@ -38,21 +37,16 @@ import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { toast } from "@/hooks/use-toast";
 
-type JobStatus = "active" | "complete" | "under_contract" | "under_renovation" | "listed" | "closed" | "archived";
+type JobStatus = "active" | "archived";
 
-const ALL_STATUSES: JobStatus[] = ["under_contract", "under_renovation", "listed", "closed", "archived", "active", "complete"];
+const ALL_STATUSES: JobStatus[] = ["active", "archived"];
 
 const STATUS_CONFIG: Record<JobStatus, { label: string; color: string }> = {
-  under_contract:  { label: "Under Contract",  color: "bg-yellow-100 text-yellow-800 border-yellow-200" },
-  under_renovation:{ label: "Under Renovation", color: "bg-blue-100 text-blue-800 border-blue-200" },
-  listed:          { label: "Listed",           color: "bg-purple-100 text-purple-800 border-purple-200" },
-  closed:          { label: "Closed",           color: "bg-green-100 text-green-800 border-green-200" },
-  archived:        { label: "Archived",         color: "bg-slate-100 text-slate-600 border-slate-200" },
-  active:          { label: "Active",           color: "bg-emerald-100 text-emerald-800 border-emerald-200" },
-  complete:        { label: "Complete",         color: "bg-slate-100 text-slate-800 border-slate-200" },
+  active:   { label: "Active",   color: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  archived: { label: "Archived", color: "bg-slate-100 text-slate-600 border-slate-200" },
 };
 
-const DEFAULT_VISIBLE: JobStatus[] = ["under_contract", "under_renovation", "listed", "closed", "active", "complete"];
+const DEFAULT_VISIBLE: JobStatus[] = ["active"];
 
 const formatMoney = (amount: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(amount);
@@ -63,9 +57,6 @@ export default function JobsList() {
   const { data: jobs, isLoading, error } = useJobs();
   const updateStatus = useUpdateJobStatus();
   const deleteJob = useDeleteJob();
-  const { data: activeStatusConfigs } = useJobStatuses(false);
-  const activeStatusNames = (activeStatusConfigs ?? []).map((s) => s.name) as JobStatus[];
-  const dropdownStatuses = activeStatusNames.length > 0 ? activeStatusNames : ALL_STATUSES;
   const isContractor = user?.role === "contractor";
 
   useEffect(() => {
@@ -88,7 +79,10 @@ export default function JobsList() {
     });
   };
 
-  const filteredJobs = jobs?.filter(j => visibleStatuses.has(j.status as JobStatus));
+  const filteredJobs = jobs?.filter(j => {
+    const isArchived = j.status === "archived";
+    return (isArchived && visibleStatuses.has("archived")) || (!isArchived && visibleStatuses.has("active"));
+  });
 
   const confirmStatusChange = async () => {
     if (!pendingStatusChange) return;
@@ -138,7 +132,7 @@ export default function JobsList() {
 
         {isPrivileged && (
           <div className="flex flex-wrap gap-2 mb-6">
-            {dropdownStatuses.map(s => {
+            {ALL_STATUSES.map(s => {
               const cfg = STATUS_CONFIG[s];
               const active = visibleStatuses.has(s);
               return (
@@ -242,7 +236,7 @@ export default function JobsList() {
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                {dropdownStatuses.map(s => (
+                                {ALL_STATUSES.map(s => (
                                   <SelectItem key={s} value={s}>
                                     {STATUS_CONFIG[s]?.label ?? s}
                                   </SelectItem>

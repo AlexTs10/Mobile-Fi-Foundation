@@ -144,7 +144,7 @@ router.patch(
     if (isNaN(id)) { res.status(400).json({ error: "Invalid job id" }); return; }
 
     const { status, stageDate } = req.body;
-    const validStatuses = ["active", "complete", "under_contract", "under_renovation", "listed", "closed", "archived"];
+    const validStatuses = ["active", "archived"];
     if (!status || !validStatuses.includes(status)) {
       res.status(400).json({ error: `status must be one of: ${validStatuses.join(", ")}` });
       return;
@@ -184,11 +184,6 @@ router.patch(
       });
     }
 
-    if (status === "complete" && job.status !== "complete") {
-      const { runCostAccuracyForJob } = await import("./template-cost-accuracy.js");
-      runCostAccuracyForJob(id).catch(() => {});
-    }
-
     res.json(updated);
   }
 );
@@ -210,8 +205,8 @@ router.post(
 
     if (!job) { res.status(404).json({ error: "Job not found" }); return; }
 
-    if (job.status !== "under_contract") {
-      res.status(400).json({ error: "Only jobs with status under_contract can have their SOW submitted" });
+    if (job.status === "archived") {
+      res.status(400).json({ error: "Cannot submit SOW on an archived job" });
       return;
     }
 
@@ -258,8 +253,8 @@ router.post(
 
     const [job] = await db.select().from(jobsTable).where(eq(jobsTable.id, jobId)).limit(1);
     if (!job) { res.status(404).json({ error: "Job not found" }); return; }
-    if (job.status !== "active" && job.status !== "complete") {
-      res.status(400).json({ error: "Job must be active or complete for PM edits" }); return;
+    if (job.status === "archived") {
+      res.status(400).json({ error: "Job must not be archived for PM edits" }); return;
     }
 
     const [lineItem] = await db

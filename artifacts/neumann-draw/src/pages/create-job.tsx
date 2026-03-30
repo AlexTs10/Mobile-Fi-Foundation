@@ -19,7 +19,7 @@ export default function CreateJob() {
   const { data: renovationTypes = [] } = useRenovationTypes();
   
   const [address, setAddress] = useState("");
-  const [status, setStatus] = useState<"under_contract" | "active" | "complete">("under_contract");
+  const status = "active";
   const [sqft, setSqft] = useState("");
   const [renovationType, setRenovationType] = useState("");
 
@@ -93,20 +93,6 @@ export default function CreateJob() {
                   autoFocus
                   required
                 />
-              </div>
-
-              <div className="space-y-3">
-                <Label htmlFor="status" className="text-base">Initial Status</Label>
-                <Select value={status} onValueChange={(val: any) => setStatus(val)}>
-                  <SelectTrigger className="h-12 text-base">
-                    <SelectValue placeholder="Select status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="under_contract">Under Contract</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="complete">Complete</SelectItem>
-                  </SelectContent>
-                </Select>
               </div>
 
               <div className="grid grid-cols-2 gap-4">

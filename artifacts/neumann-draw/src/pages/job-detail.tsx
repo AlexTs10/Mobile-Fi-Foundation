@@ -2644,7 +2644,7 @@ export default function JobDetail() {
         })()}
 
         {/* SOW Submit button / submitted badge */}
-        {canEdit && !isContractor && jobStatus === "under_contract" && (
+        {canEdit && !isContractor && !sowSubmittedAt && (
           <div className="mt-6 flex flex-wrap gap-3">
             <Button
               className="w-full sm:w-auto h-12 px-8 text-base font-semibold bg-green-600 hover:bg-green-700 text-white shadow-sm"
@@ -2663,7 +2663,7 @@ export default function JobDetail() {
             </Button>
           </div>
         )}
-        {!isContractor && isPrivileged && jobStatus !== "under_contract" && canEdit && (
+        {!isContractor && isPrivileged && !!sowSubmittedAt && canEdit && (
           <div className="mt-6">
             <Button
               variant="outline"

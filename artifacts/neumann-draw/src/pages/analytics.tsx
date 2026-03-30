@@ -682,11 +682,6 @@ const PERIODS: { value: Period; label: string }[] = [
 const JOB_STATUSES = [
   { value: "all", label: "All Statuses" },
   { value: "active", label: "Active" },
-  { value: "complete", label: "Complete" },
-  { value: "under_contract", label: "Under Contract" },
-  { value: "under_renovation", label: "Under Renovation" },
-  { value: "listed", label: "Listed" },
-  { value: "closed", label: "Closed" },
   { value: "archived", label: "Archived" },
 ];
 

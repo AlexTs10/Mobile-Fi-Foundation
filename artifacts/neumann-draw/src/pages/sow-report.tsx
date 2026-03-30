@@ -20,16 +20,11 @@ import {
   Search,
 } from "lucide-react";
 
-const ALL_JOB_STATUSES = ["active", "under_contract", "under_renovation", "listed", "complete", "closed", "archived"] as const;
+const ALL_JOB_STATUSES = ["active", "archived"] as const;
 type JobStatus = typeof ALL_JOB_STATUSES[number];
 
 const STATUS_LABELS: Record<JobStatus, string> = {
   active: "Active",
-  under_contract: "Under Contract",
-  under_renovation: "Under Renovation",
-  listed: "Listed",
-  complete: "Complete",
-  closed: "Closed",
   archived: "Archived",
 };
 
