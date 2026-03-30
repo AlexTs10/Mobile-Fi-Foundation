@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { HardHat, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { HardHat, ArrowRight, Eye, EyeOff, CheckCircle2, Copy, ExternalLink } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LanguageToggle } from "@/components/ui/language-toggle";
 import { useLanguage } from "@/hooks/use-language";
+import { useToast } from "@/hooks/use-toast";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -51,6 +52,137 @@ function PasswordInput({
   );
 }
 
+function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
+  const { toast } = useToast();
+  const [email, setEmail] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [resetUrl, setResetUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${BASE}/api/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Something went wrong.");
+        return;
+      }
+      setResetUrl(data.resetUrl ?? null);
+    } catch {
+      setError("Connection error. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const copyLink = () => {
+    if (resetUrl) {
+      navigator.clipboard.writeText(resetUrl);
+      toast({ title: "Copied", description: "Reset link copied to clipboard." });
+    }
+  };
+
+  return (
+    <Card className="border-border/50 shadow-2xl shadow-black/5 bg-background/80 backdrop-blur-sm p-2 sm:p-4">
+      <CardHeader>
+        <CardTitle className="text-2xl text-center">
+          {resetUrl ? "Reset Link Ready" : "Forgot Password"}
+        </CardTitle>
+        <CardDescription className="text-center text-base">
+          {resetUrl
+            ? "Copy the link below and share it with the user."
+            : "Enter the account email to generate a password reset link."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {resetUrl ? (
+          <div className="space-y-5">
+            <div className="flex items-center gap-2 p-3 bg-muted rounded-lg border">
+              <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" />
+              <span className="text-sm text-muted-foreground break-all flex-1">{resetUrl}</span>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={copyLink}>
+                <Copy className="w-4 h-4 mr-2" />
+                Copy Link
+              </Button>
+              <Button variant="outline" className="flex-1" onClick={() => window.open(resetUrl, "_blank")}>
+                <ExternalLink className="w-4 h-4 mr-2" />
+                Open Link
+              </Button>
+            </div>
+            <p className="text-xs text-center text-muted-foreground">
+              This link expires in 1 hour.
+            </p>
+            <Button variant="ghost" className="w-full" onClick={onBack}>
+              Back to Sign In
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg text-center"
+              >
+                {error}
+              </motion.div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="fp-email">Email Address</Label>
+              <Input
+                id="fp-email"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setError(null); }}
+                autoComplete="email"
+                autoFocus
+                required
+              />
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full group"
+              size="lg"
+              isLoading={isLoading}
+              disabled={!email || isLoading}
+            >
+              {!isLoading && (
+                <>
+                  Generate Reset Link
+                  <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </>
+              )}
+            </Button>
+
+            <p className="text-center text-sm text-muted-foreground">
+              <button
+                type="button"
+                className="text-primary font-medium hover:underline"
+                onClick={onBack}
+              >
+                Back to Sign In
+              </button>
+            </p>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   const { login } = useAuth();
   const [, setLocation] = useLocation();
@@ -59,6 +191,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showForgot, setShowForgot] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,6 +210,22 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
       setIsLoading(false);
     }
   };
+
+  if (showForgot) {
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div
+          key="forgot"
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -20 }}
+          transition={{ duration: 0.2 }}
+        >
+          <ForgotPasswordPanel onBack={() => setShowForgot(false)} />
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
 
   return (
     <Card className="border-border/50 shadow-2xl shadow-black/5 bg-background/80 backdrop-blur-sm p-2 sm:p-4">
@@ -113,7 +262,16 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="login-password">Password</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="login-password">Password</Label>
+                <button
+                  type="button"
+                  className="text-xs text-primary hover:underline"
+                  onClick={() => setShowForgot(true)}
+                >
+                  Forgot password?
+                </button>
+              </div>
               <PasswordInput
                 id="login-password"
                 value={password}

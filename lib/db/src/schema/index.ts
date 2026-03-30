@@ -45,6 +45,8 @@ export const usersTable = pgTable("users", {
   w9City: text("w9_city"),
   w9State: text("w9_state"),
   w9Zip: text("w9_zip"),
+  passwordResetToken: text("password_reset_token"),
+  passwordResetExpiry: timestamp("password_reset_expiry"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

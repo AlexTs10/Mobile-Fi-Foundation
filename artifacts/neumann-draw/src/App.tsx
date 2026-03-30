@@ -33,6 +33,7 @@ import ContractorPortal from "@/pages/contractor-portal";
 import ContractorPaymentRequest from "@/pages/contractor-payment-request";
 import ContractorPaymentRequestForm from "@/pages/contractor-payment-request-form";
 import ContractorProfile from "@/pages/contractor-profile";
+import ResetPassword from "@/pages/reset-password";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -139,6 +140,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Login} />
+      <Route path="/reset-password/:token" component={ResetPassword} />
       <Route path="/register" component={ContractorRegister} />
       <Route path="/register/:token" component={ContractorRegister} />
 

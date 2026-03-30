@@ -380,4 +380,84 @@ router.post("/register/:token", async (req, res) => {
   });
 });
 
+// POST /api/auth/forgot-password — generate a password reset token
+router.post("/forgot-password", async (req, res) => {
+  const { email } = req.body as { email?: string };
+  if (!email || typeof email !== "string") {
+    res.status(400).json({ error: "Email is required" });
+    return;
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const [user] = await db
+    .select({ id: usersTable.id, email: usersTable.email })
+    .from(usersTable)
+    .where(eq(usersTable.email, normalizedEmail))
+    .limit(1);
+
+  if (!user) {
+    res.json({ message: "If an account with that email exists, a reset link has been generated." });
+    return;
+  }
+
+  const token = randomBytes(32).toString("hex");
+  const expiry = new Date(Date.now() + 60 * 60 * 1000);
+
+  await db
+    .update(usersTable)
+    .set({ passwordResetToken: token, passwordResetExpiry: expiry })
+    .where(eq(usersTable.id, user.id));
+
+  const appUrl = process.env.REPLIT_DEV_DOMAIN
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}/reset-password/${token}`
+    : `http://localhost:3000/reset-password/${token}`;
+
+  console.log(`[PASSWORD RESET] Reset link for ${user.email}: ${appUrl}`);
+
+  res.json({
+    message: "Reset link generated.",
+    resetUrl: appUrl,
+  });
+});
+
+// POST /api/auth/reset-password — consume token and set new password
+router.post("/reset-password", async (req, res) => {
+  const { token, password } = req.body as { token?: string; password?: string };
+  if (!token || !password) {
+    res.status(400).json({ error: "Token and new password are required" });
+    return;
+  }
+  if (password.length < 8) {
+    res.status(400).json({ error: "Password must be at least 8 characters" });
+    return;
+  }
+
+  const now = new Date();
+  const [user] = await db
+    .select({ id: usersTable.id, passwordResetExpiry: usersTable.passwordResetExpiry })
+    .from(usersTable)
+    .where(eq(usersTable.passwordResetToken, token))
+    .limit(1);
+
+  if (!user) {
+    res.status(400).json({ error: "Invalid or expired reset link" });
+    return;
+  }
+
+  if (!user.passwordResetExpiry || user.passwordResetExpiry < now) {
+    res.status(400).json({ error: "This reset link has expired. Please request a new one." });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  await db
+    .update(usersTable)
+    .set({ passwordHash, passwordResetToken: null, passwordResetExpiry: null })
+    .where(eq(usersTable.id, user.id));
+
+  res.json({ message: "Password updated successfully. You can now sign in." });
+});
+
 export default router;
