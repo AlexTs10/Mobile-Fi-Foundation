@@ -51,7 +51,7 @@ router.get("/", authenticateToken, async (req, res) => {
         createdByUserId: jobsTable.createdByUserId,
         createdAt: jobsTable.createdAt,
         lineItemCount: sql<number>`count(${lineItemsTable.id})::int`,
-        totalBudgeted: sql<number>`coalesce(sum(${lineItemsTable.totalBudgeted}::numeric), 0)::float + coalesce((
+        totalBudgeted: sql<number>`coalesce(sum(${lineItemsTable.quantity}::numeric * ${lineItemsTable.pricePerUnit}::numeric), 0)::float + coalesce((
           select sum(co.amount_requested::numeric)
           from change_orders co
           join line_items co_li on co_li.id = co.line_item_id
