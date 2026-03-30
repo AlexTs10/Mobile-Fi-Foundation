@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useUsers, useDeleteUser } from "@/hooks/use-users";
-import { useJobStatuses, useToggleJobStatus } from "@/hooks/use-job-statuses";
 import { useAllTrades, useCreateTrade, useToggleTrade } from "@/hooks/use-trades";
 import {
   useAllContractorSpecialties,
@@ -26,23 +25,10 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer, HardHat, Home, Search, Trash2, Briefcase } from "lucide-react";
+import { Plus, Users, Loader2, Building2, Mail, Phone, Hammer, HardHat, Home, Search, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
-
-const JOB_STATUSES = ["active", "under_contract", "under_renovation", "listed", "complete", "closed", "archived"] as const;
-type JobStatus = typeof JOB_STATUSES[number];
-
-const STATUS_CONFIG: Record<JobStatus, { label: string; color: string }> = {
-  active:           { label: "Active",            color: "bg-green-100 text-green-800 border-green-200" },
-  under_contract:   { label: "Under Contract",    color: "bg-blue-100 text-blue-800 border-blue-200" },
-  under_renovation: { label: "Under Renovation",  color: "bg-amber-100 text-amber-800 border-amber-200" },
-  listed:           { label: "Listed",            color: "bg-purple-100 text-purple-800 border-purple-200" },
-  complete:         { label: "Complete",          color: "bg-teal-100 text-teal-800 border-teal-200" },
-  closed:           { label: "Closed",            color: "bg-slate-100 text-slate-700 border-slate-200" },
-  archived:         { label: "Archived",          color: "bg-slate-100 text-slate-500 border-slate-200" },
-};
 
 const ROLE_COLORS: Record<string, string> = {
   owner: "bg-purple-100 text-purple-800 border-purple-200",
@@ -51,7 +37,7 @@ const ROLE_COLORS: Record<string, string> = {
   contractor: "bg-green-100 text-green-800 border-green-200",
 };
 
-type PageTab = "team" | "trades" | "specialties" | "renovation-types" | "jobs";
+type PageTab = "team" | "trades" | "specialties" | "renovation-types";
 
 function TradesSettings() {
   const { data: trades, isLoading } = useAllTrades();
@@ -494,104 +480,6 @@ function RenovationTypesSettings() {
   );
 }
 
-function JobStatusesSettings() {
-  const { data: statuses, isLoading } = useJobStatuses(true);
-  const toggleStatus = useToggleJobStatus();
-  const { toast } = useToast();
-
-  const activeStatuses = (statuses ?? []).filter((s) => s.active);
-  const inactiveStatuses = (statuses ?? []).filter((s) => !s.active);
-
-  const handleToggle = async (id: number, active: boolean, label: string) => {
-    try {
-      await toggleStatus.mutateAsync({ id, active });
-      toast({
-        title: active ? "Status activated" : "Status deactivated",
-        description: `"${label}" is now ${active ? "visible" : "hidden"} in the status dropdown.`,
-      });
-    } catch (err: unknown) {
-      toast({
-        title: "Failed to update status",
-        description: err instanceof Error ? err.message : "An error occurred",
-        variant: "destructive",
-      });
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="w-6 h-6 animate-spin mr-3" />
-        <p>Loading job statuses…</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="w-full space-y-6">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-          Active Statuses ({activeStatuses.length})
-        </h3>
-        <div className="space-y-2">
-          {activeStatuses.map((status) => (
-            <div
-              key={status.id}
-              className="flex items-center justify-between px-4 py-3 bg-white rounded-lg border border-slate-200 shadow-sm"
-            >
-              <div className="flex items-center gap-3">
-                <div className={`w-2.5 h-2.5 rounded-full ${STATUS_CONFIG[status.name as JobStatus]?.color?.match(/bg-\S+/)?.[0] ?? "bg-slate-400"}`} />
-                <span className="font-medium text-slate-800">{status.label}</span>
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-slate-400 hover:text-red-600 hover:bg-red-50 text-xs h-7"
-                onClick={() => handleToggle(status.id, false, status.label)}
-                disabled={toggleStatus.isPending}
-              >
-                Deactivate
-              </Button>
-            </div>
-          ))}
-          {activeStatuses.length === 0 && (
-            <p className="text-sm text-slate-400 py-4 text-center">No active statuses.</p>
-          )}
-        </div>
-      </div>
-
-      {inactiveStatuses.length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">
-            Deactivated Statuses ({inactiveStatuses.length})
-          </h3>
-          <div className="space-y-2">
-            {inactiveStatuses.map((status) => (
-              <div
-                key={status.id}
-                className="flex items-center justify-between px-4 py-3 bg-slate-50 rounded-lg border border-slate-200"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-2.5 h-2.5 rounded-full bg-slate-200" />
-                  <span className="text-slate-400 line-through">{status.label}</span>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-slate-400 hover:text-green-700 hover:bg-green-50 text-xs h-7"
-                  onClick={() => handleToggle(status.id, true, status.label)}
-                  disabled={toggleStatus.isPending}
-                >
-                  Reactivate
-                </Button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export default function Team() {
   const { user } = useAuth();
@@ -648,8 +536,6 @@ export default function Team() {
                 ? "Trade Groups"
                 : tab === "specialties"
                 ? "Specialties"
-                : tab === "jobs"
-                ? "Job Statuses"
                 : "Project Types"}
             </h1>
             <p className="mt-2 text-slate-600">
@@ -659,8 +545,6 @@ export default function Team() {
                 ? "Manage available trades for change order requests."
                 : tab === "specialties"
                 ? "Manage contractor specialty options on the registration form."
-                : tab === "jobs"
-                ? "Choose which statuses are available in the job status dropdown."
                 : "Manage project type options available when creating jobs."}
             </p>
           </div>
@@ -721,27 +605,11 @@ export default function Team() {
                   <span className="hidden sm:inline">Project Types</span>
                 </button>
               )}
-              {(canManageTrades || isOwner) && (
-                <button
-                  onClick={() => setTab("jobs")}
-                  className={`flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
-                    tab === "jobs"
-                      ? "border-primary text-primary"
-                      : "border-transparent text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  <Briefcase className="w-4 h-4" />
-                  <span className="hidden sm:inline">Job Statuses</span>
-                  <span className="sm:hidden">Jobs</span>
-                </button>
-              )}
             </div>
           </div>
         )}
 
-        {tab === "jobs" ? (
-          <JobStatusesSettings />
-        ) : tab === "renovation-types" ? (
+        {tab === "renovation-types" ? (
           <RenovationTypesSettings />
         ) : tab === "specialties" ? (
           <ContractorSpecialtiesSettings />
