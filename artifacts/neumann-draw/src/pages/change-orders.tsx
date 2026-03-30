@@ -1443,6 +1443,26 @@ function ChangeOrderRow({
                   </div>
                 )}
 
+                {/* Contractor CTA — approved CO, ready to request payment */}
+                {!isPrivileged && co.status === "approved" && (
+                  <div className="px-5 pb-5">
+                    <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <CheckCircle className="w-4 h-4 text-green-600 flex-shrink-0" />
+                        <span className="text-sm font-semibold text-green-800">Change order approved</span>
+                      </div>
+                      <p className="text-xs text-green-700 mb-3 leading-relaxed">
+                        Once you've completed this work, submit a payment request and enter the dates the work was done.
+                      </p>
+                      <Link href={`/jobs/${co.jobId}/draw-request/new`} onClick={(e) => e.stopPropagation()}>
+                        <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white h-8 text-xs w-full">
+                          Request Payment for This Work
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                )}
+
                 {/* Actions */}
                 {(isPrivileged || isOwner) && (
                   <div className="px-5 pb-5 flex flex-wrap gap-2">
