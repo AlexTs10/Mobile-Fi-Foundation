@@ -145,6 +145,30 @@ export default function ContractorRegister() {
         <form onSubmit={handleSubmit}>
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
 
+            {/* Preferred Language — top of form */}
+            <Card className="border-slate-200 shadow-xl shadow-slate-200/50">
+              <CardContent className="pt-6">
+                <div className="space-y-2">
+                  <Label htmlFor="languagePreference">Preferred Language</Label>
+                  <Select
+                    value={formData.languagePreference}
+                    onValueChange={(val) => {
+                      setFormData((prev) => ({ ...prev, languagePreference: val as "en" | "es" }));
+                      setLanguage(val as "en" | "es");
+                    }}
+                  >
+                    <SelectTrigger id="languagePreference">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="en">English</SelectItem>
+                      <SelectItem value="es">Español</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Basic Info */}
             <Card className="border-slate-200 shadow-xl shadow-slate-200/50">
               <CardHeader className="bg-slate-50/50 border-b">
@@ -166,24 +190,6 @@ export default function ContractorRegister() {
                 <div className="space-y-2">
                   <Label htmlFor="phone">Phone Number *</Label>
                   <Input id="phone" type="tel" value={formData.phone} onChange={handleChange} required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="languagePreference">Preferred Language</Label>
-                  <Select
-                    value={formData.languagePreference}
-                    onValueChange={(val) => {
-                      setFormData((prev) => ({ ...prev, languagePreference: val as "en" | "es" }));
-                      setLanguage(val as "en" | "es");
-                    }}
-                  >
-                    <SelectTrigger id="languagePreference">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="en">English</SelectItem>
-                      <SelectItem value="es">Español</SelectItem>
-                    </SelectContent>
-                  </Select>
                 </div>
                 <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor="tradeSpecialty">Trade Specialty *</Label>
