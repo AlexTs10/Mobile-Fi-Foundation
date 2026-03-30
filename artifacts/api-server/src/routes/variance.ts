@@ -67,6 +67,7 @@ async function buildVarianceForJobs(jobIds: number[]): Promise<JobVariance[]> {
       postSowReason: lineItemsTable.postSowReason,
       addedByUserId: lineItemsTable.addedByUserId,
       assignedToUserId: lineItemsTable.assignedToUserId,
+      parentLineItemId: lineItemsTable.parentLineItemId,
       contractorName: usersTable.name,
     })
     .from(lineItemsTable)
@@ -99,8 +100,9 @@ async function buildVarianceForJobs(jobIds: number[]): Promise<JobVariance[]> {
       .filter((li) => !li.wasMissingFromSow)
       .reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
 
+    // Only leaf items (with a parent) count as "missing from SOW" — trade group headers are excluded
     const missingLineItemsTotal = jobLineItems
-      .filter((li) => li.wasMissingFromSow)
+      .filter((li) => li.wasMissingFromSow && li.parentLineItemId !== null)
       .reduce((s, li) => s + parseFloat(li.totalBudgeted), 0);
 
     const approvedChangeOrdersTotal = jobCOs.reduce(
@@ -116,7 +118,7 @@ async function buildVarianceForJobs(jobIds: number[]): Promise<JobVariance[]> {
         : 0;
 
     const missingLineItems: VarianceLineItem[] = jobLineItems
-      .filter((li) => li.wasMissingFromSow)
+      .filter((li) => li.wasMissingFromSow && li.parentLineItemId !== null)
       .map((li) => ({
         id: li.id,
         trade: li.trade,
