@@ -2527,7 +2527,12 @@ export default function DrawRequestsPage() {
                 return (
                   <button
                     key={tab}
-                    onClick={() => setContractorTab(tab)}
+                    onClick={() => {
+                      setContractorTab(tab);
+                      if (tab === "change-order" && changeOrderFilter === "paid") {
+                        setChangeOrderFilter("pending");
+                      }
+                    }}
                     className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
                       contractorTab === tab
                         ? "border-primary text-primary"
@@ -2559,7 +2564,7 @@ export default function DrawRequestsPage() {
 
             {/* Filter pills */}
             <div className="flex gap-1 mb-6 p-1 bg-slate-100 rounded-xl overflow-x-auto">
-              {TABS.map((tab) => {
+              {TABS.filter((tab) => contractorTab !== "change-order" || tab.value !== "paid").map((tab) => {
                 const activeFilter = contractorTab === "payment" ? paymentFilter : changeOrderFilter;
                 const setActiveFilter = contractorTab === "payment" ? setPaymentFilter : setChangeOrderFilter;
                 const pendingBadge = contractorTab === "payment" ? pendingPayments : pendingChangeOrders;
