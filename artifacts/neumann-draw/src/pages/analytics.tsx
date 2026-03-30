@@ -1771,19 +1771,6 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
   const totalDurationActual = Math.round((maxEnd.getTime() - minStart.getTime()) / 86400000) + 1;
   const totalHoldingCost = totalDurationActual * HOLDING_COST_PER_DAY;
 
-  // Current status panel data
-  const inProgress = clampedItems.filter((i) => {
-    const s = parseLocalDate(i.effectiveStart);
-    const e = parseLocalDate(i.clampedEnd);
-    return s <= today && e >= today;
-  });
-  const upcoming = clampedItems.filter((i) => parseLocalDate(i.effectiveStart) > today);
-  const completed = clampedItems.filter((i) => parseLocalDate(i.clampedEnd) < today);
-  const lastCompletedItem = completed.length > 0 ? completed[completed.length - 1] : null;
-  const daysSinceLast = lastCompletedItem
-    ? Math.round((today.getTime() - parseLocalDate(lastCompletedItem.clampedEnd).getTime()) / 86400000)
-    : null;
-
   // Idle contractor detection (3+ day gaps per contractor)
   const contractorMap = new Map<string, typeof clampedItems>();
   for (const item of clampedItems) {
@@ -1812,49 +1799,6 @@ function GanttChart({ items }: { items: ProjectTimelineItem[] }) {
 
   return (
     <div className="space-y-3">
-      {/* ── Current Status Panel (Goal 5) ── */}
-      {!isProjectComplete && (inProgress.length > 0 || upcoming.length > 0) && (
-        <div className="border border-slate-200 rounded-xl bg-white shadow-sm overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center gap-2">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Current Status</span>
-            {daysSinceLast !== null && (
-              <span className="text-[10px] text-slate-400 ml-auto">Last completed {daysSinceLast}d ago</span>
-            )}
-          </div>
-          <div className="divide-y divide-slate-50">
-            {inProgress.map((item) => (
-              <div key={item.lineItemId} className="flex items-center gap-3 px-4 py-2.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0 animate-pulse" />
-                <div className="flex-1 min-w-0">
-                  <span className="text-xs font-semibold text-slate-800">{item.itemName}</span>
-                  <span className="text-[10px] text-slate-400 ml-2">{item.tradeGroup}</span>
-                </div>
-                <span className="text-[10px] text-slate-500 shrink-0">{item.contractorName}</span>
-                <span className="text-[10px] font-medium text-emerald-600 shrink-0 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">In Progress</span>
-              </div>
-            ))}
-            {upcoming.slice(0, 3).map((item) => (
-              <div key={item.lineItemId} className="flex items-center gap-3 px-4 py-2.5">
-                <span className="w-2 h-2 rounded-full bg-blue-300 flex-shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <span className="text-xs font-medium text-slate-700">{item.itemName}</span>
-                  <span className="text-[10px] text-slate-400 ml-2">{item.tradeGroup}</span>
-                </div>
-                <span className="text-[10px] text-slate-500 shrink-0">{item.contractorName}</span>
-                <span className="text-[10px] text-slate-500 shrink-0">
-                  starts {fmtLocalDate(item.effectiveStart)}
-                </span>
-              </div>
-            ))}
-            {upcoming.length > 3 && (
-              <div className="px-4 py-2 text-[10px] text-slate-400">
-                +{upcoming.length - 3} more upcoming
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       {isProjectComplete && (
         <div className="flex flex-wrap gap-3">
           <div className="flex-1 min-w-[160px] bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2.5 text-xs">
