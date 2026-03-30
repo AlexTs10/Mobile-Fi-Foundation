@@ -2075,7 +2075,7 @@ function VendorPaymentMarkPaidButton({ vpr }: { vpr: VendorPaymentRequest }) {
 }
 
 // ─── Vendor Request Card ──────────────────────────────────────────────────────
-function VendorRequestCard({ vpr, onApprove, onReject, linked }: { vpr: VendorPaymentRequest; onApprove: () => void; onReject: () => void; linked?: boolean }) {
+function VendorRequestCard({ vpr, onApprove, onReject, linked, readonly }: { vpr: VendorPaymentRequest; onApprove: () => void; onReject: () => void; linked?: boolean; readonly?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const vprStatusColors: Record<string, string> = {
     pending: "bg-yellow-100 text-yellow-800 border-yellow-200",
@@ -2131,13 +2131,13 @@ function VendorRequestCard({ vpr, onApprove, onReject, linked }: { vpr: VendorPa
                   </div>
                 )}
                 {vpr.rejectionReason && <DetailRow label="Rejection reason" value={vpr.rejectionReason} />}
-                {vpr.status === "pending" && (
+                {!readonly && vpr.status === "pending" && (
                   <div className="flex gap-3 pt-2">
                     <Button size="sm" className="bg-green-600 hover:bg-green-700 flex-1" onClick={onApprove}><CheckCircle className="h-4 w-4 mr-2" />Approve & Match to Budget</Button>
                     <Button size="sm" variant="destructive" className="flex-1" onClick={onReject}><XCircle className="h-4 w-4 mr-2" />Reject</Button>
                   </div>
                 )}
-                {vpr.status === "approved" && vpr.splitCount && vpr.splitCount > 1 && (
+                {!readonly && vpr.status === "approved" && vpr.splitCount && vpr.splitCount > 1 && (
                   <VendorPaymentMarkPaidButton vpr={vpr} />
                 )}
               </div>
@@ -2470,6 +2470,18 @@ export default function DrawRequestsPage() {
       return true;
     })
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  // Contractor's own vendor payment requests (unlinked and linked)
+  const myVendorRequests = (vendorRequests ?? []).filter(
+    (r) => r.submittedByUserId === user?.id
+  );
+  const filteredMyVendorRequests = myVendorRequests
+    .filter((r) => {
+      if (paymentFilter !== "all" && r.status !== paymentFilter) return false;
+      if (contractorSearchLower && !r.jobAddress.toLowerCase().includes(contractorSearchLower)) return false;
+      return true;
+    })
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const filteredChangeOrders = (contractorRequests ?? [])
     .filter((r) => {
       if (changeOrderFilter !== "all" && r.status !== changeOrderFilter) return false;
@@ -2483,7 +2495,9 @@ export default function DrawRequestsPage() {
     (missingItems?.filter((r) => r.status === "pending").length ?? 0) +
     (vendorRequests?.filter((r) => r.status === "pending").length ?? 0);
 
-  const pendingPayments = requests?.filter((r) => r.status === "pending").length ?? 0;
+  const pendingPayments =
+    (requests?.filter((r) => r.status === "pending").length ?? 0) +
+    myVendorRequests.filter((r) => r.status === "pending").length;
   const pendingChangeOrders = contractorRequests?.filter((r) => r.status === "pending").length ?? 0;
 
   const isLoading = drawsLoading || missingLoading || vendorLoading;
@@ -2591,12 +2605,12 @@ export default function DrawRequestsPage() {
 
             {/* Content */}
             {contractorTab === "payment" ? (
-              drawsLoading ? (
+              (drawsLoading || vendorLoading) ? (
                 <div className="flex flex-col items-center justify-center py-20 text-slate-500">
                   <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
                   <p>Loading…</p>
                 </div>
-              ) : filteredPayments.length === 0 ? (
+              ) : filteredPayments.length === 0 && filteredMyVendorRequests.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-center">
                   <FileText className="w-12 h-12 text-slate-300 mb-4" />
                   <h3 className="text-xl font-bold text-slate-900 mb-2">
@@ -2610,16 +2624,31 @@ export default function DrawRequestsPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {filteredPayments.map((dr, i) => (
-                    <motion.div
-                      key={dr.id}
-                      initial={{ opacity: 0, y: 16 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.25, delay: i * 0.05 }}
-                    >
-                      <DrawRequestCard dr={dr} isManager={false} isOwner={false} />
-                    </motion.div>
-                  ))}
+                  {[
+                    ...filteredPayments.map((r) => ({ kind: "draw" as const, item: r, date: r.createdAt })),
+                    ...filteredMyVendorRequests.map((r) => ({ kind: "vendor" as const, item: r, date: r.createdAt })),
+                  ]
+                    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                    .map(({ kind, item }, i) => (
+                      <motion.div
+                        key={`${kind}-${item.id}`}
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.25, delay: i * 0.05 }}
+                      >
+                        {kind === "draw" ? (
+                          <DrawRequestCard dr={item as DrawRequest} isManager={false} isOwner={false} />
+                        ) : (
+                          <VendorRequestCard
+                            vpr={item as VendorPaymentRequest}
+                            readonly
+                            linked={(item as VendorPaymentRequest).jobId !== null}
+                            onApprove={() => {}}
+                            onReject={() => {}}
+                          />
+                        )}
+                      </motion.div>
+                    ))}
                 </div>
               )
             ) : (
