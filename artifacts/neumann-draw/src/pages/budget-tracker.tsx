@@ -174,6 +174,7 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
 // Leaf line item row (inside a parent trade group)
 function LeafRow({ li }: { li: BudgetLineItem }) {
   const laborAuthorized = li.totalAuthorized;
+  const isOverBudget = li.totalDrawn > laborAuthorized + 0.005;
   const laborPct = laborAuthorized > 0 ? (li.totalDrawn / laborAuthorized) * 100 : 0;
   const displayName = li.description || li.trade;
   const contractorLabel = li.contractorName
@@ -182,7 +183,7 @@ function LeafRow({ li }: { li: BudgetLineItem }) {
   const hasCOs = li.changeOrders && li.changeOrders.length > 0;
 
   return (
-    <div className="px-5 py-3 border-b border-slate-100 ml-4 border-l-2 border-l-primary/10">
+    <div className={`px-5 py-3 border-b border-slate-100 ml-4 border-l-2 ${isOverBudget ? "border-l-red-400" : "border-l-primary/10"}`}>
       {/* Name + contractor */}
       <div className="flex items-baseline gap-2 flex-wrap min-w-0 mb-2">
         <span className="font-medium text-slate-800 text-sm">{displayName}</span>
@@ -191,20 +192,26 @@ function LeafRow({ li }: { li: BudgetLineItem }) {
         ) : (
           <span className="text-xs text-red-500 font-medium">TBD</span>
         )}
+        {isOverBudget && (
+          <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">
+            Over by {fmt(li.totalDrawn - laborAuthorized)}
+          </span>
+        )}
       </div>
       {/* Payment progress bar */}
       <div className="mb-1">
         <ProgressBar pct={laborPct} />
       </div>
-      <div className="text-[11px] text-slate-500 mb-0">
+      <div className={`text-[11px] mb-0 ${isOverBudget ? "text-red-600 font-medium" : "text-slate-500"}`}>
         {fmt(li.totalDrawn)} drawn of {fmt(laborAuthorized)} authorized
+        {isOverBudget && <span className="text-slate-400 font-normal ml-1">· no approved change order on record</span>}
       </div>
       {/* Change orders — only if any */}
       {hasCOs && (
         <div className="mt-2 space-y-0.5">
           {li.changeOrders.map((co) => (
             <div key={co.id} className="text-[11px] text-slate-500 flex flex-wrap gap-1 items-baseline">
-              <span className="font-semibold text-emerald-600">+{fmt(co.amount)}</span>
+              <span className="font-semibold text-emerald-600">+{fmt(co.amount)} CO</span>
               {co.rootCauseCategory && (
                 <span className="text-slate-400">· {co.rootCauseCategory}</span>
               )}
