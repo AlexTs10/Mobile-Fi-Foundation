@@ -49,6 +49,7 @@ export function useSubmitContractorRequest() {
       lineItemId?: number | null;
       trade: string;
       description: string;
+      contractorReason?: string;
       amountRequested: number;
       costType?: string;
     }) => {

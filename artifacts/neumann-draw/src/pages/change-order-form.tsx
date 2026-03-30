@@ -22,6 +22,7 @@ const formatMoney = (n: number | string) =>
 interface DraftItem {
   trade: string;
   description: string;
+  reason: string;
   amountRequested: string;
 }
 
@@ -38,15 +39,18 @@ function ItemForm({
 }) {
   const [trade, setTrade] = useState("");
   const [description, setDescription] = useState("");
+  const [reason, setReason] = useState("");
   const [amount, setAmount] = useState("");
 
   const duplicateTrade = trade && usedTrades.includes(trade);
   const descLen = description.trim().length;
+  const reasonLen = reason.trim().length;
   const parsedAmount = parseFloat(amount);
   const canAdd =
     !!trade &&
     !duplicateTrade &&
     descLen >= 20 &&
+    reasonLen >= 10 &&
     !isNaN(parsedAmount) &&
     parsedAmount > 0;
 
@@ -107,6 +111,28 @@ function ItemForm({
         />
       </div>
 
+      {/* Reason not in original budget */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <Label className="text-sm font-semibold text-slate-700">
+            Why wasn't this in the original budget? <span className="text-destructive">*</span>
+          </Label>
+          <span className={`text-xs ${reasonLen >= 10 ? "text-green-600" : "text-slate-400"}`}>
+            {reasonLen >= 10 ? (
+              <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3" /> min met</span>
+            ) : (
+              `${10 - reasonLen} more`
+            )}
+          </span>
+        </div>
+        <Textarea
+          placeholder="e.g. Hidden damage discovered during demo, change in client scope, unforeseen site conditions…"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          className="min-h-[80px] resize-none"
+        />
+      </div>
+
       {/* Amount */}
       <div className="space-y-1.5">
         <Label className="text-sm font-semibold text-slate-700">
@@ -129,7 +155,7 @@ function ItemForm({
       <div className="flex items-center gap-2 pt-1">
         <Button
           size="sm"
-          onClick={() => onAdd({ trade, description: description.trim(), amountRequested: amount })}
+          onClick={() => onAdd({ trade, description: description.trim(), reason: reason.trim(), amountRequested: amount })}
           disabled={!canAdd}
           className="flex-1"
         >
@@ -202,6 +228,7 @@ export default function ChangeOrderForm() {
           trade: item.trade,
           description: item.description,
           amountRequested: parseFloat(item.amountRequested),
+          contractorReason: item.reason,
           costType: "labor",
         });
         successCount++;

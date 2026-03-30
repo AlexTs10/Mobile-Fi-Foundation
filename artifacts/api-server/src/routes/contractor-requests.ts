@@ -21,6 +21,7 @@ interface SubmitBody {
   lineItemId?: string | number | null;
   trade: string;
   description: string;
+  contractorReason?: string;
   amountRequested: string | number;
 }
 
@@ -70,7 +71,7 @@ router.get("/", authenticateToken, async (req, res) => {
 router.post("/", authenticateToken, requireRole("contractor"), async (req, res) => {
   const user = req.user!;
   const body: SubmitBody = req.body;
-  const { jobId, lineItemId, trade, description, amountRequested } = body;
+  const { jobId, lineItemId, trade, description, amountRequested, contractorReason } = body;
 
   if (!jobId || !description || amountRequested == null) {
     res.status(400).json({ error: "jobId, description, and amountRequested are required" });
@@ -134,6 +135,7 @@ router.post("/", authenticateToken, requireRole("contractor"), async (req, res) 
       lineItemId: parsedLineItemId,
       trade: trade.trim(),
       description: description.trim(),
+      contractorReason: contractorReason?.trim() || null,
       amountRequested: amount.toFixed(2),
       status: "pending",
     })

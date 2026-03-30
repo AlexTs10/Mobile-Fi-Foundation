@@ -190,6 +190,7 @@ export const contractorRequestsTable = pgTable("contractor_requests", {
   classifiedAs: text("classified_as"),
   classifiedByUserId: integer("classified_by_user_id").references(() => usersTable.id),
   rejectionReason: text("rejection_reason"),
+  contractorReason: text("contractor_reason"),
   costType: text("cost_type").notNull().default("general"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
