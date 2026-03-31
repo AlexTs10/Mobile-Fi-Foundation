@@ -250,7 +250,7 @@ function TradeTable({ job }: { job: BudgetJob }) {
           <thead className="bg-slate-50 border-b border-slate-200">
             <tr>
               <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Trade / Line Item</th>
-              <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Budget</th>
+              <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Original Budget</th>
               <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Change Orders</th>
               <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Expected Final</th>
               <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Paid to Date</th>
@@ -290,7 +290,7 @@ function TradeTable({ job }: { job: BudgetJob }) {
                     <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.laborTotal + li.approvedChangeOrderTotal)}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.totalDrawn)}</td>
                     <td className="px-4 py-3 text-right">
-                      <VarianceBadge paid={li.totalDrawn} expected={li.laborTotal + li.approvedChangeOrderTotal} />
+                      <VarianceBadge paid={li.laborTotal + li.approvedChangeOrderTotal} expected={li.laborTotal} />
                     </td>
                   </tr>
 
@@ -324,7 +324,7 @@ function TradeTable({ job }: { job: BudgetJob }) {
                           <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 text-xs">{fmt(childExpected)}</td>
                           <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 text-xs">{fmt(child.totalDrawn)}</td>
                           <td className="px-4 py-2.5 text-right">
-                            <VarianceBadge paid={child.totalDrawn} expected={childExpected} />
+                            <VarianceBadge paid={childExpected} expected={child.laborTotal} />
                           </td>
                         </tr>
 
@@ -407,7 +407,7 @@ function TradeTable({ job }: { job: BudgetJob }) {
               <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(totalExpected)}</td>
               <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(totalPaid)}</td>
               <td className="px-4 py-3 text-right font-bold">
-                <VarianceBadge paid={totalPaid} expected={totalExpected} />
+                <VarianceBadge paid={totalExpected} expected={totalBudget} />
               </td>
             </tr>
           </tbody>
