@@ -1,10 +1,9 @@
 import { useState, useRef } from "react";
-import { useBudgetTracker, useUpdateMaterialsActuals, type BudgetJob, type BudgetLineItem, type BudgetTotals } from "@/hooks/use-budget-tracker";
+import { useBudgetTracker, useUpdateMaterialsActuals, type BudgetJob, type BudgetTotals } from "@/hooks/use-budget-tracker";
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, ChevronDown, ChevronUp, TrendingUp, AlertTriangle, CheckCircle2, ChevronRight, Package } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, TrendingUp, AlertTriangle, Package } from "lucide-react";
 import { motion } from "framer-motion";
-import { Link } from "wouter";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -24,22 +23,9 @@ function ProgressBar({ pct }: { pct: number }) {
   const barColor = isOver ? "bg-red-500" : isHigh ? "bg-yellow-400" : "bg-emerald-500";
   return (
     <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
-      <div
-        className={`h-full rounded-full transition-all ${barColor}`}
-        style={{ width: `${clamped}%` }}
-      />
+      <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${clamped}%` }} />
     </div>
   );
-}
-
-function StatusIcon({ totals }: { totals: BudgetTotals }) {
-  if (totals.totalDrawn > totals.totalAuthorized) {
-    return <AlertTriangle className="w-4 h-4 text-red-500 flex-shrink-0" />;
-  }
-  if (totals.percentDrawn >= 80) {
-    return <AlertTriangle className="w-4 h-4 text-yellow-500 flex-shrink-0" />;
-  }
-  return <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />;
 }
 
 function MaterialsBar({ spent, budget }: { spent: number; budget: number }) {
@@ -64,7 +50,6 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
           <h2 className="font-display font-bold text-lg text-white">Portfolio Summary</h2>
         </div>
 
-        {/* Labor / Draw tracking */}
         <div className="mb-3">
           <div className="text-xs text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
@@ -107,7 +92,6 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
           </div>
         </div>
 
-        {/* Materials tracking */}
         {hasMaterials && (
           <div className="mt-4 pt-4 border-t border-slate-700">
             <div className="text-xs text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
@@ -142,7 +126,6 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
           </div>
         )}
 
-        {/* True total if materials are tracked */}
         {hasMaterials && (
           <div className="mt-4 pt-4 border-t border-slate-700">
             <div className="text-xs text-slate-400 uppercase tracking-wider mb-2">True Total (Labor + Materials)</div>
@@ -171,131 +154,16 @@ function PortfolioSummary({ totals }: { totals: BudgetTotals }) {
   );
 }
 
-// Leaf line item row (inside a parent trade group)
-function LeafRow({ li }: { li: BudgetLineItem }) {
-  const laborAuthorized = li.totalAuthorized;
-  const isOverBudget = li.totalDrawn > laborAuthorized + 0.005;
-  const laborPct = laborAuthorized > 0 ? (li.totalDrawn / laborAuthorized) * 100 : 0;
-  const displayName = li.description || li.trade;
-  const contractorLabel = li.contractorName
-    ? li.contractorName + (li.contractorCompany ? ` · ${li.contractorCompany}` : "")
-    : li.placeholderName ?? null;
-  const hasCOs = li.changeOrders && li.changeOrders.length > 0;
-
-  return (
-    <div className={`px-5 py-3 border-b border-slate-100 ml-4 border-l-2 ${isOverBudget ? "border-l-red-400" : "border-l-primary/10"}`}>
-      {/* Name + contractor */}
-      <div className="flex items-baseline gap-2 flex-wrap min-w-0 mb-2">
-        <span className="font-medium text-slate-800 text-sm">{displayName}</span>
-        {contractorLabel ? (
-          <span className="text-xs text-slate-400">{contractorLabel}</span>
-        ) : (
-          <span className="text-xs text-red-500 font-medium">TBD</span>
-        )}
-        {isOverBudget && (
-          <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">
-            Over by {fmt(li.totalDrawn - laborAuthorized)}
-          </span>
-        )}
-      </div>
-      {/* Payment progress bar */}
-      <div className="mb-1">
-        <ProgressBar pct={laborPct} />
-      </div>
-      <div className={`text-[11px] mb-0 ${isOverBudget ? "text-red-600 font-medium" : "text-slate-500"}`}>
-        {fmt(li.totalDrawn)} drawn of {fmt(laborAuthorized)} authorized
-        {isOverBudget && <span className="text-slate-400 font-normal ml-1">· no approved change order on record</span>}
-      </div>
-      {/* Change orders — only if any */}
-      {hasCOs && (
-        <div className="mt-2 space-y-0.5">
-          {li.changeOrders.map((co) => (
-            <div key={co.id} className="text-[11px] text-slate-500 flex flex-wrap gap-1 items-baseline">
-              <span className="font-semibold text-emerald-600">+{fmt(co.amount)} CO</span>
-              {co.rootCauseCategory && (
-                <span className="text-slate-400">· {co.rootCauseCategory}</span>
-              )}
-              {co.pmExplanation && (
-                <span className="text-slate-400 italic">· "{co.pmExplanation}"</span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+function VarianceBadge({ paid, expected }: { paid: number; expected: number }) {
+  if (paid === 0) return <span className="text-slate-400 tabular-nums">—</span>;
+  const pct = expected > 0 ? ((paid - expected) / expected) * 100 : 0;
+  const label = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
+  if (pct <= 0) return <span className="text-emerald-600 font-medium tabular-nums">{label}</span>;
+  if (pct <= 15) return <span className="text-amber-600 font-medium tabular-nums">{label}</span>;
+  return <span className="text-red-600 font-medium tabular-nums">{label}</span>;
 }
 
-// Parent category row with collapsible children
-function ParentRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
-  const [open, setOpen] = useState(false);
-  const authorized = li.totalAuthorized;
-  const drawPct = authorized > 0 ? (li.totalDrawn / authorized) * 100 : 0;
-  const anyChildOverBudget = li.children.some((c) => c.totalDrawn > c.totalAuthorized);
-
-  return (
-    <>
-      {/* Trade group header — clickable */}
-      <div
-        className={`border-b border-slate-100 cursor-pointer hover:bg-slate-50/80 transition-colors ${anyChildOverBudget ? "border-l-4 border-l-red-400" : ""}`}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <div className="px-4 py-2.5">
-          {/* Trade name · item count · budget · CO · authorized */}
-          <div className="grid grid-cols-[1fr_auto] gap-3 mb-1.5 items-center">
-            <div className="flex items-center gap-2 flex-wrap min-w-0">
-              <span className="font-bold text-slate-900 text-sm">{li.trade}</span>
-              <span className="text-xs text-slate-400">· {li.children.length} {li.children.length === 1 ? "item" : "items"}</span>
-              <span className="text-xs text-slate-600 font-medium">{fmt(li.laborTotal)} budgeted</span>
-              {li.approvedChangeOrderTotal > 0 && (
-                <span className="text-xs text-emerald-600 font-semibold">+{fmt(li.approvedChangeOrderTotal)} CO</span>
-              )}
-              <span className="text-xs text-slate-800 font-semibold">{fmt(authorized)} authorized</span>
-              {anyChildOverBudget && (
-                <span className="text-xs bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-semibold">Over budget</span>
-              )}
-            </div>
-            <div className="flex-shrink-0">
-              {open ? (
-                <ChevronDown className="w-4 h-4 text-slate-400" />
-              ) : (
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              )}
-            </div>
-          </div>
-          {/* Overall draw progress */}
-          <ProgressBar pct={drawPct} />
-        </div>
-      </div>
-
-      {/* Children — no group total panel */}
-      {open && li.children.map((child) => (
-        <LeafRow key={child.id} li={child} />
-      ))}
-    </>
-  );
-}
-
-// Dispatch to parent or leaf row
-function LineItemRow({ li, isLast }: { li: BudgetLineItem; isLast: boolean }) {
-  if (li.isParent) {
-    return <ParentRow li={li} isLast={isLast} />;
-  }
-  return <LeafRow li={li} />;
-}
-
-// Count total items including children for display
-function countAll(items: BudgetLineItem[]): number {
-  return items.reduce((sum, li) => sum + 1 + (li.children?.length ?? 0), 0);
-}
-
-function InlineActualInput({
-  value,
-  onSave,
-}: {
-  value: number;
-  onSave: (v: number) => void;
-}) {
+function InlineActualInput({ value, onSave }: { value: number; onSave: (v: number) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -330,7 +198,7 @@ function InlineActualInput({
   return (
     <button
       onClick={startEdit}
-      className="text-sm font-semibold text-violet-700 hover:underline hover:text-violet-900 transition-colors cursor-pointer"
+      className="text-sm font-semibold text-violet-700 hover:underline hover:text-violet-900 transition-colors cursor-pointer tabular-nums"
       title="Click to edit actual"
     >
       {fmt(value)}
@@ -338,17 +206,115 @@ function InlineActualInput({
   );
 }
 
-function JobCard({ job }: { job: BudgetJob }) {
-  const [expanded, setExpanded] = useState(false);
-  const { jobTotals } = job;
-  const borderColor = getJobHeaderColor(jobTotals);
+function TradeTable({ job }: { job: BudgetJob }) {
   const updateMaterialsActuals = useUpdateMaterialsActuals(job.id);
+  const { jobTotals } = job;
+
+  const tradeGroups = job.lineItems;
   const constMatBudget = jobTotals.materialsTotal;
   const desMatBudget = jobTotals.designMaterialsTotal;
   const constMatActuals = job.constructionMaterialsActuals;
   const desMatActuals = job.designMaterialsActuals;
-  const constMatRemaining = constMatBudget - constMatActuals;
-  const desMatRemaining = desMatBudget - desMatActuals;
+  const hasMaterials = constMatBudget > 0 || desMatBudget > 0;
+
+  const totalLaborBudget = tradeGroups.reduce((s, li) => s + li.laborTotal, 0);
+  const totalCOs = tradeGroups.reduce((s, li) => s + li.approvedChangeOrderTotal, 0);
+  const totalLaborExpected = tradeGroups.reduce((s, li) => s + li.laborTotal + li.approvedChangeOrderTotal, 0);
+  const totalPaidLabor = tradeGroups.reduce((s, li) => s + li.totalDrawn, 0);
+
+  const totalBudget = totalLaborBudget + constMatBudget + desMatBudget;
+  const totalExpected = totalLaborExpected + constMatBudget + desMatBudget;
+  const totalPaid = totalPaidLabor + constMatActuals + desMatActuals;
+
+  const COCell = ({ amount }: { amount: number }) =>
+    amount > 0
+      ? <span className="text-emerald-600 font-medium tabular-nums">+{fmt(amount)}</span>
+      : <span className="text-slate-400">—</span>;
+
+  return (
+    <div className="overflow-x-auto border-t border-slate-100">
+      {tradeGroups.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-slate-400 text-center">No line items on this job yet.</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 border-b border-slate-200">
+            <tr>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Trade</th>
+              <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Budget</th>
+              <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Change Orders</th>
+              <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Expected Final</th>
+              <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Paid to Date</th>
+              <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Variance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tradeGroups.map((li, i) => (
+              <tr key={li.id} className={`border-b border-slate-100 ${i % 2 === 1 ? "bg-slate-50/50" : "bg-white"}`}>
+                <td className="px-4 py-3 font-medium text-slate-900">{li.trade}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.laborTotal)}</td>
+                <td className="px-4 py-3 text-right"><COCell amount={li.approvedChangeOrderTotal} /></td>
+                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.laborTotal + li.approvedChangeOrderTotal)}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.totalDrawn)}</td>
+                <td className="px-4 py-3 text-right">
+                  <VarianceBadge paid={li.totalDrawn} expected={li.laborTotal + li.approvedChangeOrderTotal} />
+                </td>
+              </tr>
+            ))}
+
+            {hasMaterials && (
+              <>
+                {constMatBudget > 0 && (
+                  <tr className="border-b border-slate-100 border-t-2 border-t-slate-200 bg-white">
+                    <td className="px-4 py-3 text-slate-600 font-medium">Construction Materials</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(constMatBudget)}</td>
+                    <td className="px-4 py-3 text-right text-slate-400">—</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(constMatBudget)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <InlineActualInput value={constMatActuals} onSave={v => updateMaterialsActuals.mutate({ constructionMaterialsActuals: v })} />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <VarianceBadge paid={constMatActuals} expected={constMatBudget} />
+                    </td>
+                  </tr>
+                )}
+                {desMatBudget > 0 && (
+                  <tr className={`border-b border-slate-100 bg-slate-50/50 ${constMatBudget === 0 ? "border-t-2 border-t-slate-200" : ""}`}>
+                    <td className="px-4 py-3 text-slate-600 font-medium">Design Materials</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(desMatBudget)}</td>
+                    <td className="px-4 py-3 text-right text-slate-400">—</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(desMatBudget)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <InlineActualInput value={desMatActuals} onSave={v => updateMaterialsActuals.mutate({ designMaterialsActuals: v })} />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <VarianceBadge paid={desMatActuals} expected={desMatBudget} />
+                    </td>
+                  </tr>
+                )}
+              </>
+            )}
+
+            <tr className="border-t-2 border-slate-300 bg-slate-50">
+              <td className="px-4 py-3 font-bold text-slate-900">Total</td>
+              <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(totalBudget)}</td>
+              <td className="px-4 py-3 text-right font-bold"><COCell amount={totalCOs} /></td>
+              <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(totalExpected)}</td>
+              <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(totalPaid)}</td>
+              <td className="px-4 py-3 text-right font-bold">
+                <VarianceBadge paid={totalPaid} expected={totalExpected} />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function JobCard({ job }: { job: BudgetJob }) {
+  const [expanded, setExpanded] = useState(false);
+  const { jobTotals } = job;
+  const borderColor = getJobHeaderColor(jobTotals);
   const laborBudget = jobTotals.laborTotal;
 
   return (
@@ -382,7 +348,7 @@ function JobCard({ job }: { job: BudgetJob }) {
                 </div>
               </div>
             </div>
-            <div className="flex-shrink-0 flex flex-col items-end gap-2">
+            <div className="flex-shrink-0 pt-1">
               {expanded ? (
                 <ChevronUp className="w-4 h-4 text-slate-400" />
               ) : (
@@ -398,51 +364,7 @@ function JobCard({ job }: { job: BudgetJob }) {
           }`}
         >
           <div className="min-h-0">
-            <div className="border-t border-slate-100">
-              {job.lineItems.length === 0 ? (
-                <div className="px-5 py-6 text-sm text-slate-400 text-center">No line items on this job yet.</div>
-              ) : (
-                job.lineItems.map((li, i) => (
-                  <LineItemRow key={li.id} li={li} isLast={i === job.lineItems.length - 1} />
-                ))
-              )}
-            </div>
-
-            {/* Materials — two lines only */}
-            {(constMatBudget > 0 || desMatBudget > 0) && (
-              <div className="border-t border-slate-200 px-4 py-3 space-y-1.5">
-                {constMatBudget > 0 && (
-                  <div className="flex items-center gap-2 flex-wrap text-sm">
-                    <span className="font-medium text-slate-700">Construction Materials:</span>
-                    <InlineActualInput
-                      value={constMatActuals}
-                      onSave={v => updateMaterialsActuals.mutate({ constructionMaterialsActuals: v })}
-                    />
-                    <span className="text-slate-500">of {fmt(constMatBudget)} budgeted</span>
-                    {constMatRemaining < 0 ? (
-                      <span className="font-semibold text-red-600">· Over by {fmt(Math.abs(constMatRemaining))}</span>
-                    ) : (
-                      <span className="text-slate-500">· {fmt(constMatRemaining)} remaining</span>
-                    )}
-                  </div>
-                )}
-                {desMatBudget > 0 && (
-                  <div className="flex items-center gap-2 flex-wrap text-sm">
-                    <span className="font-medium text-slate-700">Design Materials:</span>
-                    <InlineActualInput
-                      value={desMatActuals}
-                      onSave={v => updateMaterialsActuals.mutate({ designMaterialsActuals: v })}
-                    />
-                    <span className="text-slate-500">of {fmt(desMatBudget)} budgeted</span>
-                    {desMatRemaining < 0 ? (
-                      <span className="font-semibold text-red-600">· Over by {fmt(Math.abs(desMatRemaining))}</span>
-                    ) : (
-                      <span className="text-slate-500">· {fmt(desMatRemaining)} remaining</span>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            <TradeTable job={job} />
           </div>
         </div>
       </CardContent>
@@ -450,52 +372,37 @@ function JobCard({ job }: { job: BudgetJob }) {
   );
 }
 
-const ALL_STATUSES = ["active", "under_contract", "under_renovation", "listed", "complete", "closed", "archived"] as const;
-type JobStatus = typeof ALL_STATUSES[number];
-
-const STATUS_LABELS: Record<JobStatus, string> = {
-  active: "Active",
-  under_contract: "Under Contract",
-  under_renovation: "Under Renovation",
-  listed: "Listed",
-  complete: "Complete",
-  closed: "Closed",
-  archived: "Archived",
-};
+type FilterTab = "all" | "active" | "archived";
 
 export default function BudgetTracker() {
   const { data, isLoading, error } = useBudgetTracker();
-  const [selectedStatuses, setSelectedStatuses] = useState<Set<JobStatus>>(
-    new Set(["active", "under_contract", "under_renovation", "listed", "complete"])
-  );
+  const [filter, setFilter] = useState<FilterTab>("active");
 
-  const toggleStatus = (status: JobStatus) => {
-    setSelectedStatuses(prev => {
-      const next = new Set(prev);
-      if (next.has(status)) {
-        if (next.size === 1) return prev;
-        next.delete(status);
-      } else {
-        next.add(status);
-      }
-      return next;
-    });
-  };
-
-  const selectAll = () => setSelectedStatuses(new Set(ALL_STATUSES));
-  const isAll = selectedStatuses.size === ALL_STATUSES.length;
-
-  const availableStatuses = data
-    ? (ALL_STATUSES.filter(s => data.jobs.some(j => j.status === s)))
+  const filteredJobs = data
+    ? filter === "all"
+      ? data.jobs
+      : data.jobs.filter(j => j.status === filter)
     : [];
 
-  const filteredJobs = data ? data.jobs.filter(j => selectedStatuses.has(j.status as JobStatus)) : [];
+  const counts = data
+    ? {
+        all: data.jobs.length,
+        active: data.jobs.filter(j => j.status === "active").length,
+        archived: data.jobs.filter(j => j.status === "archived").length,
+      }
+    : { all: 0, active: 0, archived: 0 };
+
+  const tabs: { key: FilterTab; label: string }[] = [
+    { key: "all", label: "All" },
+    { key: "active", label: "Active" },
+    { key: "archived", label: "Archived" },
+  ];
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar />
 
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <div className="mb-6">
           <h1 className="text-3xl font-display font-bold text-slate-900 tracking-tight">Budget Tracker</h1>
           <p className="mt-2 text-slate-600">Live budget math across all jobs and line items.</p>
@@ -518,39 +425,21 @@ export default function BudgetTracker() {
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Status filter */}
-            <div className="flex flex-wrap gap-2 items-center">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-1">Show:</span>
-              <button
-                onClick={selectAll}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-                  isAll
-                    ? "bg-slate-800 text-white border-slate-800"
-                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
-                }`}
-              >
-                All
-              </button>
-              {availableStatuses.map(status => (
+            {data && <PortfolioSummary totals={data.portfolioTotals} />}
+
+            <div className="flex gap-2">
+              {tabs.map(({ key, label }) => (
                 <button
-                  key={status}
-                  onClick={() => {
-                    if (isAll) {
-                      setSelectedStatuses(new Set([status]));
-                    } else {
-                      toggleStatus(status);
-                    }
-                  }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-                    !isAll && selectedStatuses.has(status)
-                      ? "bg-primary text-white border-primary"
+                  key={key}
+                  onClick={() => setFilter(key)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+                    filter === key
+                      ? "bg-slate-800 text-white border-slate-800"
                       : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
                   }`}
                 >
-                  {STATUS_LABELS[status]}
-                  <span className="ml-1.5 opacity-60">
-                    {data.jobs.filter(j => j.status === status).length}
-                  </span>
+                  {label}
+                  <span className="ml-1.5 opacity-60">{counts[key]}</span>
                 </button>
               ))}
             </div>
@@ -558,7 +447,7 @@ export default function BudgetTracker() {
             {filteredJobs.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <TrendingUp className="w-10 h-10 text-slate-300 mb-3" />
-                <p className="text-slate-500">No jobs match the selected filters.</p>
+                <p className="text-slate-500">No jobs match the selected filter.</p>
               </div>
             ) : (
               filteredJobs.map((job, i) => (
