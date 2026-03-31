@@ -141,7 +141,10 @@ router.post(
       }
 
       const dbItem = dbLineItems.find(i => i.id === lineItemId)!;
-      const { totalAuthorized, totalDrawn } = await computeLineItemBudget(lineItemId, dbItem.totalBudgeted);
+      // Contractors draw against the labor portion only (quantity × pricePerUnit),
+      // not the full totalBudgeted which includes materials handled by Neumann Homes.
+      const laborBudgeted = (parseFloat(dbItem.quantity) * parseFloat(dbItem.pricePerUnit)).toFixed(2);
+      const { totalAuthorized, totalDrawn } = await computeLineItemBudget(lineItemId, laborBudgeted);
 
       const remaining = totalAuthorized - totalDrawn;
 
@@ -447,9 +450,14 @@ router.patch(
     }
 
     // Validate each approved/partial amount against the authorized budget
-    // Fetch totalBudgeted for each line item so we can compute remaining balance
+    // Use labor budget only (quantity × pricePerUnit) — materials are not contractor-drawable.
     const lineItemDbRows = await db
-      .select({ id: lineItemsTable.id, totalBudgeted: lineItemsTable.totalBudgeted, trade: lineItemsTable.trade })
+      .select({
+        id: lineItemsTable.id,
+        trade: lineItemsTable.trade,
+        quantity: lineItemsTable.quantity,
+        pricePerUnit: lineItemsTable.pricePerUnit,
+      })
       .from(lineItemsTable)
       .where(inArray(lineItemsTable.id, body.lineItems.map((li) => li.lineItemId)));
     const lineItemDbMap = new Map(lineItemDbRows.map((r) => [r.id, r]));
@@ -458,7 +466,8 @@ router.patch(
       if (li.approvalStatus === "denied") continue;
       const dbItem = lineItemDbMap.get(li.lineItemId);
       if (!dbItem) continue;
-      const { totalAuthorized, totalDrawn } = await computeLineItemBudget(li.lineItemId, dbItem.totalBudgeted);
+      const laborBudgeted = (parseFloat(dbItem.quantity) * parseFloat(dbItem.pricePerUnit)).toFixed(2);
+      const { totalAuthorized, totalDrawn } = await computeLineItemBudget(li.lineItemId, laborBudgeted);
       const remaining = totalAuthorized - totalDrawn;
       // Allow a tiny epsilon for floating-point rounding
       if (li.approvedAmount > remaining + 0.005) {
