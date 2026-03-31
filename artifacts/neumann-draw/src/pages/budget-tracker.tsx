@@ -1,8 +1,8 @@
-import { useState, useRef } from "react";
+import { useState, useRef, Fragment } from "react";
 import { useBudgetTracker, useUpdateMaterialsActuals, type BudgetJob, type BudgetTotals } from "@/hooks/use-budget-tracker";
 import { Navbar } from "@/components/layout/navbar";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, ChevronDown, ChevronUp, TrendingUp, AlertTriangle, Package } from "lucide-react";
+import { Loader2, ChevronDown, ChevronUp, ChevronRight, TrendingUp, AlertTriangle, Package } from "lucide-react";
 import { motion } from "framer-motion";
 
 const fmt = (n: number) =>
@@ -209,6 +209,16 @@ function InlineActualInput({ value, onSave }: { value: number; onSave: (v: numbe
 function TradeTable({ job }: { job: BudgetJob }) {
   const updateMaterialsActuals = useUpdateMaterialsActuals(job.id);
   const { jobTotals } = job;
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
+
+  const toggleExpand = (id: number) => {
+    setExpandedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const tradeGroups = job.lineItems;
   const constMatBudget = jobTotals.materialsTotal;
@@ -226,7 +236,7 @@ function TradeTable({ job }: { job: BudgetJob }) {
   const totalExpected = totalLaborExpected + constMatBudget + desMatBudget;
   const totalPaid = totalPaidLabor + constMatActuals + desMatActuals;
 
-  const COCell = ({ amount }: { amount: number }) =>
+  const coAmt = (amount: number) =>
     amount > 0
       ? <span className="text-emerald-600 font-medium tabular-nums">+{fmt(amount)}</span>
       : <span className="text-slate-400">—</span>;
@@ -239,7 +249,7 @@ function TradeTable({ job }: { job: BudgetJob }) {
         <table className="w-full text-sm">
           <thead className="bg-slate-50 border-b border-slate-200">
             <tr>
-              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Trade</th>
+              <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Trade / Line Item</th>
               <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Budget</th>
               <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Change Orders</th>
               <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Expected Final</th>
@@ -248,24 +258,110 @@ function TradeTable({ job }: { job: BudgetJob }) {
             </tr>
           </thead>
           <tbody>
-            {tradeGroups.map((li, i) => (
-              <tr key={li.id} className={`border-b border-slate-100 ${i % 2 === 1 ? "bg-slate-50/50" : "bg-white"}`}>
-                <td className="px-4 py-3 font-medium text-slate-900">{li.trade}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.laborTotal)}</td>
-                <td className="px-4 py-3 text-right"><COCell amount={li.approvedChangeOrderTotal} /></td>
-                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.laborTotal + li.approvedChangeOrderTotal)}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.totalDrawn)}</td>
-                <td className="px-4 py-3 text-right">
-                  <VarianceBadge paid={li.totalDrawn} expected={li.laborTotal + li.approvedChangeOrderTotal} />
-                </td>
-              </tr>
-            ))}
+            {tradeGroups.map((li, i) => {
+              const isExpanded = expandedIds.has(li.id);
+              const hasChildren = li.children.length > 0;
+              const rowBg = i % 2 === 1 ? "bg-slate-50/50" : "bg-white";
+
+              return (
+                <Fragment key={li.id}>
+                  {/* Trade group row */}
+                  <tr
+                    className={`border-b border-slate-100 ${rowBg} ${hasChildren ? "cursor-pointer hover:bg-slate-100/60 transition-colors" : ""}`}
+                    onClick={() => hasChildren && toggleExpand(li.id)}
+                  >
+                    <td className="px-4 py-3 font-semibold text-slate-900">
+                      <div className="flex items-center gap-2">
+                        {hasChildren ? (
+                          isExpanded
+                            ? <ChevronDown className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                            : <ChevronRight className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                        ) : (
+                          <span className="w-3.5 h-3.5 flex-shrink-0" />
+                        )}
+                        {li.trade}
+                        {hasChildren && (
+                          <span className="text-xs font-normal text-slate-400">· {li.children.length} {li.children.length === 1 ? "item" : "items"}</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.laborTotal)}</td>
+                    <td className="px-4 py-3 text-right">{coAmt(li.approvedChangeOrderTotal)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.laborTotal + li.approvedChangeOrderTotal)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(li.totalDrawn)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <VarianceBadge paid={li.totalDrawn} expected={li.laborTotal + li.approvedChangeOrderTotal} />
+                    </td>
+                  </tr>
+
+                  {/* Child line item rows */}
+                  {isExpanded && li.children.map((child) => {
+                    const contractorLabel = child.contractorName
+                      ? child.contractorName + (child.contractorCompany ? ` · ${child.contractorCompany}` : "")
+                      : child.placeholderName ?? "TBD";
+                    const displayName = child.description || child.trade;
+                    const childExpected = child.laborTotal + child.approvedChangeOrderTotal;
+
+                    return (
+                      <Fragment key={child.id}>
+                        <tr className="border-b border-slate-100 bg-blue-50/30">
+                          <td className="pl-10 pr-4 py-2.5">
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-medium text-slate-800 text-xs">{displayName}</span>
+                                {child.wasMissingFromSow && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-200">
+                                    <AlertTriangle className="w-2.5 h-2.5" />
+                                    Missing from SOW
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-slate-400">{contractorLabel}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 text-xs">{fmt(child.laborTotal)}</td>
+                          <td className="px-4 py-2.5 text-right text-xs">{coAmt(child.approvedChangeOrderTotal)}</td>
+                          <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 text-xs">{fmt(childExpected)}</td>
+                          <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 text-xs">{fmt(child.totalDrawn)}</td>
+                          <td className="px-4 py-2.5 text-right">
+                            <VarianceBadge paid={child.totalDrawn} expected={childExpected} />
+                          </td>
+                        </tr>
+
+                        {/* CO detail rows for this line item */}
+                        {child.changeOrders.map((co) => (
+                          <tr key={`co-${co.id}`} className="border-b border-slate-100 bg-emerald-50/40">
+                            <td className="pl-14 pr-4 py-2 text-[11px] text-slate-500" colSpan={2}>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-semibold text-emerald-700">+{fmt(co.amount)} CO</span>
+                                {co.rootCauseCategory && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-medium text-[10px]">{co.rootCauseCategory}</span>
+                                )}
+                                {co.pmExplanation && (
+                                  <span className="text-slate-400 italic">"{co.pmExplanation}"</span>
+                                )}
+                              </div>
+                            </td>
+                            <td colSpan={4} />
+                          </tr>
+                        ))}
+                      </Fragment>
+                    );
+                  })}
+                </Fragment>
+              );
+            })}
 
             {hasMaterials && (
               <>
                 {constMatBudget > 0 && (
                   <tr className="border-b border-slate-100 border-t-2 border-t-slate-200 bg-white">
-                    <td className="px-4 py-3 text-slate-600 font-medium">Construction Materials</td>
+                    <td className="px-4 py-3 text-slate-600 font-medium">
+                      <div className="flex items-center gap-2">
+                        <span className="w-3.5 h-3.5 flex-shrink-0" />
+                        Construction Materials
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(constMatBudget)}</td>
                     <td className="px-4 py-3 text-right text-slate-400">—</td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(constMatBudget)}</td>
@@ -279,7 +375,12 @@ function TradeTable({ job }: { job: BudgetJob }) {
                 )}
                 {desMatBudget > 0 && (
                   <tr className={`border-b border-slate-100 bg-slate-50/50 ${constMatBudget === 0 ? "border-t-2 border-t-slate-200" : ""}`}>
-                    <td className="px-4 py-3 text-slate-600 font-medium">Design Materials</td>
+                    <td className="px-4 py-3 text-slate-600 font-medium">
+                      <div className="flex items-center gap-2">
+                        <span className="w-3.5 h-3.5 flex-shrink-0" />
+                        Design Materials
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(desMatBudget)}</td>
                     <td className="px-4 py-3 text-right text-slate-400">—</td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-700">{fmt(desMatBudget)}</td>
@@ -295,9 +396,14 @@ function TradeTable({ job }: { job: BudgetJob }) {
             )}
 
             <tr className="border-t-2 border-slate-300 bg-slate-50">
-              <td className="px-4 py-3 font-bold text-slate-900">Total</td>
+              <td className="px-4 py-3 font-bold text-slate-900">
+                <div className="flex items-center gap-2">
+                  <span className="w-3.5 h-3.5 flex-shrink-0" />
+                  Total
+                </div>
+              </td>
               <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(totalBudget)}</td>
-              <td className="px-4 py-3 text-right font-bold"><COCell amount={totalCOs} /></td>
+              <td className="px-4 py-3 text-right font-bold">{coAmt(totalCOs)}</td>
               <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(totalExpected)}</td>
               <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">{fmt(totalPaid)}</td>
               <td className="px-4 py-3 text-right font-bold">
